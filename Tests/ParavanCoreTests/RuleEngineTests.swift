@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import Testing
+@testable import ParavanCore
+
+@Suite struct RuleEngineTests {
+    let engine = RuleEngine()
+
+    @Test func noRulesAsks() {
+        #expect(engine.evaluate(flow(), rules: []) == .ask)
+    }
+
+    @Test func specificProcessBeatsAnyProcess() {
+        let deny = Rule(process: .anyProcess, action: .deny)
+        let allow = Rule(process: identity("Safari", signing: "com.apple.Safari"), action: .allow)
+        #expect(engine.evaluate(flow(), rules: [deny, allow]) == .allow(ruleID: allow.id))
+    }
+
+    @Test func domainMatchesSubdomainsOnly() {
+        let rule = Rule(process: .anyProcess, action: .allow, remote: .domain("apple.com"))
+        #expect(engine.matches(rule, flow(host: "cdn.apple.com")))
+        #expect(engine.matches(rule, flow(host: "apple.com")))
+        #expect(!engine.matches(rule, flow(host: "notapple.com")))
+        #expect(!engine.matches(rule, flow(host: nil)))
+    }
+
+    @Test func hostIsExact() {
+        let rule = Rule(process: .anyProcess, action: .allow, remote: .host("www.apple.com"))
+        #expect(engine.matches(rule, flow(host: "www.apple.com")))
+        #expect(!engine.matches(rule, flow(host: "cdn.apple.com")))
+    }
+
+    @Test func denyWinsTies() {
+        let allow = Rule(process: .anyProcess, action: .allow, remote: .domain("apple.com"))
+        let deny = Rule(process: .anyProcess, action: .deny, remote: .domain("apple.com"))
+        #expect(engine.evaluate(flow(), rules: [allow, deny]) == .deny(ruleID: deny.id))
+    }
+
+    @Test func priorityOverridesSpecificity() {
+        let specific = Rule(process: identity("Safari", signing: "com.apple.Safari"), action: .allow, remote: .host("www.apple.com"))
+        let priority = Rule(process: .anyProcess, action: .deny, isPriority: true)
+        #expect(engine.evaluate(flow(), rules: [specific, priority]) == .deny(ruleID: priority.id))
+    }
+
+    @Test func disabledExpiredAndProfileRulesAreSkipped() {
+        var disabled = Rule(process: .anyProcess, action: .deny)
+        disabled.isEnabled = false
+        var expired = Rule(process: .anyProcess, action: .deny, lifetime: .oneMinute, createdAt: Date(timeIntervalSinceNow: -120))
+        expired.expiresAt = expired.lifetime.expiry(from: expired.createdAt)
+        let other = Rule(process: .anyProcess, action: .deny, profileID: UUID())
+        #expect(engine.evaluate(flow(), rules: [disabled, expired, other]) == .ask)
+        let active = Rule(process: .anyProcess, action: .deny, profileID: UUID())
+        #expect(engine.evaluate(flow(), rules: [active], activeProfile: active.profileID) == .deny(ruleID: active.id))
+    }
+
+    @Test func portsProtocolAndDirection() {
+        let rule = Rule(process: .anyProcess, action: .allow, direction: .outgoing, ipProtocol: .tcp, ports: .range(440...450))
+        #expect(engine.matches(rule, flow()))
+        #expect(!engine.matches(rule, flow(proto: .udp)))
+        #expect(!engine.matches(rule, flow(port: 80)))
+        #expect(!engine.matches(rule, flow(direction: .incoming)))
+    }
+
+    @Test func localNetworkAndRanges() {
+        let local = Rule(process: .anyProcess, action: .allow, remote: .localNetwork)
+        #expect(engine.matches(local, flow(host: nil, address: "192.168.1.20")))
+        #expect(!engine.matches(local, flow(host: nil, address: "8.8.8.8")))
+        let extra = RuleEngine(extraLocalRanges: IPAddress.parseRangeList("100.64.0.0/10"))
+        #expect(extra.matches(local, flow(host: nil, address: "100.70.1.1")))
+        let range = Rule(process: .anyProcess, action: .deny, remote: .addressRange("17.0.0.0/8"))
+        #expect(engine.matches(range, flow()))
+        #expect(!engine.matches(range, flow(address: "18.0.0.1")))
+        let mapped = Rule(process: .anyProcess, action: .deny, remote: .address("17.253.144.10"))
+        #expect(engine.matches(mapped, flow(address: "::ffff:17.253.144.10")))
+    }
+
+    @Test func signatureMismatchDoesNotMatchByPath() {
+        let rule = Rule(process: identity("Tool", signing: "com.example.tool", team: "TEAM1"), action: .allow)
+        let tampered = identity("Tool", signing: "com.example.tool", team: "OTHER")
+        #expect(!engine.matches(rule, flow(tampered)))
+        let unsigned = identity("Tool")
+        // İmzalı kural, imzasız sürece yolla uymaz (imzasızda kuralın imzası var, sürecinki yok → yol karşılaştırması).
+        #expect(engine.matches(rule, flow(unsigned)))
+    }
+
+    @Test func appleProcessIdentity() {
+        let rule = Rule(process: .anyAppleProcess, action: .allow, remote: .domain("apple.com"))
+        #expect(engine.matches(rule, flow(identity("mDNSResponder", apple: true))))
+        #expect(!engine.matches(rule, flow(identity("Chrome"))))
+        #expect(!ProcessIdentity.anyAppleProcess.isAnyProcess)
+    }
+
+    @Test func templateBuildsRules() {
+        let template = RuleTemplate(remoteScope: .domain, portScope: .portAndProtocol, lifetime: .oneHour)
+        let rule = template.rule(for: flow(host: "cdn.apple.com"), action: .allow, approved: false)
+        #expect(rule.remote == .domain("apple.com"))
+        #expect(rule.ports == .single(443))
+        #expect(rule.ipProtocol == .tcp)
+        #expect(rule.expiresAt != nil && !rule.isApproved && rule.origin == .alert)
+        let noHost = RuleTemplate(remoteScope: .domain).rule(for: flow(host: nil), action: .deny, approved: true)
+        #expect(noHost.remote == .address("17.253.144.10"))
+    }
+
+    @Test func factoryRulesAreStableAndLocked() {
+        #expect(FactoryRules.all.allSatisfy { $0.isLocked })
+        #expect(Set(FactoryRules.all.map(\.id)).count == FactoryRules.all.count)
+        #expect(FactoryRules.id("local-out") == FactoryRules.id("local-out"))
+        var rules: [Rule] = []
+        FactoryRules.ensure(in: &rules)
+        #expect(rules.count == FactoryRules.all.count)
+        rules[0].isEnabled = false
+        FactoryRules.ensure(in: &rules)
+        #expect(rules.count == FactoryRules.all.count && !rules[0].isEnabled)
+        // mDNS ve DHCP her sürece açık; Apple alanı yalnızca Apple süreçlerine.
+        let engine = RuleEngine()
+        #expect(engine.evaluate(flow(identity("Chrome"), proto: .udp, host: nil, address: "224.0.0.251", port: 5353), rules: rules).isAllowed)
+        #expect(engine.evaluate(flow(identity("Chrome"), host: "www.apple.com"), rules: rules) == .ask)
+    }
+}
+
+@Suite struct PortAndRemoteParsingTests {
+    @Test func portSpecs() {
+        #expect(PortSpec.parse("") == .any)
+        #expect(PortSpec.parse("any") == .any)
+        #expect(PortSpec.parse("443") == .single(443))
+        #expect(PortSpec.parse("8000-8080") == .range(8000...8080))
+        #expect(PortSpec.parse("80-80") == .single(80))
+        #expect(PortSpec.parse("90-80") == nil)
+        #expect(PortSpec.parse("70000") == nil)
+        #expect(PortSpec.parse("abc") == nil)
+    }
+
+    @Test func remoteSpecs() {
+        #expect(RemoteSpec.parse("") == .any)
+        #expect(RemoteSpec.parse("local") == .localNetwork)
+        #expect(RemoteSpec.parse("10.0.0.0/8") == .addressRange("10.0.0.0/8"))
+        #expect(RemoteSpec.parse("1.2.3.4") == .address("1.2.3.4"))
+        #expect(RemoteSpec.parse("*.Example.com") == .domain("example.com"))
+        #expect(RemoteSpec.parse("=www.example.com") == .host("www.example.com"))
+        #expect(RemoteSpec.parse("not a domain") == nil)
+    }
+
+    @Test func domainHelpers() {
+        #expect(DomainName.isValid("example.com"))
+        #expect(DomainName.isValid("localhost"))
+        #expect(!DomainName.isValid("-bad.com"))
+        #expect(!DomainName.isValid("a..b"))
+        #expect(DomainName.registrableDomain("www.cdn.apple.com") == "apple.com")
+        #expect(DomainName.registrableDomain("www.bbc.co.uk") == "bbc.co.uk")
+        #expect(DomainName.registrableDomain("apple.com") == "apple.com")
+    }
+
+    @Test func ipAddresses() {
+        #expect(IPAddress.parse("192.168.1.1")?.isIPv4 == true)
+        #expect(IPAddress.parse("fe80::1%en0")?.isIPv6 == true)
+        #expect(IPAddress.parse("999.1.1.1") == nil)
+        #expect(IPAddress.isLocal("10.1.2.3"))
+        #expect(IPAddress.isLocal("fd00::1"))
+        #expect(!IPAddress.isLocal("1.1.1.1"))
+        #expect(IPAddress.isBroadcastOrMulticast("224.0.0.251"))
+        #expect(IPAddress.isBroadcastOrMulticast("ff02::fb"))
+        #expect(!IPAddress.isBroadcastOrMulticast("8.8.8.8"))
+        #expect(IPAddress.parseCIDR("10.0.0.0/33") == nil)
+        #expect(IPAddress.parseRangeList("10.0.0.0/8, bad, 192.168.5.5\n172.16.0.0/12").count == 3)
+    }
+}
