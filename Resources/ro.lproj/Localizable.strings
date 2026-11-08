@@ -649,3 +649,7 @@
 "tileShadowDenied" = "Ar fi refuzate";
 "tileSuggestions" = "Sugestii";
 "tileUnapproved" = "%ld reguli neaprobate";
+
+"monitorClearFilter" = "Afișează toate procesele";
+"settingsAdvancedNote" = "Comportamentul de aprobare, unități, intervale locale suplimentare și scurtături de tastatură.";
+"settingsNotificationsNote" = "Alegeți ce evenimente poate anunța Paravan printr-o notificare macOS. Nimic nu este trimis dacă nu activați aici.";

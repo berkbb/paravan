@@ -204,6 +204,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case toastRuleCreated, toastRuleExists
     case toolbarInspector
     case unitBitsPerSecond, unitBytesPerSecond
+    case monitorClearFilter, settingsAdvancedNote, settingsNotificationsNote
     case alertScopeLabel, navOverview, overviewLiveTraffic, overviewNetwork, overviewObservingDetail, overviewQuickActions, suggestionCount, summaryIncomingTitle, summaryUnconfirmedTitle, tileDenied, tileOpenConnections, tileProcesses, tileShadowDenied, tileSuggestions, tileUnapproved
     case exportConnectionsDefaultName, monitorExport, monitorShadowDeniedCount, scopeSuggestions, scopeSuggestionsDescription, shadowHelp, stateShadowDenied, statusShadowDenied, suggestionAllowAll, suggestionAllowDomains, suggestionDenyAll, suggestionDetail, suggestionsEmptyMessage, suggestionsEmptyTitle, suggestionsIntro, summaryShadowDenied, toastConnectionsExported, toastSuggestionApplied
     case chartHistoryNote, inspectorCountry, mapDataDate, mapLegendHint, mapLegendTitle, mapLoading, mapMyLocation, mapNoDataMessage, mapNoDataTitle, mapNodeDetail, monitorViewChart, monitorViewList, monitorViewMap, monitorViewMode, settingsAutoLocation, settingsAutoLocationNote, settingsGeoAutoUpdate, settingsGeoCheck, settingsGeoLastChecked, settingsGeoNote, settingsGeoSection, settingsGeoVersion, summaryTopCountries

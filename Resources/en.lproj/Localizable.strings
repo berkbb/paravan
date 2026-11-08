@@ -649,3 +649,7 @@
 "tileShadowDenied" = "Would be denied";
 "tileSuggestions" = "Suggestions";
 "tileUnapproved" = "%ld unapproved rules";
+
+"monitorClearFilter" = "Show all processes";
+"settingsAdvancedNote" = "Approval behaviour, units, extra local ranges and keyboard shortcuts.";
+"settingsNotificationsNote" = "Choose which events Paravan may announce with a macOS notification. Nothing is sent unless you turn it on here.";

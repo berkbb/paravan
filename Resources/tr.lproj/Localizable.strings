@@ -649,3 +649,7 @@
 "tileShadowDenied" = "Reddedilecekti";
 "tileSuggestions" = "Öneri";
 "tileUnapproved" = "%ld onaysız kural";
+
+"monitorClearFilter" = "Tüm süreçleri göster";
+"settingsAdvancedNote" = "Onay davranışı, birimler, ek yerel aralıklar ve klavye kısayolları.";
+"settingsNotificationsNote" = "Paravan'ın hangi olayları macOS bildirimiyle duyurabileceğini seçin. Burada açmadığınız hiçbir şey bildirilmez.";
