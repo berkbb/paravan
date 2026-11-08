@@ -31,6 +31,7 @@
 2. Traffic is a mirrored area chart (`TrafficGraphView`), never bars; the menu bar icon is the same shape in miniature.
 3. Verdicts are shown as a left `VerdictStripe` plus coloured text, destinations and qualifiers as `Chip`s; operation modes are picked with `ModeDial`; numbers live in `StatTile`s.
 4. The Overview section is the default screen; it must stay glanceable (no tables, no popups).
+5. Settings is a fixed 940×660 window with Paravan's own sidebar (`SettingsCategory`), not a `TabView`; every pane starts with a `SettingsPaneHeader`.
 
 ## 5. Accessibility & Liquid Glass
 

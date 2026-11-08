@@ -3,25 +3,96 @@ import AppKit
 import ParavanCore
 import SwiftUI
 
+/// Ayarlar bölümleri: kenar çubuğunda tam adla listelenir, her birinin kendi renk tonu vardır.
+enum SettingsCategory: String, CaseIterable, Identifiable {
+    case general, statusMenu, alert, monitor, profiles, security, dns, notifications, update, advanced
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .general: .settingsGeneral
+        case .statusMenu: .settingsStatusMenu
+        case .alert: .settingsAlert
+        case .monitor: .settingsMonitor
+        case .profiles: .settingsProfiles
+        case .security: .settingsSecurity
+        case .dns: .settingsDNS
+        case .notifications: .settingsNotifications
+        case .update: .settingsUpdate
+        case .advanced: .settingsAdvanced
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .statusMenu: "menubar.rectangle"
+        case .alert: "bell.badge"
+        case .monitor: "waveform.path.ecg.rectangle"
+        case .profiles: "arrow.triangle.2.circlepath"
+        case .security: "lock"
+        case .dns: "lock.shield"
+        case .notifications: "bell"
+        case .update: "arrow.down.circle"
+        case .advanced: "wrench.and.screwdriver"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general, .profiles: Theme.outbound
+        case .statusMenu, .monitor, .update: Theme.inbound
+        case .alert, .notifications: Theme.caution
+        case .security: Theme.deny
+        case .dns: Theme.allow
+        case .advanced: .secondary
+        }
+    }
+}
+
+/// Ayarlar penceresi: solda tonlu simgeli bölüm listesi, sağda başlık kartı ve gruplu form. Sekme çerçevesi yok.
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @State private var category: SettingsCategory = .general
 
     var body: some View {
-        TabView {
-            Tab(settings.t(.settingsGeneral), systemImage: "gearshape") { GeneralSettingsView() }
-            Tab(settings.t(.settingsStatusMenu), systemImage: "menubar.rectangle") { StatusMenuSettingsView() }
-            Tab(settings.t(.settingsAlert), systemImage: "bell.badge") { AlertSettingsView() }
-            Tab(settings.t(.settingsMonitor), systemImage: "waveform.path.ecg.rectangle") { MonitorSettingsView() }
-            Tab(settings.t(.settingsProfiles), systemImage: "arrow.triangle.2.circlepath") { ProfileSwitchingSettingsView() }
-            Tab(settings.t(.settingsSecurity), systemImage: "lock") { SecuritySettingsView() }
-            Tab(settings.t(.settingsDNS), systemImage: "lock.shield") { DNSSettingsView() }
-            Tab(settings.t(.settingsNotifications), systemImage: "bell") { NotificationSettingsView() }
-            Tab(settings.t(.settingsUpdate), systemImage: "arrow.down.circle") { UpdateSettingsView() }
-            Tab(settings.t(.settingsAdvanced), systemImage: "wrench.and.screwdriver") { AdvancedSettingsView() }
+        HStack(spacing: 0) {
+            List(selection: $category) {
+                ForEach(SettingsCategory.allCases) { item in
+                    Label {
+                        Text(settings.t(item.titleKey))
+                    } icon: {
+                        Image(systemName: item.systemImage)
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(item.tint.opacity(0.85), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .padding(.vertical, 2)
+                    .tag(item)
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(width: 210)
+            Divider()
+            Group {
+                switch category {
+                case .general: GeneralSettingsView()
+                case .statusMenu: StatusMenuSettingsView()
+                case .alert: AlertSettingsView()
+                case .monitor: MonitorSettingsView()
+                case .profiles: ProfileSwitchingSettingsView()
+                case .security: SecuritySettingsView()
+                case .dns: DNSSettingsView()
+                case .notifications: NotificationSettingsView()
+                case .update: UpdateSettingsView()
+                case .advanced: AdvancedSettingsView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // On sekme üst çubuğa sığmıyordu: kenar çubuklu sekmeler; içerik gruplu formlar olarak kaydırılır.
-        .tabViewStyle(.sidebarAdaptable)
-        .frame(minWidth: 860, idealWidth: 900, minHeight: 560, idealHeight: 640)
+        .frame(width: 940, height: 660)
+        .accessibilityIdentifier("paravan.settings")
     }
 }
 
@@ -51,22 +122,17 @@ private struct GeneralSettingsView: View {
         SettingsPane(title: settings.t(.settingsGeneral), subtitle: settings.t(.settingsNetworkFilterNote), systemImage: "gearshape", tint: Theme.outbound) {
             Form {
                 Section {
-                    LabeledContent(settings.t(.settingsNetworkFilter)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) {
-                                Text(settings.t(settings.filterEnabled ? .optionOn : .optionOff))
-                            }
-                            .toggleStyle(.switch)
-                            .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
-                            Text(settings.t(.settingsNetworkFilterNote)).font(.footnote).foregroundStyle(.secondary)
+                    if model.extensionStatus.isRunning || model.extensionStatus == .installedDisabled {
+                        Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) {
+                            Text(settings.t(.settingsNetworkFilter))
                         }
+                        .toggleStyle(.switch)
                     }
-                    Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
-                        ForEach(OperationMode.allCases, id: \.self) { mode in
-                            Label(settings.t(mode.titleKey), systemImage: mode.systemImage).tag(mode)
-                        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(settings.t(.settingsOperationMode))
+                        ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) })
+                        Text(settings.t(.settingsOperationModeNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(settings.t(.settingsOperationModeNote)).font(.footnote).foregroundStyle(.secondary)
                 } header: {
                     Text(settings.t(.settingsFilterSection))
                 }
