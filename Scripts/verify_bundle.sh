@@ -21,6 +21,9 @@ check_file "$APP/Contents/Resources/AppIcon.icns"
 check_file "$APP/Contents/Resources/Paravan-License.txt"
 check_file "$APP/Contents/Resources/Third-Party-Notices.txt"
 check_file "$APP/Contents/Resources/InternetAccessPolicy.plist"
+check_file "$APP/Contents/Resources/GeoIP/ipv4.csv"
+check_file "$APP/Contents/Resources/GeoIP/ipv6.csv"
+check_file "$APP/Contents/Resources/GeoIP/SOURCE.txt"
 
 for LPROJ in "$ROOT/Resources/"*.lproj; do
   LANG_DIR="$(basename "$LPROJ")"

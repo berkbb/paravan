@@ -1,0 +1,9 @@
+Paravan GeoIP data (IP address → country), compacted from the public RIR delegated-extended statistics.
+Downloaded: 2026-11-08T16:53:50Z
+Sources:
+  https://ftp.apnic.net/stats/apnic/delegated-apnic-extended-latest
+  https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-extended-latest
+  https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest
+  https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest
+  https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-extended-latest
+Format: ipv4.csv = start(UInt32),count,CC ; ipv6.csv = start(32 hex),prefix,CC ; sorted by start.

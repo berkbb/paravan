@@ -39,6 +39,11 @@ if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
   swift "$ROOT/Scripts/make_icon.swift" "$ROOT/Resources/AppIcon.icns"
 fi
 
+if [ ! -f "$ROOT/Resources/GeoIP/ipv4.csv" ]; then
+  echo "▸ Coğrafi konum verisi indiriliyor…"
+  "$ROOT/Scripts/update-geoip.sh" install --dest "$ROOT/Resources/GeoIP"
+fi
+
 echo "▸ Paket hazırlanıyor…"
 # Önceki paket, yalnızca depo içindeki build/ klasöründeyse silinir.
 case "$APP" in
@@ -51,6 +56,8 @@ cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 cp "$ROOT/Resources/InternetAccessPolicy.plist" "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/GeoIP"
+cp "$ROOT/Resources/GeoIP/"*.csv "$ROOT/Resources/GeoIP/SOURCE.txt" "$APP/Contents/Resources/GeoIP/"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/Paravan-License.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"

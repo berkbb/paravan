@@ -27,6 +27,8 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     public var ruleID: UUID?
     /// Karar uyarı kipinde kullanıcıdan mı geldi? (İzleyicideki "onaylanmamış" sayısı: kuralsız izinler.)
     public var decidedByRule: Bool
+    /// Gözlem kipinde kurallar uygulansaydı verilecek karar ("gölge süzme"); gerçek süzgeç karar verdiyse nil.
+    public var shadowOutcome: Outcome?
 
     public init(flow: FlowDescriptor, outcome: Outcome, ruleID: UUID? = nil) {
         id = flow.id
@@ -45,6 +47,33 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
         self.outcome = outcome
         self.ruleID = ruleID
         decidedByRule = ruleID != nil
+        shadowOutcome = nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, process, pid, direction, ipProtocol, remoteHost, remoteAddress, remotePort, localPort, startedAt, endedAt
+        case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        process = try container.decode(ProcessIdentity.self, forKey: .process)
+        pid = try container.decodeIfPresent(Int32.self, forKey: .pid) ?? 0
+        direction = try container.decodeIfPresent(ConnectionDirection.self, forKey: .direction) ?? .outgoing
+        ipProtocol = try container.decodeIfPresent(IPProtocol.self, forKey: .ipProtocol) ?? .any
+        remoteHost = try container.decodeIfPresent(String.self, forKey: .remoteHost)
+        remoteAddress = try container.decodeIfPresent(String.self, forKey: .remoteAddress) ?? ""
+        remotePort = try container.decodeIfPresent(UInt16.self, forKey: .remotePort)
+        localPort = try container.decodeIfPresent(UInt16.self, forKey: .localPort)
+        startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt) ?? Date()
+        endedAt = try container.decodeIfPresent(Date.self, forKey: .endedAt)
+        bytesIn = try container.decodeIfPresent(Int64.self, forKey: .bytesIn) ?? 0
+        bytesOut = try container.decodeIfPresent(Int64.self, forKey: .bytesOut) ?? 0
+        outcome = try container.decodeIfPresent(Outcome.self, forKey: .outcome) ?? .allowed
+        ruleID = try container.decodeIfPresent(UUID.self, forKey: .ruleID)
+        decidedByRule = try container.decodeIfPresent(Bool.self, forKey: .decidedByRule) ?? (ruleID != nil)
+        shadowOutcome = try container.decodeIfPresent(Outcome.self, forKey: .shadowOutcome)
     }
 
     public var isOpen: Bool { endedAt == nil && outcome == .allowed }
@@ -143,6 +172,14 @@ public struct TrafficSummary: Equatable, Sendable {
         public let bytesIn: Int64
         public let bytesOut: Int64
         public let connectionCount: Int
+
+        public init(key: String, title: String, bytesIn: Int64, bytesOut: Int64, connectionCount: Int) {
+            self.key = key
+            self.title = title
+            self.bytesIn = bytesIn
+            self.bytesOut = bytesOut
+            self.connectionCount = connectionCount
+        }
     }
 
     public var processCount: Int
@@ -153,16 +190,25 @@ public struct TrafficSummary: Equatable, Sendable {
     /// Kuralsız (uyarıyla ya da sessiz kipte) izin verilen bağlantılar.
     public var unconfirmedCount: Int
     public var incomingCount: Int
+    /// Gözlem kipinde kurallar uygulansaydı reddedilecek bağlantılar (gölge süzme).
+    public var shadowDeniedCount: Int
     public var topProcesses: [Entry]
     public var topDomains: [Entry]
+    /// Ülke kodu anahtarlı; `countryOf` verilmezse boş.
+    public var topCountries: [Entry]
 
-    public init(records: [ConnectionRecord], range: TimeRange = .all, now: Date = Date(), limit: Int = 5) {
+    public init(
+        records: [ConnectionRecord], range: TimeRange = .all, now: Date = Date(), limit: Int = 5,
+        countryOf: ((ConnectionRecord) -> String?)? = nil
+    ) {
         let visible = records.filter { range.contains($0.startedAt, now: now) }
         var byProcess: [String: Entry] = [:]
         var byDomain: [String: Entry] = [:]
+        var byCountry: [String: Entry] = [:]
         var bytesIn: Int64 = 0, bytesOut: Int64 = 0
-        var denied = 0, unconfirmed = 0, incoming = 0
+        var denied = 0, unconfirmed = 0, incoming = 0, shadowDenied = 0
         for record in visible {
+            if record.shadowOutcome == .denied { shadowDenied += 1 }
             bytesIn += record.bytesIn
             bytesOut += record.bytesOut
             if record.outcome == .denied { denied += 1 }
@@ -170,6 +216,7 @@ public struct TrafficSummary: Equatable, Sendable {
             if record.direction == .incoming { incoming += 1 }
             Self.accumulate(&byProcess, key: record.process.matchKey, title: record.process.displayName, record)
             Self.accumulate(&byDomain, key: record.domain, title: record.domain, record)
+            if let code = countryOf?(record) { Self.accumulate(&byCountry, key: code, title: code, record) }
         }
         processCount = byProcess.count
         domainCount = byDomain.count
@@ -178,9 +225,11 @@ public struct TrafficSummary: Equatable, Sendable {
         deniedCount = denied
         unconfirmedCount = unconfirmed
         incomingCount = incoming
+        shadowDeniedCount = shadowDenied
         let order: (Entry, Entry) -> Bool = { ($0.bytesIn + $0.bytesOut, $0.connectionCount) > ($1.bytesIn + $1.bytesOut, $1.connectionCount) }
         topProcesses = Array(byProcess.values.sorted(by: order).prefix(limit))
         topDomains = Array(byDomain.values.sorted(by: order).prefix(limit))
+        topCountries = Array(byCountry.values.sorted(by: order).prefix(limit))
     }
 
     private static func accumulate(_ table: inout [String: Entry], key: String, title: String, _ record: ConnectionRecord) {
