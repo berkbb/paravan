@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import Network
+import NetworkExtension
+import ParavanCore
+
+/// İçerik süzgeci: her yeni yuva akışı için kural motoruna sorar; uyarı kipinde akışı bekletip uygulamaya iletir.
+final class FilterDataProvider: NEFilterDataProvider {
+    private var timer: DispatchSourceTimer?
+    private let service = ExtensionService.shared
+    /// Akış nesnesi → kayıt kimliği (istatistik raporları için).
+    private var flowIDs: [ObjectIdentifier: UUID] = [:]
+    private let lock = NSLock()
+
+    override func startFilter(completionHandler: @escaping ((any Error)?) -> Void) {
+        // Tüm yuva trafiği (IPv4/IPv6, her yön) süzgeçten geçer; karar akış başına verilir.
+        let anyRule = NEFilterRule(networkRule: NENetworkRule(__remoteNetwork: nil, remotePrefix: 0, localNetwork: nil, localPrefix: 0, protocol: .any, direction: .any), action: .filterData)
+        let settings = NEFilterSettings(rules: [anyRule], defaultAction: .allow)
+        apply(settings) { [weak self] error in
+            if let error {
+                AppLog.shared.error(.filter, "Filter settings could not be applied", detail: error.localizedDescription)
+            } else {
+                AppLog.shared.info(.filter, "Filter started")
+                self?.service.filterStarted()
+                self?.startTimer()
+            }
+            completionHandler(error)
+        }
+    }
+
+    override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        AppLog.shared.info(.filter, "Filter stopped (\(reason.rawValue))")
+        timer?.cancel()
+        timer = nil
+        service.filterStopped()
+        completionHandler()
+    }
+
+    override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
+        guard let socket = flow as? NEFilterSocketFlow, let remote = Self.hostPort(socket.remoteFlowEndpoint) else { return .allow() }
+        let local = Self.hostPort(socket.localFlowEndpoint)
+        let info = flow.sourceAppAuditToken.flatMap { CodeSignature.info(auditToken: $0) }
+        let path = info?.path ?? ""
+        let identity = CodeSignature.identity(from: info, fallbackPath: path)
+        let descriptor = FlowDescriptor(
+            process: identity, pid: pid(from: flow.sourceAppAuditToken), direction: socket.direction == .inbound ? .incoming : .outgoing,
+            ipProtocol: IPProtocol.from(number: socket.socketProtocol) ?? .any, remoteHost: socket.remoteHostname,
+            remoteAddress: remote.host, remotePort: remote.port, localPort: local?.port
+        )
+        lock.withLock { flowIDs[ObjectIdentifier(flow)] = descriptor.id }
+        return service.decide(descriptor, flow: flow, provider: self, signatureValid: info?.isValid ?? false)
+    }
+
+    override func handle(_ report: NEFilterReport) {
+        guard let flow = report.flow, let id = lock.withLock({ flowIDs[ObjectIdentifier(flow)] }) else { return }
+        switch report.event {
+        case .statistics:
+            service.report(flowID: id, bytesIn: Int64(report.bytesInboundCount), bytesOut: Int64(report.bytesOutboundCount), closed: false)
+        case .flowClosed:
+            service.report(flowID: id, bytesIn: Int64(report.bytesInboundCount), bytesOut: Int64(report.bytesOutboundCount), closed: true)
+            lock.withLock { _ = flowIDs.removeValue(forKey: ObjectIdentifier(flow)) }
+        default:
+            break
+        }
+    }
+
+    /// Network çerçevesinin uç noktasından adres metni ve bağlantı noktası.
+    static func hostPort(_ endpoint: NWEndpoint?) -> (host: String, port: UInt16?)? {
+        guard case .hostPort(let host, let port)? = endpoint else { return nil }
+        let text: String
+        switch host {
+        case .ipv4(let address): text = "\(address)"
+        case .ipv6(let address): text = "\(address)".split(separator: "%").first.map(String.init) ?? "\(address)"
+        case .name(let name, _): text = name
+        @unknown default: text = "\(host)"
+        }
+        return (text, port.rawValue == 0 ? nil : port.rawValue)
+    }
+
+    private func startTimer() {
+        let timer = DispatchSource.makeTimerSource(queue: .global())
+        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.setEventHandler { [service] in service.tick() }
+        timer.resume()
+        self.timer = timer
+    }
+
+    /// Denetim belirtecinden süreç kimliği (audit_token_t'nin 6. sözcüğü pid'dir).
+    private func pid(from token: Data?) -> Int32 {
+        guard let token, token.count >= 8 * 4 else { return 0 }
+        return token.withUnsafeBytes { buffer in
+            Int32(bitPattern: buffer.load(fromByteOffset: 5 * 4, as: UInt32.self))
+        }
+    }
+}
