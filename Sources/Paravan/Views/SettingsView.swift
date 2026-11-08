@@ -19,8 +19,9 @@ struct SettingsView: View {
             Tab(settings.t(.settingsUpdate), systemImage: "arrow.down.circle") { UpdateSettingsView() }
             Tab(settings.t(.settingsAdvanced), systemImage: "wrench.and.screwdriver") { AdvancedSettingsView() }
         }
-        .frame(width: 620)
-        .frame(minHeight: 480)
+        // On sekme üst çubuğa sığmıyordu: kenar çubuklu sekmeler; içerik gruplu formlar olarak kaydırılır.
+        .tabViewStyle(.sidebarAdaptable)
+        .frame(minWidth: 860, idealWidth: 900, minHeight: 560, idealHeight: 640)
     }
 }
 
