@@ -22,7 +22,7 @@ extension AppModel {
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
-        case .monitor: scoped = []
+        case .monitor, .suggestions: scoped = []
         }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return scoped }

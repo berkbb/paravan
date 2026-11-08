@@ -85,6 +85,29 @@ enum TrafficUnit: String, CaseIterable, Identifiable {
     }
 }
 
+/// Ağ izleyicinin ana görünümü.
+enum MonitorViewMode: String, CaseIterable, Identifiable {
+    case list, chart, map
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .list: .monitorViewList
+        case .chart: .monitorViewChart
+        case .map: .monitorViewMap
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .list: "list.bullet"
+        case .chart: "chart.bar.xaxis"
+        case .map: "map"
+        }
+    }
+}
+
 /// Uyarıdaki ayrıntı düzeyi.
 enum AlertDetailLevel: String, CaseIterable, Identifiable {
     case standard, ports, portsAndProtocol
@@ -220,6 +243,10 @@ final class AppSettings {
         static let monitorColoredGraph = "monitorColoredGraph"
         static let monitorSamplingInterval = "monitorSamplingInterval"
         static let monitorTimeRange = "monitorTimeRange"
+        static let monitorViewMode = "monitorViewMode"
+        static let monitorAutoLocation = "monitorAutoLocation"
+        static let geoAutoUpdate = "geoAutoUpdate"
+        static let geoLastChecked = "geoLastChecked"
         // Güvenlik
         static let securityLockEditing = "securityLockEditing"
         static let securityDenyUnsigned = "securityDenyUnsigned"
@@ -244,7 +271,8 @@ final class AppSettings {
             filterEnabled, operationMode, showMenuBarIcon, statusIconStyle, statusRateStyle, statusFlashBlocked,
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
-            monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange,
+            monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode,
+            monitorAutoLocation, geoAutoUpdate, geoLastChecked,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -306,6 +334,12 @@ final class AppSettings {
     /// Örnekleme kipinde `lsof`/`nettop` aralığı (saniye).
     var monitorSamplingInterval: Int { didSet { defaults.set(monitorSamplingInterval, forKey: Key.monitorSamplingInterval) } }
     var monitorTimeRange: TimeRange { didSet { defaults.set(monitorTimeRange.rawValue, forKey: Key.monitorTimeRange) } }
+    var monitorViewMode: MonitorViewMode { didSet { defaults.set(monitorViewMode.rawValue, forKey: Key.monitorViewMode) } }
+    /// Haritadaki konumum Konum Servisleri'nden alınsın (izin ister); kapalıysa bölge ayarının ülkesi kullanılır.
+    var monitorAutoLocation: Bool { didSet { defaults.set(monitorAutoLocation, forKey: Key.monitorAutoLocation) } }
+    /// Coğrafi konum verisi (RIR istatistikleri) ayda bir kendiliğinden yenilensin.
+    var geoAutoUpdate: Bool { didSet { defaults.set(geoAutoUpdate, forKey: Key.geoAutoUpdate) } }
+    var geoLastChecked: Date? { didSet { defaults.set(geoLastChecked, forKey: Key.geoLastChecked) } }
 
     // MARK: Güvenlik
     /// Kural ve ayar düzenlemesi kilitli; açmak için yönetici doğrulaması (Touch ID / parola) gerekir.
@@ -370,6 +404,10 @@ final class AppSettings {
         monitorColoredGraph = defaults.object(forKey: Key.monitorColoredGraph) as? Bool ?? true
         monitorSamplingInterval = defaults.object(forKey: Key.monitorSamplingInterval) as? Int ?? 2
         monitorTimeRange = TimeRange(rawValue: defaults.string(forKey: Key.monitorTimeRange) ?? "") ?? .lastTenMinutes
+        monitorViewMode = MonitorViewMode(rawValue: defaults.string(forKey: Key.monitorViewMode) ?? "") ?? .list
+        monitorAutoLocation = defaults.object(forKey: Key.monitorAutoLocation) as? Bool ?? false
+        geoAutoUpdate = defaults.object(forKey: Key.geoAutoUpdate) as? Bool ?? false
+        geoLastChecked = defaults.object(forKey: Key.geoLastChecked) as? Date
         securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
         securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
         securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
@@ -421,6 +459,10 @@ final class AppSettings {
         monitorColoredGraph = true
         monitorSamplingInterval = 2
         monitorTimeRange = .lastTenMinutes
+        monitorViewMode = .list
+        monitorAutoLocation = false
+        geoAutoUpdate = false
+        geoLastChecked = nil
         securityLockEditing = false
         securityDenyUnsigned = true
         securityVerifyServerNames = true

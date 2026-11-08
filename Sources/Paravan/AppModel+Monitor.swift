@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import ParavanCore
+import UniformTypeIdentifiers
 
 extension AppModel {
     /// Uzantı çalışmıyorsa `lsof`/`nettop` örneklemesi başlar (gözlem kipi).
@@ -45,7 +46,12 @@ extension AppModel {
             return identity
         }, includeLocal: includeLocal)
         identityCache = cache
-        for record in update.records { connections.upsert(record) }
+        // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        for var record in update.records {
+            record.shadowOutcome = Insights.shadowOutcome(for: record, rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
+            connections.upsert(record)
+        }
         let now = Date()
         for id in update.closedIDs { connections.update(id: id) { $0.endedAt = now } }
         // Süreç başına baytlar o sürecin açık bağlantılarına eşit dağıtılır (örnekleme kipinde akış başına sayı yoktur).
@@ -90,6 +96,7 @@ extension AppModel {
         var bytesIn: Int64 { records.reduce(0) { $0 + $1.bytesIn } }
         var bytesOut: Int64 { records.reduce(0) { $0 + $1.bytesOut } }
         var deniedCount: Int { records.filter { $0.outcome == .denied }.count }
+        var shadowDeniedCount: Int { records.filter { $0.shadowOutcome == .denied && $0.outcome != .denied }.count }
         var isActive: Bool { records.contains { $0.isOpen } }
         var lastActivity: Date { records.map { $0.endedAt ?? $0.startedAt }.max() ?? .distantPast }
     }
@@ -163,5 +170,66 @@ extension AppModel {
             recentlyBlocked: settings.statusFlashBlocked && (recentlyBlockedAt.map { Date().timeIntervalSince($0) < 5 } ?? false),
             inactive: settings.statusInactivityWarning && monitorMode == .off
         )
+    }
+}
+
+extension AppModel {
+    /// Kurallar değişince gözlem kipindeki kayıtların gölge kararları yeniden hesaplanır.
+    func refreshShadowOutcomes() {
+        guard monitorMode == .sampling else { return }
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        var refreshed = ConnectionLog(capacity: connections.capacity)
+        for var record in connections.records {
+            record.shadowOutcome = Insights.shadowOutcome(for: record, rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
+            refreshed.upsert(record)
+        }
+        connections = refreshed
+    }
+
+    /// Gözlemde görülen ama kuralı olmayan süreçler (son 24 saat).
+    var suggestions: [Insights.Suggestion] {
+        let cutoff = Date().addingTimeInterval(-24 * 3600)
+        return Insights.suggestions(records: connections.records.filter { $0.startedAt > cutoff }, rules: rules)
+    }
+
+    /// Öneri kartından kural: sürecin tümü ya da yalnızca görülen alan adları.
+    func applySuggestion(_ suggestion: Insights.Suggestion, action: RuleAction, domainsOnly: Bool) {
+        guard requireEditing() else { return }
+        var created = 0
+        if domainsOnly {
+            for domain in suggestion.domains where DomainName.isValid(domain) && IPAddress.parse(domain) == nil {
+                let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .domain(domain), isApproved: true, origin: .monitor)
+                if !rules.contains(where: { $0.signature == rule.signature }) {
+                    rules.append(rule)
+                    created += 1
+                }
+            }
+        } else {
+            let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .any, isApproved: true, origin: .monitor)
+            if !rules.contains(where: { $0.signature == rule.signature }) {
+                rules.append(rule)
+                created += 1
+            }
+        }
+        documentChanged()
+        refreshShadowOutcomes()
+        showToast(created > 0 ? t(.toastSuggestionApplied, created) : t(.toastRuleExists), systemImage: created > 0 ? "checkmark.circle.fill" : "info.circle")
+        log.info(.rules, "Suggestion applied: \(created) rule(s), \(action.rawValue)")
+    }
+
+    /// Görünen bağlantıları CSV olarak kaydeder.
+    func exportConnections() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = t(.exportConnectionsDefaultName) + ".csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let csv = Insights.csv(visibleConnections, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            showToast(t(.toastConnectionsExported, visibleConnections.count))
+            log.info(.monitor, "Exported \(visibleConnections.count) connections as CSV")
+        } catch {
+            showError(t(.errorExportFailed), detail: error.localizedDescription)
+        }
     }
 }

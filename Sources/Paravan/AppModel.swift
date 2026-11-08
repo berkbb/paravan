@@ -26,6 +26,8 @@ final class AppModel {
     @ObservationIgnored var samplingState = SamplingState()
     @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
+    @ObservationIgnored var geoCountryCache: [String: String] = [:]
+    @ObservationIgnored var locationProvider: LocationProvider?
     @ObservationIgnored var toastTask: Task<Void, Never>?
 
     // MARK: Kural belgesi
@@ -71,6 +73,11 @@ final class AppModel {
     var blocklistUpdating: Set<UUID> = []
     var dnsTestResult: String?
     var dnsApplying = false
+    var geoDatabase: GeoIPDatabase?
+    var geoLoading = false
+    var geoUpdating = false
+    var geoUpdateError: String?
+    var locatedCoordinate: Countries.Coordinate?
 
     init(
         settings: AppSettings, store: RuleStore = RuleStore(fileURL: RuleStore.defaultURL),
@@ -101,6 +108,9 @@ final class AppModel {
         await refreshExtensionStatus()
         startMonitoring()
         startNetworkObserver()
+        loadGeoDatabase()
+        updateGeoDatabaseIfDue()
+        refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()
         if !settings.updateConsentAsked {
@@ -136,6 +146,7 @@ final class AppModel {
     /// Değişiklikler kısa bir gecikmeyle tek seferde yazılır; uzantıya da yeni yapılandırma gönderilir.
     func documentChanged() {
         pushConfiguration()
+        refreshShadowOutcomes()
         saveTask?.cancel()
         let document = document
         saveTask = Task { [store, log] in

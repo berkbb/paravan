@@ -229,6 +229,30 @@ private struct MonitorSettingsView: View {
                 }
             }
             Section {
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.settingsAutoLocation), isOn: $settings.monitorAutoLocation)
+                        .onChange(of: settings.monitorAutoLocation) { model.refreshLocationIfNeeded() }
+                    Text(settings.t(.settingsAutoLocationNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.settingsGeoAutoUpdate), isOn: $settings.geoAutoUpdate)
+                        .onChange(of: settings.geoAutoUpdate) { model.updateGeoDatabaseIfDue() }
+                    Text(settings.t(.settingsGeoNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Button(settings.t(.settingsGeoCheck)) { Task { await model.updateGeoDatabase() } }
+                        .disabled(model.geoUpdating)
+                    if model.geoUpdating { ProgressView().controlSize(.small) }
+                    if let error = model.geoUpdateError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange).lineLimit(2)
+                    }
+                }
+                LabeledContent(settings.t(.settingsGeoLastChecked), value: settings.geoLastChecked.map { settings.date($0) } ?? settings.t(.blocklistNeverUpdated))
+                LabeledContent(settings.t(.settingsGeoVersion), value: model.geoDatabase?.downloadedAt.map { settings.date($0) } ?? settings.t(.unknown))
+            } header: {
+                Text(settings.t(.settingsGeoSection))
+            }
+            Section {
                 Picker(settings.t(.settingsSamplingInterval), selection: $settings.monitorSamplingInterval) {
                     ForEach([1, 2, 5, 10], id: \.self) { Text(settings.t(.secondsFormat, $0)).tag($0) }
                 }

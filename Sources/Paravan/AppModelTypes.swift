@@ -5,6 +5,7 @@ import ParavanCore
 /// Kurallar penceresinin kenar çubuğu bölümleri.
 enum SidebarSection: Hashable, Identifiable {
     case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, factory
+    case suggestions
     case monitor
     case profile(UUID)
     case blocklist(UUID)
@@ -19,6 +20,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .temporary: "temporary"
         case .unapproved: "unapproved"
         case .factory: "factory"
+        case .suggestions: "suggestions"
         case .monitor: "monitor"
         case .profile(let id): "profile:" + id.uuidString
         case .blocklist(let id): "blocklist:" + id.uuidString
@@ -35,6 +37,7 @@ enum SidebarSection: Hashable, Identifiable {
         case "temporary": self = .temporary
         case "unapproved": self = .unapproved
         case "factory": self = .factory
+        case "suggestions": self = .suggestions
         case "monitor": self = .monitor
         default:
             if id.hasPrefix("profile:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) { self = .profile(uuid) }
@@ -56,6 +59,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .temporary: .scopeTemporary
         case .unapproved: .scopeUnapproved
         case .factory: .scopeFactory
+        case .suggestions: .scopeSuggestions
         case .monitor: .navMonitor
         case .profile: .sidebarProfiles
         case .blocklist: .sidebarBlocklists
@@ -72,6 +76,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .temporary: "hourglass"
         case .unapproved: "circle.inset.filled"
         case .factory: "lock.fill"
+        case .suggestions: "lightbulb.fill"
         case .monitor: "waveform.path.ecg.rectangle.fill"
         case .profile: "person.crop.circle"
         case .blocklist: "shield.lefthalf.filled"
@@ -79,8 +84,10 @@ enum SidebarSection: Hashable, Identifiable {
     }
 
     var isRuleScope: Bool {
-        if case .monitor = self { return false }
-        return true
+        switch self {
+        case .monitor, .suggestions: false
+        default: true
+        }
     }
 }
 

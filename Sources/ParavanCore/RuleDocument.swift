@@ -105,7 +105,7 @@ public struct RuleStore: Sendable {
             _ = try? FileManager.default.removeItem(at: backup)
             _ = try? FileManager.default.copyItem(at: fileURL, to: backup)
         }
-        try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+        try data.write(to: fileURL, options: [.atomic])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 }

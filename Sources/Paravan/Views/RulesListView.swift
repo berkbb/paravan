@@ -9,8 +9,16 @@ struct RulesListView: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
+        if model.selectedSection == .suggestions {
+            SuggestionsView()
+        } else {
+            rulesList
+        }
+    }
+
+    private var rulesList: some View {
         let groups = model.groupedRules
-        List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
+        return List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
             ForEach(groups, id: \.process.matchKey) { group in
                 Section {
                     ForEach(group.rules) { rule in
@@ -207,5 +215,96 @@ struct ProcessIcon: View {
         let image = NSWorkspace.shared.icon(forFile: url.path)
         cache[process.path] = image
         return image
+    }
+}
+
+/// Paravan'a özgü: izleyicide görülen ama kuralı olmayan süreçler için tek tıkla kural önerileri.
+struct SuggestionsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let suggestions = model.suggestions
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                Text(settings.t(.suggestionsIntro))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(suggestions) { suggestion in
+                    SuggestionCard(suggestion: suggestion)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .overlay {
+            if suggestions.isEmpty {
+                ContentUnavailableView {
+                    Label(settings.t(.suggestionsEmptyTitle), systemImage: "lightbulb")
+                } description: {
+                    Text(settings.t(.suggestionsEmptyMessage))
+                }
+            }
+        }
+        .accessibilityIdentifier("paravan.suggestions")
+    }
+}
+
+struct SuggestionCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let suggestion: Insights.Suggestion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ProcessIcon(process: suggestion.process, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(suggestion.process.displayName).font(.headline)
+                    Text(settings.t(.suggestionDetail, suggestion.connectionCount, settings.bytes(suggestion.bytes), settings.relative(suggestion.lastSeen)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if suggestion.process.signingIdentifier == nil {
+                    Label(settings.t(.alertUnsignedWarning), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .labelStyle(.iconOnly)
+                        .help(settings.t(.alertUnsignedWarning))
+                }
+            }
+            if !suggestion.domains.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(suggestion.domains, id: \.self) { domain in
+                        Text(domain)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Button(settings.t(.suggestionAllowDomains), systemImage: "checkmark.circle") { model.applySuggestion(suggestion, action: .allow, domainsOnly: true) }
+                    .disabled(suggestion.domains.isEmpty)
+                Button(settings.t(.suggestionAllowAll), systemImage: "checkmark.circle.fill") { model.applySuggestion(suggestion, action: .allow, domainsOnly: false) }
+                Button(settings.t(.suggestionDenyAll), systemImage: "xmark.circle.fill") { model.applySuggestion(suggestion, action: .deny, domainsOnly: false) }
+                    .tint(.red)
+                Spacer()
+                if !suggestion.process.path.isEmpty {
+                    Button(settings.t(.buttonShowInFinder), systemImage: "folder") { model.revealProcess(suggestion.process) }
+                        .labelStyle(.iconOnly)
+                        .help(settings.t(.buttonShowInFinder))
+                }
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 }
