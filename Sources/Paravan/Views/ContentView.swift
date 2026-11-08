@@ -7,6 +7,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var model = model
@@ -30,6 +31,12 @@ struct ContentView: View {
             }
         }
         .navigationTitle(settings.t(model.selectedSection.titleKey))
+        .onAppear {
+            // Geliştirme: PARAVAN_OPEN_WINDOW içinde "settings" varsa Ayarlar da açılır (ekran görüntüsü, otomatik sınama).
+            if ProcessInfo.processInfo.environment["PARAVAN_OPEN_WINDOW"]?.split(separator: ",").contains("settings") == true {
+                openSettings()
+            }
+        }
         .navigationSubtitle(subtitle)
         .toolbar { toolbarContent }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: Text(settings.t(.searchRulesPrompt)))

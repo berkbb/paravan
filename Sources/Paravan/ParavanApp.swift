@@ -90,8 +90,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in model.openWindow(WindowID.main) }
         }
         // Geliştirme: PARAVAN_OPEN_WINDOW=monitor ile izleyici penceresi açılışta açılır (ekran görüntüsü, otomatik sınama).
-        if let id = ProcessInfo.processInfo.environment["PARAVAN_OPEN_WINDOW"], !id.isEmpty {
-            Task { @MainActor in model.openWindow(id) }
+        if let ids = ProcessInfo.processInfo.environment["PARAVAN_OPEN_WINDOW"], !ids.isEmpty {
+            for id in ids.split(separator: ",").map(String.init) {
+                // "settings" ContentView tarafından `openSettings` ile açılır.
+                if id != "settings" { Task { @MainActor in model.openWindow(id) } }
+            }
         }
     }
 

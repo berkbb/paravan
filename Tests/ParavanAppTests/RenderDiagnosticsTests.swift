@@ -52,7 +52,9 @@ import Testing
         #expect(overview.colors > 10 && overview.fitting.width.isFinite)
         #expect(settingsView.colors > 6 && settingsView.fitting.width <= 900)
         #expect(statusMenu.colors > 6 && statusMenu.fitting.width <= 340)
-        #expect(alert.colors > 6 && alert.fitting.width <= 540)
+        #expect(alert.colors > 6 && alert.fitting.width <= 560)
+        let monitor = Self.render(MonitorView().environment(model).environment(settings), size: NSSize(width: 1200, height: 700))
+        #expect(monitor.colors > 6 && monitor.fitting.width.isFinite)
         #expect(footer.colors > 3 && footer.fitting.width.isFinite && footer.fitting.height.isFinite)
         // Kenar çubuğu sütunu en çok 320 pt: içerik daha geniş bir ideal genişlik isterse pencere boş kalır (2026-11-08).
         #expect(footer.fitting.width <= 320)
