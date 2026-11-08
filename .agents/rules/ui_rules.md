@@ -29,9 +29,11 @@
 
 1. Colours come from `Theme`: `outbound` violet, `inbound` teal, `allow` jade, `deny` rose, `caution` amber, `shadow` orange. Never use raw `.red`/`.green`/`.blue` for verdicts or traffic.
 2. Traffic is a mirrored area chart (`TrafficGraphView`), never bars; the menu bar icon is the same shape in miniature.
-3. Verdicts are shown as a left `VerdictStripe` plus coloured text, destinations and qualifiers as `Chip`s; operation modes are picked with `ModeDial`; numbers live in `StatTile`s.
+3. Verdicts are shown as a left `VerdictStripe` plus coloured text, destinations and qualifiers as `Chip`s; on/off filters are `ToggleChip`s in the verdict/traffic colours; operation modes are picked with `ModeDial`; numbers live in `StatTile`s.
 4. The Overview section is the default screen; it must stay glanceable (no tables, no popups).
 5. Settings is a fixed 940×660 window with Paravan's own sidebar (`SettingsCategory`), not a `TabView`; every pane starts with a `SettingsPaneHeader`.
+
+6. The map is live: open connections get pulses along their arcs and a jade ring, new places ripple; when city data is in use the legend and the Settings pane show the DB-IP attribution (CC BY 4.0) via `CityDatabase.attributionText`, never a hardcoded copy.
 
 ## 5. Accessibility & Liquid Glass
 

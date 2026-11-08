@@ -51,3 +51,5 @@ When the extension cannot run (ad-hoc build without a team identifier, extension
 - **Suggestions:** `Insights.suggestions` lists non-Apple processes seen in the last 24 hours without a non-factory rule, with their top registrable domains; `AppModel.applySuggestion` creates domain or blanket rules.
 - **CSV export:** `Insights.csv` (RFC 4180 quoting) with optional country column.
 - **Registry-based geolocation:** see `GeoIPDatabase` and `Countries`.
+- **Opt-in city geolocation:** `CityDatabase` (memory-mapped binary: sorted IPv4/IPv6 range tables + place table) is built by `CityDatabaseBuilder` from the monthly DB-IP City Lite CSV (`CityDatabase.sourceURL`, streamed through `GzipStreamReader` and `LineSplitter`). `AppModel.mapLocation(for:)` returns the city when `settings.geoCityEnabled` and the file is loaded, otherwise the country centroid. CC BY 4.0 attribution: `CityDatabase.attributionText`.
+- **Monitor filters:** `ConnectionFilter` (denied, shadowDenied, unconfirmed, incoming, outgoing, active) plus `AppModel.monitorSince` ("from now on") are applied in `AppModel.visibleConnections`, which feeds the list, the chart, the map and the CSV export.

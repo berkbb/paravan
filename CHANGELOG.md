@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Monitor filter bar:** denied, would-be-denied (observation mode), unconfirmed, incoming, outgoing, open-now and "from now on" toggles that apply to the connection list, the chart and the map together, with a visible / in-range counter and one-click reset. CSV export follows the filters.
+- **City-level map (opt-in):** Settings › Monitor › "Show cities on the map" downloads the free DB-IP City Lite database (CC BY 4.0, about 85 MB) and converts it on the Mac into a memory-mapped binary file (`CityDatabase`, `CityDatabaseBuilder`, streaming gzip reader). Map nodes, connection rows and the connection details then show cities; the required attribution is shown in the map legend and in Settings. Country-level data from the registries stays the default and the fallback.
+- **Live map:** light pulses travel along open connections (outgoing towards the destination, incoming towards you), newly seen places ripple, open connections get a jade ring and the node list refreshes every second.
+
+### Changed
+- The menu bar sparkline now covers the last 60 seconds in 2-second buckets with square-root scaling, so it visibly scrolls on every sample instead of staying flat on light traffic; the label observes the model directly.
+
 ## [1.0.0] - 2026-11-08
 
 ### Added

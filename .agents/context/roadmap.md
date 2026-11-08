@@ -14,13 +14,12 @@
 - [x] **Rules window** (scopes, profiles, blocklists, inspector, editor, import/export/backup).
 - [x] **Network monitor** with observation fallback (`lsof` + `nettop`).
 - [x] **Status menu** with live traffic-bars icon, **profiles with automatic switching**, **HTTPS blocklists**, **DNS encryption** via system DNS settings.
-- [x] **Map view and country statistics** from the public RIR delegated statistics (offline, country-level).
+- [x] **Map view and country statistics** from the public RIR delegated statistics (offline, country-level); **opt-in city-level map** from the free DB-IP City Lite database (CC BY 4.0, downloaded and converted locally), live pulses along open connections, and a monitor **filter bar** (denied / shadow-denied / unconfirmed / incoming / outgoing / open now / from now on).
 - [x] **Paravan-specific:** shadow filtering in observation mode, observation-driven rule suggestions, CSV export.
 - [x] **Complete trilingual localization (`tr`, `en`, `ro`)**, log window, update check with consent, login item, Finder services, build/package/release scripts, Swift Testing suites.
 
 ## 2. Future Milestones (Post-v1.0)
 
-- [ ] **City-level geolocation** only with an offline, freely licensed database small enough to bundle; otherwise stay country-level.
 - [ ] **Signature-change tracking:** remember the signing requirement seen for each process and create an automatic deny rule with an explanation when a program's signature changes.
 - [ ] **Incoming-connection rules with local port** and listening-socket overview in the monitor.
 - [ ] **Per-rule notification and sound actions** (show notification when allowed/denied, play sound).
