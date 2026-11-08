@@ -13,13 +13,46 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.selectedSection) {
+        // Liste ve durum kartı düz bir dikey yığında: `safeAreaInset` kenar çubuğunda tüm pencereyi boş bırakıyordu.
+        VStack(spacing: 0) {
+            sidebarList
+            Divider()
+            FilterStatusFooter()
+                .padding(8)
+        }
+        .alert(settings.t(.profileNew), isPresented: $showNewProfile) {
+            TextField(settings.t(.profileNameField), text: $newProfileName)
+            Button(settings.t(.buttonAdd)) {
+                model.addProfile(named: newProfileName)
+                newProfileName = ""
+            }
+            .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(settings.t(.buttonCancel), role: .cancel) { newProfileName = "" }
+        } message: {
+            Text(settings.t(.profileNewMessage))
+        }
+        .alert(settings.t(.profileRename), isPresented: Binding(get: { renamingProfile != nil }, set: { if !$0 { renamingProfile = nil } }), presenting: renamingProfile) { profile in
+            TextField(settings.t(.profileNameField), text: $renameText)
+            Button(settings.t(.buttonRename)) {
+                model.renameProfile(profile.id, to: renameText)
+                renamingProfile = nil
+            }
+            Button(settings.t(.buttonCancel), role: .cancel) { renamingProfile = nil }
+        }
+    }
+
+    private var sidebarList: some View {
+        @Bindable var model = model
+        return List(selection: $model.selectedSection) {
             Section(settings.t(.sidebarRules)) {
                 ForEach(SidebarSection.ruleScopes) { scope in
                     Label(settings.t(scope.titleKey), systemImage: scope.systemImage)
                         .badge(scope == .unapproved ? model.unapprovedCount : 0)
                         .tag(scope)
                 }
+                Label(settings.t(.scopeSuggestions), systemImage: SidebarSection.suggestions.systemImage)
+                    .badge(model.suggestions.count)
+                    .tag(SidebarSection.suggestions)
             }
 
             Section {
@@ -99,28 +132,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            FilterStatusFooter()
-        }
-        .alert(settings.t(.profileNew), isPresented: $showNewProfile) {
-            TextField(settings.t(.profileNameField), text: $newProfileName)
-            Button(settings.t(.buttonAdd)) {
-                model.addProfile(named: newProfileName)
-                newProfileName = ""
-            }
-            .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button(settings.t(.buttonCancel), role: .cancel) { newProfileName = "" }
-        } message: {
-            Text(settings.t(.profileNewMessage))
-        }
-        .alert(settings.t(.profileRename), isPresented: Binding(get: { renamingProfile != nil }, set: { if !$0 { renamingProfile = nil } }), presenting: renamingProfile) { profile in
-            TextField(settings.t(.profileNameField), text: $renameText)
-            Button(settings.t(.buttonRename)) {
-                model.renameProfile(profile.id, to: renameText)
-                renamingProfile = nil
-            }
-            Button(settings.t(.buttonCancel), role: .cancel) { renamingProfile = nil }
-        }
     }
 }
 
@@ -131,19 +142,16 @@ struct FilterStatusFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(title).font(.caption.weight(.semibold))
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(tint)
-            }
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
             Text(detail)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(8)
             if case .notInstalled = model.extensionStatus {
                 Button(settings.t(.extensionInstall)) { Task { await model.installExtension() } }
                     .controlSize(.small)
-                    .buttonStyle(.glassProminent)
             }
             if case .needsApproval = model.extensionStatus {
                 Button(settings.t(.extensionOpenSettings)) { model.openLoginItemSettings() }
@@ -151,9 +159,10 @@ struct FilterStatusFooter: View {
             }
         }
         .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
-        .padding(8)
+        // İdeal genişlik sabit: uzun açıklama metni kartın ideal genişliğini 1000 pt'ye çıkarıyor, kenar çubuğu sütunu
+        // en çok 320 pt olduğundan bölünmüş görünüm çözümsüz kalıp tüm pencereyi boş bırakıyordu.
+        .frame(minWidth: 184, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityIdentifier("paravan.sidebar.filterStatus")
     }
 

@@ -15,7 +15,7 @@ struct ParavanApp: App {
             ContentView()
                 .environment(model)
                 .environment(settings)
-                .frame(minWidth: 980, minHeight: 600)
+                .frame(minWidth: 900, minHeight: 560)
                 .task { await model.launch() }
         }
         .defaultSize(width: 1240, height: 760)
@@ -68,7 +68,7 @@ struct ParavanApp: App {
                 .environment(settings)
                 .task { await model.launch() }
         } label: {
-            StatusMenuLabel(state: model.statusIconState, rates: model.currentRates, settings: settings)
+            StatusMenuLabel(state: model.statusIconState, rates: model.currentRates, history: model.traffic, settings: settings)
         }
         .menuBarExtraStyle(.window)
     }
@@ -88,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if model.settings.launchBehavior == .window || !model.settings.showMenuBarIcon {
             Task { @MainActor in model.openWindow(WindowID.main) }
+        }
+        // Geliştirme: PARAVAN_OPEN_WINDOW=monitor ile izleyici penceresi açılışta açılır (ekran görüntüsü, otomatik sınama).
+        if let id = ProcessInfo.processInfo.environment["PARAVAN_OPEN_WINDOW"], !id.isEmpty {
+            Task { @MainActor in model.openWindow(id) }
         }
     }
 

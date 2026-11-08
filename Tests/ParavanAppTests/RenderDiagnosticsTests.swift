@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import SwiftUI
+import Testing
+@testable import Paravan
+@testable import ParavanCore
+
+/// Görünümleri ekran dışı bir pencerede çizip boş kalıp kalmadıklarını ölçer (boş pencere hatası için güvence).
+@MainActor
+@Suite struct RenderDiagnosticsTests {
+    /// Görünümü verilen boyutta çizer; farklı piksel renklerinin sayısını ve sığdırma boyutunu döndürür.
+    static func render<V: View>(_ view: V, size: NSSize) -> (colors: Int, fitting: NSSize) {
+        let hosting = NSHostingView(rootView: view)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return (0, hosting.fittingSize) }
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+        var colors: Set<UInt32> = []
+        let step = 7
+        var y = 0
+        while y < rep.pixelsHigh {
+            var x = 0
+            while x < rep.pixelsWide {
+                if let color = rep.colorAt(x: x, y: y) {
+                    let key = UInt32(color.redComponent * 255) << 16 | UInt32(color.greenComponent * 255) << 8 | UInt32(color.blueComponent * 255)
+                    colors.insert(key)
+                }
+                x += step
+            }
+            y += step
+        }
+        return (colors.count, hosting.fittingSize)
+    }
+
+    @Test func sidebarAndContentAreNotBlank() throws {
+        let defaults = try TestDefaults("ParavanSettings")
+        defer { defaults.remove() }
+        let settings = AppSettings(defaults: defaults.defaults, bundle: .main)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ParavanRender-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = AppModel(settings: settings, store: RuleStore(fileURL: folder.appendingPathComponent("r.paravanrules")), extensionManager: FakeExtensionManager(), loginItem: FakeLoginItem())
+        model.extensionStatus = .unavailable(reason: .unsignedBuild)
+
+        let footer = Self.render(FilterStatusFooter().environment(model).environment(settings), size: NSSize(width: 240, height: 200))
+        let sidebar = Self.render(SidebarView().environment(model).environment(settings), size: NSSize(width: 240, height: 600))
+        let content = Self.render(ContentView().environment(model).environment(settings), size: NSSize(width: 1200, height: 760))
+        print("RENDER footer=\(footer) sidebar=\(sidebar) content=\(content)")
+        #expect(footer.colors > 3 && footer.fitting.width.isFinite && footer.fitting.height.isFinite)
+        // Kenar çubuğu sütunu en çok 320 pt: içerik daha geniş bir ideal genişlik isterse pencere boş kalır (2026-11-08).
+        #expect(footer.fitting.width <= 320)
+        #expect(sidebar.colors > 3 && sidebar.fitting.width <= 320)
+        #expect(content.colors > 6 && content.fitting.width.isFinite && content.fitting.height.isFinite)
+    }
+}

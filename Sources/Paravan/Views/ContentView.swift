@@ -6,19 +6,22 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
-            HSplitView {
+            // Sabit genişlikli denetleyici: bölünmüş görünüm, dar pencerede negatif genişlik üretip içeriği boşaltıyordu.
+            HStack(spacing: 0) {
                 RulesListView()
-                    .frame(minWidth: 480)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if model.showInspector {
+                    Divider()
                     RuleInspectorView()
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                        .frame(width: 300)
                 }
             }
         }
