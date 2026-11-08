@@ -15,13 +15,17 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             // Sabit genişlikli denetleyici: bölünmüş görünüm, dar pencerede negatif genişlik üretip içeriği boşaltıyordu.
-            HStack(spacing: 0) {
-                RulesListView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if model.showInspector {
-                    Divider()
-                    RuleInspectorView()
-                        .frame(width: 300)
+            if model.selectedSection == .overview {
+                OverviewView()
+            } else {
+                HStack(spacing: 0) {
+                    RulesListView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if model.showInspector, model.selectedSection != .suggestions {
+                        Divider()
+                        RuleInspectorView()
+                            .frame(width: 300)
+                    }
                 }
             }
         }
@@ -71,7 +75,11 @@ struct ContentView: View {
     }
 
     private var subtitle: String {
-        settings.t(.ruleCount, model.visibleRules.count)
+        switch model.selectedSection {
+        case .overview: settings.t(.appTagline)
+        case .suggestions: settings.t(.suggestionCount, model.suggestions.count)
+        default: settings.t(.ruleCount, model.visibleRules.count)
+        }
     }
 
     @ToolbarContentBuilder

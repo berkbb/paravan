@@ -143,6 +143,7 @@ struct RuleInspectorView: View {
         case .factory: .scopeFactoryDescription
         case .monitor: .navMonitor
         case .suggestions: .scopeSuggestionsDescription
+        case .overview: .navOverview
         case .profile: .scopeProfileDescription
         case .blocklist: .scopeBlocklistDescription
         }

@@ -4,6 +4,7 @@ import ParavanCore
 
 /// Kurallar penceresinin kenar çubuğu bölümleri.
 enum SidebarSection: Hashable, Identifiable {
+    case overview
     case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, factory
     case suggestions
     case monitor
@@ -12,6 +13,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     var id: String {
         switch self {
+        case .overview: "overview"
         case .allRules: "allRules"
         case .active: "active"
         case .deny: "deny"
@@ -29,6 +31,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     init?(id: String) {
         switch id {
+        case "overview": self = .overview
         case "allRules": self = .allRules
         case "active": self = .active
         case "deny": self = .deny
@@ -51,6 +54,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     var titleKey: LKey {
         switch self {
+        case .overview: .navOverview
         case .allRules: .scopeAllRules
         case .active: .scopeActive
         case .deny: .scopeDeny
@@ -68,6 +72,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .overview: "square.grid.2x2.fill"
         case .allRules: "list.bullet.rectangle.fill"
         case .active: "checkmark.square.fill"
         case .deny: "xmark.square.fill"
@@ -85,7 +90,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     var isRuleScope: Bool {
         switch self {
-        case .monitor, .suggestions: false
+        case .monitor, .suggestions, .overview: false
         default: true
         }
     }

@@ -44,6 +44,8 @@ struct SidebarView: View {
     private var sidebarList: some View {
         @Bindable var model = model
         return List(selection: $model.selectedSection) {
+            Label(settings.t(.navOverview), systemImage: SidebarSection.overview.systemImage)
+                .tag(SidebarSection.overview)
             Section(settings.t(.sidebarRules)) {
                 ForEach(SidebarSection.ruleScopes) { scope in
                     Label(settings.t(scope.titleKey), systemImage: scope.systemImage)

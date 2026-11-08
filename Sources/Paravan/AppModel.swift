@@ -51,7 +51,7 @@ final class AppModel {
     var filterStatus: FilterStatus?
 
     // MARK: Arayüz
-    var selectedSection: SidebarSection = .allRules {
+    var selectedSection: SidebarSection = .overview {
         didSet { settings.lastSelectedSection = selectedSection.id }
     }
     var selectedRuleIDs: Set<UUID> = []
