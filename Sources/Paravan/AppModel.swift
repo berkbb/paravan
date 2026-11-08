@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import Foundation
+import Observation
+import ParavanCore
+
+/// Uygulamanın durumu: kurallar, profiller, engel listeleri, bağlantı kayıtları, uzantı ve uyarı kuyruğu.
+/// Özellik yöntemleri `AppModel+<Özellik>.swift` dosyalarındadır.
+@Observable
+final class AppModel {
+    static let shared = AppModel(settings: .shared)
+
+    let settings: AppSettings
+    @ObservationIgnored let store: RuleStore
+    @ObservationIgnored let log = AppLog.shared
+    @ObservationIgnored let extensionManager: ExtensionManager
+    @ObservationIgnored var xpc: XPCClient?
+    @ObservationIgnored let loginItem: any LoginItemService
+    @ObservationIgnored var didLaunch = false
+    @ObservationIgnored var saveTask: Task<Void, Never>?
+    @ObservationIgnored var samplingTask: Task<Void, Never>?
+    @ObservationIgnored var blocklistTask: Task<Void, Never>?
+    @ObservationIgnored var pruneTask: Task<Void, Never>?
+    @ObservationIgnored var networkObserver: NetworkObserver?
+    @ObservationIgnored var windowOpener: ((String) -> Void)?
+    @ObservationIgnored var samplingState = SamplingState()
+    @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
+    @ObservationIgnored let alertWindows = AlertWindowController()
+    @ObservationIgnored var toastTask: Task<Void, Never>?
+
+    // MARK: Kural belgesi
+    var rules: [Rule] = []
+    var profiles: [Profile] = []
+    var blocklists: [Blocklist] = []
+    var activeProfileID: UUID?
+    var profileSwitching = ProfileSwitching()
+
+    // MARK: İzleyici
+    var connections = ConnectionLog()
+    var traffic = TrafficHistory()
+    var processBytes: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
+    var monitorMode: MonitorMode = .off
+    var lastSampleDate: Date?
+    var recentlyBlockedAt: Date?
+
+    // MARK: Uzantı ve uyarılar
+    var extensionStatus: ExtensionStatus = .notInstalled
+    var pendingFlows: [FlowDescriptor] = []
+    var filterStatus: FilterStatus?
+
+    // MARK: Arayüz
+    var selectedSection: SidebarSection = .allRules {
+        didSet { settings.lastSelectedSection = selectedSection.id }
+    }
+    var selectedRuleIDs: Set<UUID> = []
+    var searchText = ""
+    var monitorSearchText = ""
+    var monitorSelectedProcessKey: String?
+    var showInspector = true
+    var editingRule: Rule?
+    var presentBlocklistSheet = false
+    var isNewRule = false
+    var alert: AlertItem?
+    var toast: Toast?
+    var appUpdateState: AppUpdateState = .idle
+    var loginItemState: LoginItemState = .off
+    var editingLock: EditingLock = .unlocked
+    var currentNetworkID: String?
+    var currentNetworkName: String?
+    var pendingNetworkDecision: (id: String, name: String)?
+    var blocklistUpdating: Set<UUID> = []
+    var dnsTestResult: String?
+    var dnsApplying = false
+
+    init(
+        settings: AppSettings, store: RuleStore = RuleStore(fileURL: RuleStore.defaultURL),
+        extensionManager: ExtensionManager? = nil, loginItem: (any LoginItemService)? = nil
+    ) {
+        self.settings = settings
+        self.store = store
+        self.extensionManager = extensionManager ?? ExtensionManager()
+        self.loginItem = loginItem ?? SMAppServiceLoginItem()
+        if let section = SidebarSection(id: settings.lastSelectedSection) { selectedSection = section }
+        editingLock = settings.securityLockEditing ? .locked : .unlocked
+        loadDocument()
+    }
+
+    func t(_ key: LKey) -> String { settings.t(key) }
+    func t(_ key: LKey, _ arguments: any CVarArg...) -> String { String(format: settings.t(key), locale: settings.locale, arguments: arguments) }
+
+    /// Açılış: günlük, görünüm, uzantı durumu, izleyici ve güncelleme izni.
+    func launch() async {
+        guard !didLaunch else { return }
+        didLaunch = true
+        let system = ProcessInfo.processInfo
+        let os = system.operatingSystemVersion
+        log.info(.app, "Paravan \(AppInfo.version) (\(AppInfo.build)) started on macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), "
+            + "\(AppInfo.architecture), \(system.activeProcessorCount) processors, filter \(settings.filterEnabled ? "on" : "off"), mode \(settings.operationMode.rawValue)")
+        settings.applyAppearance()
+        refreshLoginItem()
+        await refreshExtensionStatus()
+        startMonitoring()
+        startNetworkObserver()
+        schedulePruning()
+        scheduleBlocklistUpdates()
+        if !settings.updateConsentAsked {
+            presentUpdateConsent()
+        } else if settings.checkUpdatesAtLaunch {
+            await checkForAppUpdate(interactive: false)
+        }
+    }
+
+    // MARK: - Belge
+
+    func loadDocument() {
+        if let document = store.load() {
+            rules = document.rules
+            profiles = document.profiles
+            blocklists = document.blocklists
+            activeProfileID = document.activeProfileID
+            profileSwitching = document.profileSwitching
+            log.info(.rules, "Loaded \(rules.count) rules, \(profiles.count) profiles, \(blocklists.count) blocklists")
+        } else {
+            log.info(.rules, "No rule file yet; starting with factory rules")
+        }
+        // Uzantı yeniden başlamış olabilir: oturum kuralları baştan.
+        rules = RuleOperations.pruneSessionRules(RuleOperations.pruneExpired(rules))
+        FactoryRules.ensure(in: &rules)
+        if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
+    }
+
+    var document: RuleDocument {
+        RuleDocument(rules: rules, profiles: profiles, blocklists: blocklists, activeProfileID: activeProfileID, profileSwitching: profileSwitching)
+    }
+
+    /// Değişiklikler kısa bir gecikmeyle tek seferde yazılır; uzantıya da yeni yapılandırma gönderilir.
+    func documentChanged() {
+        pushConfiguration()
+        saveTask?.cancel()
+        let document = document
+        saveTask = Task { [store, log] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            do {
+                try store.save(document)
+            } catch {
+                log.error(.rules, "Rule file could not be saved", detail: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Hemen yazar (uygulama kapanırken).
+    func saveNow() {
+        saveTask?.cancel()
+        do {
+            try store.save(document)
+        } catch {
+            log.error(.rules, "Rule file could not be saved", detail: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Pencereler ve bildirimler
+
+    func registerWindowOpener(_ opener: @escaping (String) -> Void) {
+        if windowOpener == nil { windowOpener = opener }
+    }
+
+    func openWindow(_ id: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        windowOpener?(id)
+    }
+
+    func presentMainWindow(section: SidebarSection? = nil) {
+        if let section { selectedSection = section }
+        openWindow(WindowID.main)
+    }
+
+    func showToast(_ message: String, systemImage: String = "checkmark.circle.fill") {
+        toast = Toast(message: message, systemImage: systemImage)
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
+    }
+
+    func showError(_ message: String, detail: String? = nil) {
+        alert = AlertItem(title: t(.errorTitle), message: detail.map { message + "\n\n" + $0 } ?? message)
+    }
+
+    // MARK: - Düzenleme kilidi
+
+    var canEdit: Bool { editingLock != .locked }
+
+    /// Kilidi açmak için yönetici kimlik doğrulaması (Touch ID ya da parola).
+    func unlockEditing(untilQuit: Bool) async {
+        guard editingLock == .locked else { return }
+        let ok = await LocalAuthenticator.authenticate(reason: t(.securityUnlockReason))
+        if ok {
+            editingLock = untilQuit ? .unlockedUntilQuit : .unlocked
+            if !untilQuit { settings.securityLockEditing = false }
+            log.info(.app, "Editing unlocked\(untilQuit ? " until quit" : "")")
+        }
+    }
+
+    func lockEditing() {
+        settings.securityLockEditing = true
+        editingLock = .locked
+    }
+
+    /// Kilitliyse uyarı gösterip false döndürür.
+    func requireEditing() -> Bool {
+        guard canEdit else {
+            alert = AlertItem(
+                title: t(.securityLockedTitle), message: t(.securityLockedMessage), actionTitle: t(.securityUnlock),
+                action: { [weak self] in Task { await self?.unlockEditing(untilQuit: true) } }
+            )
+            return false
+        }
+        return true
+    }
+
+    // MARK: - Güncelleme izni
+
+    func presentUpdateConsent() {
+        alert = AlertItem(
+            title: t(.consentTitle), message: t(.consentMessage), actionTitle: t(.consentAllow),
+            action: { [weak self] in self?.respondToUpdateConsent(true) }, cancelTitle: t(.consentDeny),
+            cancelAction: { [weak self] in self?.respondToUpdateConsent(false) }
+        )
+    }
+
+    func respondToUpdateConsent(_ allow: Bool) {
+        settings.updateConsentAsked = true
+        settings.checkUpdatesAtLaunch = allow
+        guard allow else { return }
+        Task { await checkForAppUpdate(interactive: false) }
+    }
+
+    /// Uygulama kapanıyor: belge yazılır, örnekleme durur.
+    func terminate() {
+        saveNow()
+        samplingTask?.cancel()
+        blocklistTask?.cancel()
+        pruneTask?.cancel()
+    }
+}

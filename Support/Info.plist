@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>tr</string>
+	<key>CFBundleDisplayName</key><string>Paravan</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>Paravan Rules</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.babadogantech.paravan.rules</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>Paravan Backup</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.babadogantech.paravan.backup</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>Application Bundle</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>None</string>
+			<key>LSItemContentTypes</key><array><string>com.apple.application-bundle</string></array>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key><string>Paravan</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIdentifier</key><string>com.babadogantech.paravan</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleLocalizations</key><array><string>tr</string><string>en</string><string>ro</string></array>
+	<key>CFBundleName</key><string>Paravan</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>ParavanRepository</key><string>berkbb/paravan-mac-universal</string>
+	<key>ParavanUpdatePublicEDKey</key><string></string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key><string>26.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Babadogan Tech and Edu. GPL-3.0-only.</string>
+	<key>NSLocationUsageDescription</key><string>Paravan detects the current Wi-Fi network to switch rule profiles automatically.</string>
+	<key>NSSystemExtensionUsageDescription</key><string>This extension is required for Paravan to monitor and filter network connections.</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key><dict><key>default</key><string>Block Internet Access with Paravan</string></dict>
+			<key>NSMessage</key><string>blockWithParavan</string>
+			<key>NSPortName</key><string>Paravan</string>
+			<key>NSRequiredContext</key><dict/>
+			<key>NSSendFileTypes</key><array><string>com.apple.application-bundle</string></array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key><dict><key>default</key><string>Show Connections in Paravan</string></dict>
+			<key>NSMessage</key><string>showConnectionsWithParavan</string>
+			<key>NSPortName</key><string>Paravan</string>
+			<key>NSRequiredContext</key><dict/>
+			<key>NSSendFileTypes</key><array><string>com.apple.application-bundle</string></array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+			<key>UTTypeDescription</key><string>Paravan Rules</string>
+			<key>UTTypeIdentifier</key><string>com.babadogantech.paravan.rules</string>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>paravanrules</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+			<key>UTTypeDescription</key><string>Paravan Backup</string>
+			<key>UTTypeIdentifier</key><string>com.babadogantech.paravan.backup</string>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>paravanbackup</string></array></dict>
+		</dict>
+	</array>
+</dict>
+</plist>

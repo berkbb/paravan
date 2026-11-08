@@ -1,0 +1,635 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import ParavanCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        TabView {
+            Tab(settings.t(.settingsGeneral), systemImage: "gearshape") { GeneralSettingsView() }
+            Tab(settings.t(.settingsStatusMenu), systemImage: "menubar.rectangle") { StatusMenuSettingsView() }
+            Tab(settings.t(.settingsAlert), systemImage: "bell.badge") { AlertSettingsView() }
+            Tab(settings.t(.settingsMonitor), systemImage: "waveform.path.ecg.rectangle") { MonitorSettingsView() }
+            Tab(settings.t(.settingsProfiles), systemImage: "arrow.triangle.2.circlepath") { ProfileSwitchingSettingsView() }
+            Tab(settings.t(.settingsSecurity), systemImage: "lock") { SecuritySettingsView() }
+            Tab(settings.t(.settingsDNS), systemImage: "lock.shield") { DNSSettingsView() }
+            Tab(settings.t(.settingsNotifications), systemImage: "bell") { NotificationSettingsView() }
+            Tab(settings.t(.settingsUpdate), systemImage: "arrow.down.circle") { UpdateSettingsView() }
+            Tab(settings.t(.settingsAdvanced), systemImage: "wrench.and.screwdriver") { AdvancedSettingsView() }
+        }
+        .frame(width: 620)
+        .frame(minHeight: 480)
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var showRestartAlert = false
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                LabeledContent(settings.t(.settingsNetworkFilter)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) {
+                            Text(settings.t(settings.filterEnabled ? .optionOn : .optionOff))
+                        }
+                        .toggleStyle(.switch)
+                        .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
+                        Text(settings.t(.settingsNetworkFilterNote)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
+                    ForEach(OperationMode.allCases, id: \.self) { mode in
+                        Label(settings.t(mode.titleKey), systemImage: mode.systemImage).tag(mode)
+                    }
+                }
+                Text(settings.t(.settingsOperationModeNote)).font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text(settings.t(.settingsFilterSection))
+            }
+
+            Section(settings.t(.settingsExtensionSection)) {
+                FilterStatusFooter()
+                if model.extensionStatus.isRunning || model.extensionStatus == .installedDisabled {
+                    Button(settings.t(.extensionUninstall), role: .destructive) { Task { await model.uninstallExtension() } }
+                }
+            }
+
+            Section {
+                Picker(settings.t(.settingsLanguage), selection: $settings.language) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text("\(language.flag)  \(language.nativeName ?? settings.t(.languageSystem))").tag(language)
+                    }
+                }
+                .onChange(of: settings.language) { old, new in
+                    if old != new { showRestartAlert = true }
+                }
+                Picker(settings.t(.settingsAppearance), selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Label(settings.t(appearance.titleKey), systemImage: appearance.systemImage).tag(appearance)
+                    }
+                }
+                .pickerStyle(.segmented)
+                OpenAtLoginRow()
+                Picker(settings.t(.settingsLaunchBehavior), selection: $settings.launchBehavior) {
+                    ForEach(LaunchBehavior.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+            } footer: {
+                Text(settings.t(.restartMenuBarNotice)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .alert(settings.t(.restartWarningTitle), isPresented: $showRestartAlert) {
+            Button(settings.t(.buttonOK), role: .cancel) {}
+        } message: {
+            Text(settings.t(.restartMenuBarNotice))
+        }
+    }
+}
+
+/// Ayarlar › Genel: "Girişte aç" anahtarı; onay bekliyorsa Sistem Ayarları düğmesi.
+struct OpenAtLoginRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(settings.t(.settingsOpenAtLogin), isOn: Binding(get: { model.loginItemState.isRequested }, set: { model.setOpenAtLogin($0) }))
+                .accessibilityIdentifier("paravan.settings.openAtLogin")
+            Text(settings.t(.settingsOpenAtLoginNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if model.loginItemState == .needsApproval {
+                HStack(spacing: 8) {
+                    Label(settings.t(.loginItemNeedsApproval), systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                    Button(settings.t(.extensionOpenSettings)) { model.openLoginItemSettings() }
+                }
+            }
+        }
+        .task { model.refreshLoginItem() }
+    }
+}
+
+private struct StatusMenuSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Toggle(settings.t(.settingsShowStatusMenu), isOn: $settings.showMenuBarIcon)
+                Picker(settings.t(.settingsStatusIcon), selection: $settings.statusIconStyle) {
+                    ForEach(StatusIconStyle.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker(settings.t(.settingsStatusRates), selection: $settings.statusRateStyle) {
+                    ForEach(StatusRateStyle.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle(settings.t(.settingsStatusBlocked), isOn: $settings.statusFlashBlocked)
+                Toggle(settings.t(.settingsStatusSilent), isOn: $settings.statusShowSilentMode)
+                Toggle(settings.t(.settingsStatusInactivity), isOn: $settings.statusInactivityWarning)
+            } footer: {
+                Text(settings.t(.settingsStatusMenuNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            .disabled(!settings.showMenuBarIcon)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct AlertSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Picker(settings.t(.settingsAlertDetail), selection: $settings.alertDetailLevel) {
+                    ForEach(AlertDetailLevel.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+            } footer: {
+                Text(settings.t(.settingsAlertDetailNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section(settings.t(.settingsPreselected)) {
+                Picker(settings.t(.inspectorLifetime), selection: $settings.alertLifetime) {
+                    ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
+                }
+                Picker(settings.t(.settingsDomainOrHost), selection: $settings.alertRemoteScope) {
+                    Text(settings.t(.remoteKindDomain)).tag(RuleTemplate.RemoteScope.domain)
+                    Text(settings.t(.remoteKindHost)).tag(RuleTemplate.RemoteScope.host)
+                    Text(settings.t(.remoteKindAddress)).tag(RuleTemplate.RemoteScope.address)
+                }
+                Picker(settings.t(.settingsPortProtocol), selection: $settings.alertPortScope) {
+                    Text(settings.t(.portAnyAndProtocol)).tag(RuleTemplate.PortScope.any)
+                    Text(settings.t(.portSpecific)).tag(RuleTemplate.PortScope.portOnly)
+                    Text(settings.t(.portSpecificProtocol)).tag(RuleTemplate.PortScope.portAndProtocol)
+                }
+            }
+            Section {
+                Toggle(settings.t(.settingsAutoConfirm), isOn: $settings.alertAutoConfirm)
+                Picker(settings.t(.settingsAutoConfirmAction), selection: $settings.alertAutoConfirmAction) {
+                    Text(settings.t(.autoConfirmAllow)).tag(RuleAction.allow)
+                    Text(settings.t(.autoConfirmDeny)).tag(RuleAction.deny)
+                }
+                .disabled(!settings.alertAutoConfirm)
+                LabeledContent(settings.t(.settingsAutoConfirmAfter)) {
+                    HStack {
+                        Slider(value: Binding(get: { Double(settings.alertAutoConfirmSeconds) }, set: { settings.alertAutoConfirmSeconds = Int($0) }), in: 5...300, step: 5)
+                        Text(settings.t(.secondsFormat, settings.alertAutoConfirmSeconds)).monospacedDigit().frame(width: 90, alignment: .trailing)
+                    }
+                }
+                .disabled(!settings.alertAutoConfirm)
+            } footer: {
+                Text(settings.t(.settingsAutoConfirmNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle(settings.t(.settingsConfirmReturn), isOn: $settings.alertConfirmWithReturn)
+            } footer: {
+                Text(settings.t(.settingsConfirmReturnNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Button(settings.t(.settingsResetDenyWarnings)) { model.resetDenyWarnings() }
+                    .disabled(settings.alertDenyWarningsDismissed.isEmpty)
+            } footer: {
+                Text(settings.t(.settingsResetDenyWarningsNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct MonitorSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Picker(settings.t(.settingsGraphStyle), selection: $settings.monitorColoredGraph) {
+                    Text(settings.t(.graphMonochrome)).tag(false)
+                    Text(settings.t(.graphColored)).tag(true)
+                }
+                .pickerStyle(.segmented)
+                Toggle(settings.t(.settingsIncludeLocal), isOn: $settings.monitorIncludeLocal)
+                    .onChange(of: settings.monitorIncludeLocal) { model.pushConfiguration() }
+                LabeledContent(settings.t(.settingsCapacity)) {
+                    HStack {
+                        Slider(value: Binding(get: { Double(settings.monitorCapacity) }, set: { settings.monitorCapacity = Int($0) }), in: 1000...200_000, step: 1000)
+                        Text(settings.t(.connectionsFormat, settings.integer(settings.monitorCapacity))).monospacedDigit().frame(width: 150, alignment: .trailing)
+                    }
+                }
+                Picker(settings.t(.monitorTimeRange), selection: $settings.monitorTimeRange) {
+                    ForEach(TimeRange.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+            }
+            Section {
+                Picker(settings.t(.settingsSamplingInterval), selection: $settings.monitorSamplingInterval) {
+                    ForEach([1, 2, 5, 10], id: \.self) { Text(settings.t(.secondsFormat, $0)).tag($0) }
+                }
+                LabeledContent(settings.t(.settingsMonitorSource)) {
+                    Text(settings.t(model.monitorMode == .filter ? .monitorSourceFilter : model.monitorMode == .sampling ? .monitorSourceSampling : .monitorSourceOff))
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(settings.t(.settingsSamplingSection))
+            } footer: {
+                Text(settings.t(.settingsSamplingNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ProfileSwitchingSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(settings.t(.settingsAPSEnable), isOn: Binding(get: { model.profileSwitching.isEnabled }, set: { model.setProfileSwitchingEnabled($0) }))
+                Text(settings.t(.settingsAPSNote)).font(.footnote).foregroundStyle(.secondary)
+                Picker(settings.t(.settingsAPSUnknown), selection: Binding(get: { model.profileSwitching.unknownNetworkPolicy }, set: { model.setUnknownNetworkPolicy($0) })) {
+                    Text(settings.t(.unknownNetworkAsk)).tag(UnknownNetworkPolicy.ask)
+                    Text(settings.t(.unknownNetworkKeep)).tag(UnknownNetworkPolicy.keepCurrent)
+                    Text(settings.t(.unknownNetworkDeactivate)).tag(UnknownNetworkPolicy.deactivateProfile)
+                }
+                .disabled(!model.profileSwitching.isEnabled)
+            }
+            Section(settings.t(.settingsCurrentNetwork)) {
+                LabeledContent(settings.t(.settingsNetworkName), value: model.currentNetworkName ?? settings.t(.networkUnknown))
+                LabeledContent(settings.t(.settingsActiveProfile), value: model.activeProfile?.name ?? settings.t(.profileNone))
+            }
+            Section(settings.t(.settingsKnownNetworks)) {
+                if model.profileSwitching.assignments.isEmpty {
+                    Text(settings.t(.profileNoNetworks)).foregroundStyle(.secondary)
+                }
+                ForEach(model.profileSwitching.assignments) { assignment in
+                    HStack {
+                        Label(assignment.displayName, systemImage: assignment.id.hasPrefix("wifi") ? "wifi" : "cable.connector")
+                        Spacer()
+                        Picker(settings.t(.inspectorProfile), selection: Binding(get: { assignment.profileID }, set: { model.assignNetwork(assignment.id, name: assignment.displayName, to: $0) })) {
+                            Text(settings.t(.profileNone)).tag(UUID?.none)
+                            ForEach(model.profiles) { Text($0.name).tag(UUID?.some($0.id)) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 160)
+                        Button {
+                            model.removeNetworkAssignment(assignment.id)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(settings.t(.networkForget))
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SecuritySettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                HStack {
+                    Image(systemName: model.canEdit ? "lock.open.fill" : "lock.fill")
+                        .font(.title)
+                        .foregroundStyle(model.canEdit ? Color.secondary : Color.orange)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(settings.t(model.canEdit ? .securityUnlockedTitle : .securityLockedTitle)).font(.headline)
+                        Text(settings.t(.securityLockNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if model.canEdit {
+                        Button(settings.t(.securityLock)) { model.lockEditing() }
+                    } else {
+                        Button(settings.t(.securityUnlock)) { Task { await model.unlockEditing(untilQuit: false) } }
+                        Button(settings.t(.securityUnlockUntilQuit)) { Task { await model.unlockEditing(untilQuit: true) } }
+                    }
+                }
+            } header: {
+                Text(settings.t(.settingsEditingSection))
+            }
+            Section(settings.t(.settingsSecurityOther)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(settings.t(.securityDenyUnsigned), isOn: $settings.securityDenyUnsigned)
+                        .onChange(of: settings.securityDenyUnsigned) { model.pushConfiguration() }
+                    Text(settings.t(.securityDenyUnsignedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)
+                    Text(settings.t(.securityVerifyNamesNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section(settings.t(.settingsBackupSection)) {
+                HStack {
+                    Button(settings.t(.menuExportBackup)) { model.exportBackup() }
+                    Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
+                    Button(settings.t(.factoryResetAction), role: .destructive) { model.requestFactoryReset() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(false)
+    }
+}
+
+private struct DNSSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var exceptionText = ""
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { settings.dnsEncryption.isEnabled }, set: { value in
+                    settings.dnsEncryption.isEnabled = value
+                    Task { await model.applyDNSEncryption() }
+                })) {
+                    Text(settings.t(.settingsDNSEncryption))
+                }
+                .toggleStyle(.switch)
+                Text(settings.t(settings.dnsEncryption.isEnabled ? .dnsEncryptedNote : .dnsUnencryptedNote)).font(.footnote).foregroundStyle(.secondary)
+                HStack {
+                    Picker(settings.t(.dnsProvider), selection: $settings.dnsEncryption.providerID) {
+                        ForEach(DNSEncryption.builtinProviders) { Text($0.name).tag($0.id) }
+                        Text(settings.t(.dnsCustomProvider)).tag(DNSEncryption.customProviderID)
+                    }
+                    .labelsHidden()
+                    Picker(settings.t(.dnsTransport), selection: $settings.dnsEncryption.transport) {
+                        Text(settings.t(.dnsOverHTTPS)).tag(DNSEncryption.Transport.https)
+                        Text(settings.t(.dnsOverTLS)).tag(DNSEncryption.Transport.tls)
+                    }
+                    .labelsHidden()
+                }
+                if settings.dnsEncryption.providerID == DNSEncryption.customProviderID {
+                    TextField(settings.t(.dnsCustomURL), text: $settings.dnsEncryption.customURL, prompt: Text("https://dns.example/dns-query"))
+                    TextField(settings.t(.dnsCustomHost), text: $settings.dnsEncryption.customHost, prompt: Text("dns.example"))
+                    TextField(settings.t(.dnsCustomAddresses), text: $settings.dnsEncryption.customAddresses, prompt: Text("203.0.113.1, 203.0.113.2"))
+                }
+                if !settings.dnsEncryption.endpointDescription.isEmpty {
+                    Text(settings.t(.dnsEndpointNote, settings.dnsEncryption.endpointDescription)).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                if settings.dnsEncryption.isEnabled {
+                    Button(settings.t(.dnsApply)) { Task { await model.applyDNSEncryption() } }
+                        .disabled(!settings.dnsEncryption.isValid || model.dnsApplying)
+                }
+            } header: {
+                Text(settings.t(.settingsDNS))
+            } footer: {
+                Text(settings.t(.dnsSystemNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section(settings.t(.dnsExceptions)) {
+                ForEach(settings.dnsEncryption.exceptions, id: \.self) { domain in
+                    HStack {
+                        Text(domain)
+                        Spacer()
+                        Button {
+                            settings.dnsEncryption.exceptions.removeAll { $0 == domain }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(settings.t(.buttonDelete))
+                    }
+                }
+                HStack {
+                    TextField(settings.t(.dnsExceptionDomain), text: $exceptionText, prompt: Text("intranet.example"))
+                    Button(settings.t(.buttonAdd)) {
+                        let domain = exceptionText.trimmingCharacters(in: .whitespaces).lowercased()
+                        guard DomainName.isValid(domain), !settings.dnsEncryption.exceptions.contains(domain) else { return }
+                        settings.dnsEncryption.exceptions.append(domain)
+                        exceptionText = ""
+                    }
+                }
+            }
+            Section(settings.t(.dnsTestSection)) {
+                HStack {
+                    Button(settings.t(.dnsTest)) { Task { await model.testDNS() } }
+                    if let result = model.dnsTestResult {
+                        Text(result).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+                Text(settings.t(.dnsTestNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct NotificationSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section(settings.t(.settingsNotificationsConnections)) {
+                row(settings.t(.notifySilentOption), settings.t(.notifySilentOptionNote), $settings.notifySilentModeConnections)
+                row(settings.t(.notifyTimeoutOption), settings.t(.notifyTimeoutOptionNote), $settings.notifyAlertTimeout)
+            }
+            Section(settings.t(.settingsNotificationsOther)) {
+                row(settings.t(.notifyProfileOption), settings.t(.notifyProfileOptionNote), $settings.notifyProfileSwitch)
+                row(settings.t(.notifyBlocklistOption), settings.t(.notifyBlocklistOptionNote), $settings.notifyBlocklistUpdates)
+                row(settings.t(.notifyBlocklistFailedOption), settings.t(.notifyBlocklistFailedOptionNote), $settings.notifyBlocklistFailures)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func row(_ title: String, _ note: String, _ binding: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(title, isOn: binding)
+            Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct UpdateSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section(settings.t(.appUpdateSection)) {
+                LabeledContent(settings.t(.settingsVersion), value: "\(AppInfo.version) (\(AppInfo.build))")
+                appUpdateStatus
+                HStack {
+                    Button(settings.t(.updateCheck)) { Task { await model.checkForAppUpdate(interactive: false) } }
+                        .disabled(model.appUpdateState == .checking)
+                    if case .available = model.appUpdateState {
+                        Button(settings.t(.appUpdateDownload)) { model.openAppDownload() }.buttonStyle(.glassProminent)
+                    }
+                }
+                Toggle(settings.t(.updateAutoCheck), isOn: $settings.checkUpdatesAtLaunch)
+                    .onChange(of: settings.checkUpdatesAtLaunch) { settings.updateConsentAsked = true }
+            }
+            Section {
+                Text(settings.t(.updateSource)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var appUpdateStatus: some View {
+        switch model.appUpdateState {
+        case .idle: EmptyView()
+        case .checking: Label { Text(settings.t(.updateChecking)) } icon: { ProgressView().controlSize(.small) }
+        case .available(let release): Label(settings.t(.appUpdateAvailable, release.version, AppInfo.version), systemImage: "arrow.down.circle.fill").foregroundStyle(.tint)
+        case .upToDate: Label(settings.t(.appUpdateUpToDate, AppInfo.version), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+    }
+}
+
+private struct AdvancedSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var confirmReset = false
+    @State private var recordingAction: ShortcutAction?
+    @State private var monitor: Any?
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.advancedMarkUnapproved), isOn: $settings.markNewRulesUnapproved)
+                    Text(settings.t(.advancedMarkUnapprovedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.advancedMarkBlocklistUnapproved), isOn: $settings.markBlocklistEntriesUnapproved)
+                    Text(settings.t(.advancedMarkBlocklistUnapprovedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.advancedApproveOnSelection), isOn: $settings.approveOnSelection)
+                    Text(settings.t(.advancedApproveOnSelectionNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section {
+                Picker(settings.t(.advancedTrafficUnit), selection: $settings.trafficUnit) {
+                    ForEach(TrafficUnit.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text(settings.t(.advancedTrafficUnitNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                TextEditor(text: $settings.extraLocalRanges)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 60)
+                    .onChange(of: settings.extraLocalRanges) { model.pushConfiguration() }
+                    .accessibilityLabel(settings.t(.advancedLocalRanges))
+            } header: {
+                Text(settings.t(.advancedLocalRanges))
+            } footer: {
+                Text(settings.t(.advancedLocalRangesNote)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                ForEach(ShortcutAction.allCases) { action in shortcutRow(action) }
+                Button(settings.t(.shortcutResetAll)) {
+                    stopRecording()
+                    settings.customShortcuts = [:]
+                }
+                .disabled(settings.isAllShortcutsDefault)
+            } header: {
+                Text(settings.t(.settingsShortcuts))
+            } footer: {
+                Text(settings.t(.shortcutRecordHelp)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Button(settings.t(.settingsReset), role: .destructive) { confirmReset = true }
+            }
+        }
+        .formStyle(.grouped)
+        .onDisappear { stopRecording() }
+        .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
+            Button(settings.t(.settingsReset), role: .destructive) {
+                settings.resetAll()
+                model.pushConfiguration()
+            }
+        }
+    }
+
+    private func shortcutRow(_ action: ShortcutAction) -> some View {
+        let current = settings.shortcut(for: action)
+        let isRecording = recordingAction == action
+        return HStack {
+            Text(settings.t(action.titleKey))
+            Spacer()
+            if current != action.defaultShortcut, !isRecording {
+                Button {
+                    settings.resetShortcut(for: action)
+                } label: {
+                    Image(systemName: "arrow.counterclockwise").font(.caption).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(settings.t(.shortcutResetDefault))
+                .accessibilityLabel(settings.t(.shortcutResetDefault))
+            }
+            Button {
+                if isRecording { stopRecording() } else { startRecording(action) }
+            } label: {
+                Text(isRecording ? settings.t(.shortcutRecordPrompt) : current.displayString)
+                    .font(.system(.body, design: .monospaced))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(isRecording ? Color.accentColor.opacity(0.15) : Color(nsColor: .quaternaryLabelColor).opacity(0.2)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(settings.t(action.titleKey))
+            .accessibilityValue(current.displayString)
+        }
+    }
+
+    private func startRecording(_ action: ShortcutAction) {
+        stopRecording()
+        recordingAction = action
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 {
+                DispatchQueue.main.async { stopRecording() }
+                return nil
+            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard let chars = event.charactersIgnoringModifiers, let first = chars.first, first.isLetter || first.isNumber else { return nil }
+            guard flags.contains(.command) || flags.contains(.option) || flags.contains(.control) else {
+                NSSound.beep()
+                return nil
+            }
+            let shortcut = KeyboardShortcutData(
+                key: String(first).uppercased(), command: flags.contains(.command), shift: flags.contains(.shift),
+                option: flags.contains(.option), control: flags.contains(.control)
+            )
+            if ShortcutAction.allCases.contains(where: { $0 != action && settings.shortcut(for: $0) == shortcut }) {
+                NSSound.beep()
+                return nil
+            }
+            DispatchQueue.main.async {
+                settings.setShortcut(shortcut, for: action)
+                stopRecording()
+            }
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recordingAction = nil
+    }
+}

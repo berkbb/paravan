@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    var activeProfile: Profile? { profiles.first { $0.id == activeProfileID } }
+
+    func addProfile(named name: String) {
+        guard requireEditing() else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        let profile = Profile(name: trimmed)
+        profiles.append(profile)
+        selectedSection = .profile(profile.id)
+        documentChanged()
+        log.info(.rules, "Profile created")
+    }
+
+    func renameProfile(_ id: UUID, to name: String) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        profiles[index].name = trimmed
+        documentChanged()
+    }
+
+    /// Profil silinir; kuralları silinmez, profilsiz kalır ve kapatılıp onaysız işaretlenir (yanlışlıkla geniş uygulanmasın).
+    func removeProfile(_ id: UUID) {
+        guard requireEditing() else { return }
+        profiles.removeAll { $0.id == id }
+        for index in rules.indices where rules[index].profileID == id {
+            rules[index].profileID = nil
+            rules[index].isEnabled = false
+            rules[index].isApproved = false
+        }
+        if activeProfileID == id { activeProfileID = nil }
+        profileSwitching.assignments = profileSwitching.assignments.map { assignment in
+            var assignment = assignment
+            if assignment.profileID == id { assignment.profileID = nil }
+            return assignment
+        }
+        if case .profile(let selected) = selectedSection, selected == id { selectedSection = .allRules }
+        documentChanged()
+        log.info(.rules, "Profile removed")
+    }
+
+    func activateProfile(_ id: UUID?, automatic: Bool = false) {
+        guard activeProfileID != id else { return }
+        activeProfileID = id
+        documentChanged()
+        let name = activeProfile?.name ?? "-"
+        log.info(.filter, "Profile activated\(automatic ? " automatically" : "")", detail: name)
+        if automatic, settings.notifyProfileSwitch, let profile = activeProfile {
+            Notifications.post(title: t(.notifyProfileTitle), body: t(.notifyProfileBody, profile.name))
+        }
+    }
+
+    // MARK: - Otomatik profil değişimi
+
+    func startNetworkObserver() {
+        guard networkObserver == nil else { return }
+        let observer = NetworkObserver()
+        observer.onChange = { [weak self] id, name in self?.networkChanged(id: id, name: name) }
+        observer.start()
+        networkObserver = observer
+    }
+
+    func networkChanged(id: String?, name: String?) {
+        currentNetworkID = id
+        currentNetworkName = name
+        guard let id, let name else { return }
+        log.info(.app, "Network changed", detail: name)
+        if let index = profileSwitching.assignments.firstIndex(where: { $0.id == id }) {
+            profileSwitching.assignments[index].lastSeen = Date()
+            profileSwitching.assignments[index].displayName = name
+        }
+        guard profileSwitching.isEnabled else { return }
+        switch profileSwitching.profile(forNetwork: id, current: activeProfileID) {
+        case .some(let profileID):
+            activateProfile(profileID, automatic: true)
+        case nil:
+            pendingNetworkDecision = (id, name)
+        }
+    }
+
+    /// Bilinmeyen ağ için kullanıcının kararı: profil (ya da nil: profilsiz) atanır ve uygulanır.
+    func assignNetwork(_ id: String, name: String, to profileID: UUID?) {
+        profileSwitching.assignments.removeAll { $0.id == id }
+        profileSwitching.assignments.append(NetworkAssignment(id: id, displayName: name, profileID: profileID))
+        pendingNetworkDecision = nil
+        documentChanged()
+        if profileSwitching.isEnabled, currentNetworkID == id { activateProfile(profileID, automatic: true) }
+    }
+
+    func removeNetworkAssignment(_ id: String) {
+        profileSwitching.assignments.removeAll { $0.id == id }
+        documentChanged()
+    }
+
+    func setProfileSwitchingEnabled(_ enabled: Bool) {
+        profileSwitching.isEnabled = enabled
+        documentChanged()
+        if enabled, let id = currentNetworkID, let name = currentNetworkName { networkChanged(id: id, name: name) }
+    }
+
+    func setUnknownNetworkPolicy(_ policy: UnknownNetworkPolicy) {
+        profileSwitching.unknownNetworkPolicy = policy
+        documentChanged()
+    }
+}

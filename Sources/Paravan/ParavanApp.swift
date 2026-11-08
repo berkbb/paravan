@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import ParavanCore
+import SwiftUI
+
+@main
+struct ParavanApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var settings = AppSettings.shared
+    @State private var model = AppModel.shared
+
+    var body: some Scene {
+        let _ = settings.customShortcuts
+        Window(settings.t(.appName), id: WindowID.main) {
+            ContentView()
+                .environment(model)
+                .environment(settings)
+                .frame(minWidth: 980, minHeight: 600)
+                .task { await model.launch() }
+        }
+        .defaultSize(width: 1240, height: 760)
+        // Yalnızca durum menüsüyle açılış istenmişse pencere açılmaz; öteki açılışlarda `AppDelegate` açar.
+        .defaultLaunchBehavior(.suppressed)
+        .commands { AppCommands(model: model, settings: settings) }
+
+        Window(settings.t(.navMonitor), id: WindowID.monitor) {
+            MonitorView()
+                .environment(model)
+                .environment(settings)
+                .frame(minWidth: 900, minHeight: 520)
+                .task { await model.launch() }
+        }
+        .defaultSize(width: 1180, height: 700)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
+
+        Window(settings.t(.menuAbout), id: WindowID.about) {
+            AboutView()
+                .environment(model)
+                .environment(settings)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
+
+        // Konsol benzeri günlük; Pencere menüsündeki "Günlüğü Göster" (⌥⌘L) ile açılır.
+        Window(settings.t(.logTitle), id: WindowID.log) {
+            LogView(store: LogStore.shared)
+                .environment(settings)
+        }
+        .defaultSize(width: 960, height: 560)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(settings)
+        }
+
+        MenuBarExtra(isInserted: Binding(get: { settings.showMenuBarIcon }, set: { settings.showMenuBarIcon = $0 })) {
+            StatusMenuView()
+                .environment(model)
+                .environment(settings)
+                .task { await model.launch() }
+        } label: {
+            StatusMenuLabel(state: model.statusIconState, rates: model.currentRates, settings: settings)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let services = FinderServices()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
+        LaunchServicesRegistration.registerIfBuildChanged()
+        let model = AppModel.shared
+        model.registerWindowOpener { id in
+            // SwiftUI pencere açıcısı komutlardan gelir; gelmeden önce (ör. servisle açılış) burası çağrılırsa menüden açılır.
+            AppDelegate.openWindow?(id)
+        }
+        if model.settings.launchBehavior == .window || !model.settings.showMenuBarIcon {
+            Task { @MainActor in model.openWindow(WindowID.main) }
+        }
+    }
+
+    /// `AppCommands` kurulunca SwiftUI'nin `openWindow` eylemi buraya bağlanır.
+    nonisolated(unsafe) static var openWindow: ((String) -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { AppModel.shared.openWindow(WindowID.main) }
+        return true
+    }
+
+    /// Kural ve yedek dosyaları: içe aktarma.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let model = AppModel.shared
+        for url in urls {
+            if url.pathExtension == "app" {
+                model.createRule(forApplicationAt: url, action: .deny)
+            } else {
+                model.importDocument(at: url)
+            }
+        }
+        model.presentMainWindow()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.terminate()
+    }
+
+    /// Durum menüsü açıkken son pencere kapanınca uygulama arka planda kalır (süzgeç ve uyarılar sürer).
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !AppModel.shared.settings.showMenuBarIcon
+    }
+}
+
+struct AppCommands: Commands {
+    let model: AppModel
+    let settings: AppSettings
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        let _ = { AppDelegate.openWindow = { [openWindow] id in openWindow(id: id) } }()
+        CommandGroup(replacing: .appInfo) {
+            Button(settings.t(.menuAbout)) { openWindow(id: WindowID.about) }
+            Button(settings.t(.menuCheckAppUpdates)) {
+                Task { await model.checkForAppUpdate(interactive: true) }
+            }
+        }
+
+        CommandGroup(replacing: .newItem) {
+            let newRule = settings.shortcut(for: .newRule)
+            Button(settings.t(.menuNewRule)) {
+                openWindow(id: WindowID.main)
+                model.beginNewRule()
+            }
+            .keyboardShortcut(newRule.keyEquivalent, modifiers: newRule.eventModifiers)
+            Button(settings.t(.menuAddBlocklist)) {
+                openWindow(id: WindowID.main)
+                model.presentBlocklistSheet = true
+            }
+            Divider()
+            Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
+            Button(settings.t(.menuExportRules)) { model.exportRules() }
+            Button(settings.t(.menuExportBackup)) { model.exportBackup() }
+        }
+
+        CommandMenu(settings.t(.menuFilter)) {
+            let toggle = settings.shortcut(for: .toggleFilter)
+            Toggle(settings.t(.menuFilterEnabled), isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) }))
+                .keyboardShortcut(toggle.keyEquivalent, modifiers: toggle.eventModifiers)
+                .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
+            Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
+                ForEach(OperationMode.allCases, id: \.self) { mode in
+                    Text(settings.t(mode.titleKey)).tag(mode)
+                }
+            }
+            Divider()
+            Menu(settings.t(.sidebarProfiles)) {
+                Button(settings.t(.profileNone)) { model.activateProfile(nil) }
+                ForEach(model.profiles) { profile in
+                    Toggle(profile.name, isOn: Binding(get: { model.activeProfileID == profile.id }, set: { _ in model.activateProfile(profile.id) }))
+                }
+            }
+            Divider()
+            Button(settings.t(.menuApproveAll)) { model.approveAllVisible() }
+                .keyboardShortcut("k")
+                .disabled(model.unapprovedCount == 0)
+            Button(settings.t(.menuUpdateBlocklists)) { model.updateAllBlocklists() }
+                .disabled(model.blocklists.isEmpty)
+            Divider()
+            Button(settings.t(.menuEditRule)) { if let rule = model.selectedRules.first { model.beginEditing(rule) } }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(model.selectedRules.count != 1)
+            Button(settings.t(.menuDeleteRules)) { model.requestDelete(model.selectedRuleIDs) }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(model.selectedRuleIDs.isEmpty)
+        }
+
+        CommandGroup(before: .windowList) {
+            let rulesShortcut = settings.shortcut(for: .showRules)
+            Button(settings.t(.menuShowRules)) { openWindow(id: WindowID.main) }
+                .keyboardShortcut(rulesShortcut.keyEquivalent, modifiers: rulesShortcut.eventModifiers)
+            let monitorShortcut = settings.shortcut(for: .showMonitor)
+            Button(settings.t(.menuShowMonitor)) { openWindow(id: WindowID.monitor) }
+                .keyboardShortcut(monitorShortcut.keyEquivalent, modifiers: monitorShortcut.eventModifiers)
+            let logShortcut = settings.shortcut(for: .showLog)
+            Button(settings.t(.menuShowLog)) { openWindow(id: WindowID.log) }
+                .keyboardShortcut(logShortcut.keyEquivalent, modifiers: logShortcut.eventModifiers)
+            Divider()
+        }
+
+        CommandGroup(replacing: .help) {
+            Button(settings.t(.menuManual)) { model.openManual() }
+            Button(settings.t(.menuWebsite)) { NSWorkspace.shared.open(AppLinks.website) }
+            Button(settings.t(.menuAppleDocs)) { NSWorkspace.shared.open(AppLinks.appleNetworkExtensionDocs) }
+        }
+    }
+}
+
+extension OperationMode {
+    var titleKey: LKey {
+        switch self {
+        case .alert: .modeAlert
+        case .silentAllow: .modeSilentAllow
+        case .silentDeny: .modeSilentDeny
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .alert: "bell.badge.fill"
+        case .silentAllow: "checkmark.circle.fill"
+        case .silentDeny: "xmark.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .alert: .orange
+        case .silentAllow: .green
+        case .silentDeny: .red
+        }
+    }
+}

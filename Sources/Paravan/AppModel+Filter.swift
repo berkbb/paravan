@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Uzantı yaşam döngüsü
+
+    /// Uzantının durumu yeniden okunur; çalışıyorsa XPC bağlantısı kurulur ve yapılandırma gönderilir.
+    func refreshExtensionStatus() async {
+        extensionStatus = await extensionManager.currentStatus()
+        log.info(.filter, "Extension status: \(extensionStatus)")
+        if extensionStatus == .running {
+            connectXPC()
+            monitorMode = .filter
+            samplingTask?.cancel()
+            samplingTask = nil
+        } else {
+            xpc?.invalidate()
+            xpc = nil
+            if monitorMode == .filter { monitorMode = .off }
+        }
+        startMonitoring()
+    }
+
+    /// Kullanıcı "Ağ Süzgecini Kur"a bastı: sistem uzantısı etkinleştirilir, onay sonrası içerik süzgeci açılır.
+    func installExtension() async {
+        guard case .unavailable = extensionStatus else {
+            extensionStatus = .activating
+            do {
+                try await extensionManager.activate()
+                try await extensionManager.enableFilter(description: t(.appName))
+                log.info(.filter, "Network extension activated and content filter enabled")
+            } catch {
+                extensionStatus = .failed(error.localizedDescription)
+                log.error(.filter, "Extension activation failed", detail: error.localizedDescription)
+            }
+            await refreshExtensionStatus()
+            return
+        }
+    }
+
+    func uninstallExtension() async {
+        do {
+            try await extensionManager.disableFilter()
+            try await extensionManager.deactivate()
+            log.info(.filter, "Network extension deactivated")
+        } catch {
+            log.error(.filter, "Extension deactivation failed", detail: error.localizedDescription)
+            showError(t(.errorExtension), detail: error.localizedDescription)
+        }
+        await refreshExtensionStatus()
+    }
+
+    /// Ayarlar › Genel: ağ süzgeci anahtarı. Uzantı yüklüyse yapılandırma açılıp kapatılır.
+    func setFilterEnabled(_ enabled: Bool) {
+        settings.filterEnabled = enabled
+        log.info(.filter, "Network filter turned \(enabled ? "on" : "off")")
+        Task {
+            if extensionStatus == .running || extensionStatus == .installedDisabled {
+                do {
+                    if enabled { try await extensionManager.enableFilter(description: t(.appName)) } else { try await extensionManager.disableFilter() }
+                } catch {
+                    showError(t(.errorExtension), detail: error.localizedDescription)
+                }
+                await refreshExtensionStatus()
+            }
+        }
+    }
+
+    func setOperationMode(_ mode: OperationMode) {
+        settings.operationMode = mode
+        log.info(.filter, "Operation mode: \(mode.rawValue)")
+        pushConfiguration()
+        if mode != .alert {
+            // Bekleyen uyarılar kipin kararıyla kapatılır.
+            for flow in pendingFlows { decide(flow, action: mode == .silentAllow ? .allow : .deny, template: nil, once: true) }
+        }
+    }
+
+    // MARK: - XPC
+
+    func connectXPC() {
+        guard xpc == nil, let team = AppInfo.teamIdentifier else { return }
+        let client = XPCClient(machServiceName: ParavanIPC.machServiceName(teamIdentifier: team))
+        client.onFlowNeedsDecision = { [weak self] flow in Task { @MainActor in self?.flowNeedsDecision(flow) } }
+        client.onEvents = { [weak self] events in Task { @MainActor in self?.handle(events) } }
+        client.onInvalidated = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.log.warning(.filter, "Lost the connection to the network extension")
+                self.xpc = nil
+                await self.refreshExtensionStatus()
+            }
+        }
+        client.connect()
+        xpc = client
+        pushConfiguration()
+        client.requestPendingFlows { [weak self] flows in Task { @MainActor in flows.forEach { self?.flowNeedsDecision($0) } } }
+        client.requestStatus { [weak self] status in Task { @MainActor in self?.filterStatus = status } }
+    }
+
+    var filterConfiguration: FilterConfiguration {
+        FilterConfiguration(
+            rules: rules, operationMode: settings.operationMode, activeProfileID: activeProfileID,
+            extraLocalRanges: settings.extraLocalRanges.split(whereSeparator: { $0 == "\n" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) },
+            alertTimeout: settings.alertAutoConfirm ? TimeInterval(settings.alertAutoConfirmSeconds) : 0,
+            alertTimeoutAction: settings.alertAutoConfirmAction, denyUnsignedProcesses: settings.securityDenyUnsigned,
+            reportsTraffic: true, includesLocalTraffic: settings.monitorIncludeLocal
+        )
+    }
+
+    func pushConfiguration() {
+        xpc?.apply(filterConfiguration)
+    }
+
+    // MARK: - Uzantı olayları
+
+    func flowNeedsDecision(_ flow: FlowDescriptor) {
+        guard !pendingFlows.contains(where: { $0.id == flow.id }) else { return }
+        // Sessiz kiplerde uzantı zaten karar verir; uyarı kipi dışında gelen istek eski bir kuyruktur.
+        guard settings.operationMode == .alert else {
+            decide(flow, action: settings.operationMode == .silentAllow ? .allow : .deny, template: nil, once: true)
+            return
+        }
+        pendingFlows.append(flow)
+        connections.upsert(ConnectionRecord(flow: flow, outcome: .pending))
+        showNextAlertIfNeeded()
+    }
+
+    /// Aynı anda tek uyarı penceresi; ötekiler sırada bekler (pencerede "N bekliyor" görünür).
+    func showNextAlertIfNeeded() {
+        guard let flow = pendingFlows.first, !alertWindows.isShowing(flow.id) else { return }
+        alertWindows.present(flow: flow, model: self)
+    }
+
+    func handle(_ events: [FilterEvent]) {
+        var touchedRules = false
+        for event in events {
+            switch event {
+            case .connection(let record):
+                if !settings.monitorIncludeLocal, IPAddress.isLocal(record.remoteAddress, extra: settings.parsedExtraLocalRanges) { continue }
+                connections.upsert(record)
+                if record.outcome == .denied {
+                    recentlyBlockedAt = record.startedAt
+                    if settings.operationMode == .silentDeny, settings.notifySilentModeConnections { notifySilentModeConnection(record) }
+                }
+                if record.outcome == .allowed, !record.decidedByRule, settings.operationMode == .silentAllow, settings.notifySilentModeConnections {
+                    notifySilentModeConnection(record)
+                }
+            case .traffic(let id, let bytesIn, let bytesOut, let closed):
+                connections.update(id: id) { record in
+                    record.bytesIn = bytesIn
+                    record.bytesOut = bytesOut
+                    if closed { record.endedAt = Date() }
+                }
+            case .sample(let sample):
+                traffic.append(sample)
+                lastSampleDate = sample.date
+            case .ruleUsed(let id, let date):
+                RuleOperations.recordUse(of: id, in: &rules, at: date)
+                touchedRules = true
+            case .rulesPruned(let ids):
+                rules.removeAll { ids.contains($0.id) }
+                touchedRules = true
+            }
+        }
+        if touchedRules {
+            // Kullanım sayaçları uzantıya geri gönderilmez (o zaten biliyor); yalnızca belgeye yazılır.
+            saveTask?.cancel()
+            let document = document
+            saveTask = Task { [store] in
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                try? store.save(document)
+            }
+        }
+    }
+
+    /// Uygulama içindeki uyarıda otomatik onay süresi doldu.
+    func alertTimedOut(_ flow: FlowDescriptor) {
+        let action = settings.alertAutoConfirmAction
+        decide(flow, action: action, template: nil, once: true)
+        if settings.notifyAlertTimeout {
+            Notifications.post(title: t(.notifyTimeoutTitle), body: t(action == .allow ? .notifyTimeoutAllowed : .notifyTimeoutDenied, flow.process.displayName, flow.remoteDisplay))
+        }
+    }
+
+    private func notifySilentModeConnection(_ record: ConnectionRecord) {
+        // Aynı süreç + alan için yalnızca ilk kez.
+        let key = record.process.matchKey + "|" + record.domain
+        guard silentNotified.insert(key).inserted else { return }
+        Notifications.post(
+            title: t(record.outcome == .denied ? .notifySilentDeniedTitle : .notifySilentAllowedTitle),
+            body: t(.notifySilentBody, record.process.displayName, record.remoteDisplay)
+        )
+    }
+
+    // MARK: - Reddetme sonuçları uyarısı
+
+    /// Reddetmeden önce sonuç uyarısı gösterilsin mi (süreç için kapatılmadıysa)?
+    func shouldWarnBeforeDeny(_ flow: FlowDescriptor) -> Bool {
+        !settings.alertDenyWarningsDismissed.contains(flow.process.matchKey) && (flow.process.isAppleSystem || flow.remotePort == 53)
+    }
+
+    func dismissDenyWarnings(for process: ProcessIdentity) {
+        settings.alertDenyWarningsDismissed.append(process.matchKey)
+    }
+
+    func resetDenyWarnings() {
+        settings.alertDenyWarningsDismissed = []
+        showToast(t(.toastDenyWarningsReset))
+    }
+}
+
+/// Sessiz kipte bildirilen (süreç, alan) çiftleri; uygulama ömrü boyunca.
+nonisolated(unsafe) private var silentNotifiedStorage: Set<String> = []
+
+extension AppModel {
+    var silentNotified: Set<String> {
+        get { silentNotifiedStorage }
+        set { silentNotifiedStorage = newValue }
+    }
+}

@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import Foundation
+import Observation
+import ParavanCore
+import SwiftUI
+
+/// Açık, koyu veya sistemi izleyen (otomatik) görünüm.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .system: .appearanceSystem
+        case .light: .appearanceLight
+        case .dark: .appearanceDark
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+/// Menü çubuğu simgesinin biçimi.
+enum StatusIconStyle: String, CaseIterable, Identifiable {
+    /// Yalnızca kalkan simgesi.
+    case plain
+    /// Tek renkli trafik çubukları.
+    case monochromeBars
+    /// Renkli (gönderilen mor, alınan mavi) trafik çubukları.
+    case coloredBars
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .plain: .statusIconPlain
+        case .monochromeBars: .statusIconMonochrome
+        case .coloredBars: .statusIconColored
+        }
+    }
+}
+
+/// Menü çubuğunda sayısal hız gösterimi.
+enum StatusRateStyle: String, CaseIterable, Identifiable {
+    case off, monochrome, colored
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .off: .optionOff
+        case .monochrome: .statusRatesMonochrome
+        case .colored: .statusRatesColored
+        }
+    }
+}
+
+/// Hız birimi.
+enum TrafficUnit: String, CaseIterable, Identifiable {
+    case bytes, bits
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .bytes: .unitBytesPerSecond
+        case .bits: .unitBitsPerSecond
+        }
+    }
+}
+
+/// Uyarıdaki ayrıntı düzeyi.
+enum AlertDetailLevel: String, CaseIterable, Identifiable {
+    case standard, ports, portsAndProtocol
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .standard: .alertDetailDefault
+        case .ports: .alertDetailPorts
+        case .portsAndProtocol: .alertDetailPortsProtocol
+        }
+    }
+}
+
+/// Uygulama girişinde uygulamanın kendisi mi, yalnızca durum menüsü mü açılsın?
+enum LaunchBehavior: String, CaseIterable, Identifiable {
+    case window, statusMenuOnly
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .window: .launchShowWindow
+        case .statusMenuOnly: .launchStatusMenuOnly
+        }
+    }
+}
+
+/// Klavye kısayolu verisi (UserDefaults için Codable ve Sendable).
+struct KeyboardShortcutData: Codable, Equatable, Sendable {
+    var key: String
+    var command: Bool
+    var shift: Bool
+    var option: Bool
+    var control: Bool
+
+    init(key: String, command: Bool = true, shift: Bool = false, option: Bool = false, control: Bool = false) {
+        self.key = key
+        self.command = command
+        self.shift = shift
+        self.option = option
+        self.control = control
+    }
+
+    var keyEquivalent: KeyEquivalent {
+        guard let char = key.lowercased().first else { return KeyEquivalent("?") }
+        return KeyEquivalent(char)
+    }
+
+    var eventModifiers: EventModifiers {
+        var mods: EventModifiers = []
+        if command { mods.insert(.command) }
+        if shift { mods.insert(.shift) }
+        if option { mods.insert(.option) }
+        if control { mods.insert(.control) }
+        return mods
+    }
+
+    var displayString: String {
+        var str = ""
+        if control { str += "⌃" }
+        if option { str += "⌥" }
+        if shift { str += "⇧" }
+        if command { str += "⌘" }
+        return str + key.uppercased()
+    }
+}
+
+/// Kullanıcı tarafından özelleştirilebilen eylemler.
+enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
+    case showRules, showMonitor, newRule, showLog, toggleFilter
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .showRules: .shortcutShowRules
+        case .showMonitor: .shortcutShowMonitor
+        case .newRule: .shortcutNewRule
+        case .showLog: .menuShowLog
+        case .toggleFilter: .shortcutToggleFilter
+        }
+    }
+
+    var defaultShortcut: KeyboardShortcutData {
+        switch self {
+        case .showRules: KeyboardShortcutData(key: "R", command: true, shift: true)
+        case .showMonitor: KeyboardShortcutData(key: "M", command: true, option: true, control: true)
+        case .newRule: KeyboardShortcutData(key: "N", command: true)
+        case .showLog: KeyboardShortcutData(key: "L", command: true, option: true)
+        case .toggleFilter: KeyboardShortcutData(key: "F", command: true, shift: true, option: true)
+        }
+    }
+}
+
+/// Kullanıcı tercihleri (UserDefaults) ve yerelleştirilmiş metinler için tek kaynak.
+@Observable
+final class AppSettings {
+    static let shared = AppSettings()
+
+    private enum Key {
+        static let language = "language"
+        static let appearance = "appearance"
+        static let checkUpdatesAtLaunch = "checkUpdatesAtLaunch"
+        static let updateConsentAsked = "updateConsentAsked"
+        static let launchAtLogin = "launchAtLogin"
+        static let launchBehavior = "launchBehavior"
+        static let customShortcuts = "customShortcuts"
+        // Genel
+        static let filterEnabled = "filterEnabled"
+        static let operationMode = "operationMode"
+        // Durum menüsü
+        static let showMenuBarIcon = "showMenuBarIcon"
+        static let statusIconStyle = "statusIconStyle"
+        static let statusRateStyle = "statusRateStyle"
+        static let statusFlashBlocked = "statusFlashBlocked"
+        static let statusShowSilentMode = "statusShowSilentMode"
+        static let statusInactivityWarning = "statusInactivityWarning"
+        // Uyarı
+        static let alertDetailLevel = "alertDetailLevel"
+        static let alertLifetime = "alertLifetime"
+        static let alertRemoteScope = "alertRemoteScope"
+        static let alertPortScope = "alertPortScope"
+        static let alertAutoConfirm = "alertAutoConfirm"
+        static let alertAutoConfirmAction = "alertAutoConfirmAction"
+        static let alertAutoConfirmSeconds = "alertAutoConfirmSeconds"
+        static let alertConfirmWithReturn = "alertConfirmWithReturn"
+        static let alertDenyWarningsDismissed = "alertDenyWarningsDismissed"
+        // İzleyici
+        static let monitorIncludeLocal = "monitorIncludeLocal"
+        static let monitorCapacity = "monitorCapacity"
+        static let monitorColoredGraph = "monitorColoredGraph"
+        static let monitorSamplingInterval = "monitorSamplingInterval"
+        static let monitorTimeRange = "monitorTimeRange"
+        // Güvenlik
+        static let securityLockEditing = "securityLockEditing"
+        static let securityDenyUnsigned = "securityDenyUnsigned"
+        static let securityVerifyServerNames = "securityVerifyServerNames"
+        // DNS
+        static let dnsEncryption = "dnsEncryption"
+        // Bildirimler
+        static let notifySilentModeConnections = "notifySilentModeConnections"
+        static let notifyAlertTimeout = "notifyAlertTimeout"
+        static let notifyBlocklistUpdates = "notifyBlocklistUpdates"
+        static let notifyBlocklistFailures = "notifyBlocklistFailures"
+        static let notifyProfileSwitch = "notifyProfileSwitch"
+        // Gelişmiş
+        static let markNewRulesUnapproved = "markNewRulesUnapproved"
+        static let markBlocklistEntriesUnapproved = "markBlocklistEntriesUnapproved"
+        static let approveOnSelection = "approveOnSelection"
+        static let trafficUnit = "trafficUnit"
+        static let extraLocalRanges = "extraLocalRanges"
+        static let lastSelectedSection = "lastSelectedSection"
+        static let all = [
+            language, appearance, checkUpdatesAtLaunch, updateConsentAsked, launchAtLogin, launchBehavior, customShortcuts,
+            filterEnabled, operationMode, showMenuBarIcon, statusIconStyle, statusRateStyle, statusFlashBlocked,
+            statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
+            alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
+            monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange,
+            securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
+            notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
+            markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
+        ]
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let strings: StringTable
+
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: Key.language)
+            applySystemLanguage()
+        }
+    }
+    var appearance: AppAppearance {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: Key.appearance)
+            applyAppearance()
+        }
+    }
+    /// Açılışta GitHub'a bağlanmak kullanıcının iznine bağlıdır; varsayılan kapalıdır.
+    var checkUpdatesAtLaunch: Bool { didSet { defaults.set(checkUpdatesAtLaunch, forKey: Key.checkUpdatesAtLaunch) } }
+    var updateConsentAsked: Bool { didSet { defaults.set(updateConsentAsked, forKey: Key.updateConsentAsked) } }
+    var launchAtLogin: Bool { didSet { defaults.set(launchAtLogin, forKey: Key.launchAtLogin) } }
+    var launchBehavior: LaunchBehavior { didSet { defaults.set(launchBehavior.rawValue, forKey: Key.launchBehavior) } }
+    var customShortcuts: [String: KeyboardShortcutData] {
+        didSet { if let data = try? JSONEncoder().encode(customShortcuts) { defaults.set(data, forKey: Key.customShortcuts) } }
+    }
+
+    // MARK: Genel
+    var filterEnabled: Bool { didSet { defaults.set(filterEnabled, forKey: Key.filterEnabled) } }
+    var operationMode: OperationMode { didSet { defaults.set(operationMode.rawValue, forKey: Key.operationMode) } }
+
+    // MARK: Durum menüsü
+    var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
+    var statusIconStyle: StatusIconStyle { didSet { defaults.set(statusIconStyle.rawValue, forKey: Key.statusIconStyle) } }
+    var statusRateStyle: StatusRateStyle { didSet { defaults.set(statusRateStyle.rawValue, forKey: Key.statusRateStyle) } }
+    var statusFlashBlocked: Bool { didSet { defaults.set(statusFlashBlocked, forKey: Key.statusFlashBlocked) } }
+    var statusShowSilentMode: Bool { didSet { defaults.set(statusShowSilentMode, forKey: Key.statusShowSilentMode) } }
+    var statusInactivityWarning: Bool { didSet { defaults.set(statusInactivityWarning, forKey: Key.statusInactivityWarning) } }
+
+    // MARK: Uyarı
+    var alertDetailLevel: AlertDetailLevel { didSet { defaults.set(alertDetailLevel.rawValue, forKey: Key.alertDetailLevel) } }
+    var alertLifetime: RuleLifetime { didSet { defaults.set(alertLifetime.rawValue, forKey: Key.alertLifetime) } }
+    var alertRemoteScope: RuleTemplate.RemoteScope { didSet { defaults.set(alertRemoteScope.rawValue, forKey: Key.alertRemoteScope) } }
+    var alertPortScope: RuleTemplate.PortScope { didSet { defaults.set(alertPortScope.rawValue, forKey: Key.alertPortScope) } }
+    var alertAutoConfirm: Bool { didSet { defaults.set(alertAutoConfirm, forKey: Key.alertAutoConfirm) } }
+    var alertAutoConfirmAction: RuleAction { didSet { defaults.set(alertAutoConfirmAction.rawValue, forKey: Key.alertAutoConfirmAction) } }
+    var alertAutoConfirmSeconds: Int { didSet { defaults.set(alertAutoConfirmSeconds, forKey: Key.alertAutoConfirmSeconds) } }
+    var alertConfirmWithReturn: Bool { didSet { defaults.set(alertConfirmWithReturn, forKey: Key.alertConfirmWithReturn) } }
+    /// "Reddetmenin sonuçları" uyarısını bir daha gösterme denilen süreç anahtarları.
+    var alertDenyWarningsDismissed: [String] { didSet { defaults.set(alertDenyWarningsDismissed, forKey: Key.alertDenyWarningsDismissed) } }
+
+    // MARK: İzleyici
+    var monitorIncludeLocal: Bool { didSet { defaults.set(monitorIncludeLocal, forKey: Key.monitorIncludeLocal) } }
+    var monitorCapacity: Int { didSet { defaults.set(monitorCapacity, forKey: Key.monitorCapacity) } }
+    var monitorColoredGraph: Bool { didSet { defaults.set(monitorColoredGraph, forKey: Key.monitorColoredGraph) } }
+    /// Örnekleme kipinde `lsof`/`nettop` aralığı (saniye).
+    var monitorSamplingInterval: Int { didSet { defaults.set(monitorSamplingInterval, forKey: Key.monitorSamplingInterval) } }
+    var monitorTimeRange: TimeRange { didSet { defaults.set(monitorTimeRange.rawValue, forKey: Key.monitorTimeRange) } }
+
+    // MARK: Güvenlik
+    /// Kural ve ayar düzenlemesi kilitli; açmak için yönetici doğrulaması (Touch ID / parola) gerekir.
+    var securityLockEditing: Bool { didSet { defaults.set(securityLockEditing, forKey: Key.securityLockEditing) } }
+    var securityDenyUnsigned: Bool { didSet { defaults.set(securityDenyUnsigned, forKey: Key.securityDenyUnsigned) } }
+    var securityVerifyServerNames: Bool { didSet { defaults.set(securityVerifyServerNames, forKey: Key.securityVerifyServerNames) } }
+
+    // MARK: DNS
+    var dnsEncryption: DNSEncryption {
+        didSet { if let data = try? JSONEncoder().encode(dnsEncryption) { defaults.set(data, forKey: Key.dnsEncryption) } }
+    }
+
+    // MARK: Bildirimler
+    var notifySilentModeConnections: Bool { didSet { defaults.set(notifySilentModeConnections, forKey: Key.notifySilentModeConnections) } }
+    var notifyAlertTimeout: Bool { didSet { defaults.set(notifyAlertTimeout, forKey: Key.notifyAlertTimeout) } }
+    var notifyBlocklistUpdates: Bool { didSet { defaults.set(notifyBlocklistUpdates, forKey: Key.notifyBlocklistUpdates) } }
+    var notifyBlocklistFailures: Bool { didSet { defaults.set(notifyBlocklistFailures, forKey: Key.notifyBlocklistFailures) } }
+    var notifyProfileSwitch: Bool { didSet { defaults.set(notifyProfileSwitch, forKey: Key.notifyProfileSwitch) } }
+
+    // MARK: Gelişmiş
+    var markNewRulesUnapproved: Bool { didSet { defaults.set(markNewRulesUnapproved, forKey: Key.markNewRulesUnapproved) } }
+    var markBlocklistEntriesUnapproved: Bool { didSet { defaults.set(markBlocklistEntriesUnapproved, forKey: Key.markBlocklistEntriesUnapproved) } }
+    var approveOnSelection: Bool { didSet { defaults.set(approveOnSelection, forKey: Key.approveOnSelection) } }
+    var trafficUnit: TrafficUnit { didSet { defaults.set(trafficUnit.rawValue, forKey: Key.trafficUnit) } }
+    /// Yerel ağ sayılacak ek aralıklar (satır ya da virgülle ayrılmış CIDR metni).
+    var extraLocalRanges: String { didSet { defaults.set(extraLocalRanges, forKey: Key.extraLocalRanges) } }
+    var lastSelectedSection: String { didSet { defaults.set(lastSelectedSection, forKey: Key.lastSelectedSection) } }
+
+    init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
+        self.defaults = defaults
+        strings = StringTable(bundle: bundle)
+        language = AppLanguage(rawValue: defaults.string(forKey: Key.language) ?? "") ?? .tr
+        appearance = AppAppearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
+        checkUpdatesAtLaunch = defaults.object(forKey: Key.checkUpdatesAtLaunch) as? Bool ?? false
+        updateConsentAsked = defaults.object(forKey: Key.updateConsentAsked) as? Bool ?? false
+        launchAtLogin = defaults.object(forKey: Key.launchAtLogin) as? Bool ?? false
+        launchBehavior = LaunchBehavior(rawValue: defaults.string(forKey: Key.launchBehavior) ?? "") ?? .window
+        if let data = defaults.data(forKey: Key.customShortcuts), let decoded = try? JSONDecoder().decode([String: KeyboardShortcutData].self, from: data) {
+            customShortcuts = decoded
+        } else {
+            customShortcuts = [:]
+        }
+        filterEnabled = defaults.object(forKey: Key.filterEnabled) as? Bool ?? true
+        operationMode = OperationMode(rawValue: defaults.string(forKey: Key.operationMode) ?? "") ?? .alert
+        showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
+        statusIconStyle = StatusIconStyle(rawValue: defaults.string(forKey: Key.statusIconStyle) ?? "") ?? .coloredBars
+        statusRateStyle = StatusRateStyle(rawValue: defaults.string(forKey: Key.statusRateStyle) ?? "") ?? .off
+        statusFlashBlocked = defaults.object(forKey: Key.statusFlashBlocked) as? Bool ?? true
+        statusShowSilentMode = defaults.object(forKey: Key.statusShowSilentMode) as? Bool ?? true
+        statusInactivityWarning = defaults.object(forKey: Key.statusInactivityWarning) as? Bool ?? true
+        alertDetailLevel = AlertDetailLevel(rawValue: defaults.string(forKey: Key.alertDetailLevel) ?? "") ?? .standard
+        alertLifetime = RuleLifetime(rawValue: defaults.string(forKey: Key.alertLifetime) ?? "") ?? .forever
+        alertRemoteScope = RuleTemplate.RemoteScope(rawValue: defaults.string(forKey: Key.alertRemoteScope) ?? "") ?? .domain
+        alertPortScope = RuleTemplate.PortScope(rawValue: defaults.string(forKey: Key.alertPortScope) ?? "") ?? .any
+        alertAutoConfirm = defaults.object(forKey: Key.alertAutoConfirm) as? Bool ?? false
+        alertAutoConfirmAction = RuleAction(rawValue: defaults.string(forKey: Key.alertAutoConfirmAction) ?? "") ?? .allow
+        alertAutoConfirmSeconds = defaults.object(forKey: Key.alertAutoConfirmSeconds) as? Int ?? 45
+        alertConfirmWithReturn = defaults.object(forKey: Key.alertConfirmWithReturn) as? Bool ?? true
+        alertDenyWarningsDismissed = defaults.stringArray(forKey: Key.alertDenyWarningsDismissed) ?? []
+        monitorIncludeLocal = defaults.object(forKey: Key.monitorIncludeLocal) as? Bool ?? false
+        monitorCapacity = defaults.object(forKey: Key.monitorCapacity) as? Int ?? 50_000
+        monitorColoredGraph = defaults.object(forKey: Key.monitorColoredGraph) as? Bool ?? true
+        monitorSamplingInterval = defaults.object(forKey: Key.monitorSamplingInterval) as? Int ?? 2
+        monitorTimeRange = TimeRange(rawValue: defaults.string(forKey: Key.monitorTimeRange) ?? "") ?? .lastTenMinutes
+        securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
+        securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
+        securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
+        if let data = defaults.data(forKey: Key.dnsEncryption), let decoded = try? JSONDecoder().decode(DNSEncryption.self, from: data) {
+            dnsEncryption = decoded
+        } else {
+            dnsEncryption = DNSEncryption()
+        }
+        notifySilentModeConnections = defaults.object(forKey: Key.notifySilentModeConnections) as? Bool ?? true
+        notifyAlertTimeout = defaults.object(forKey: Key.notifyAlertTimeout) as? Bool ?? true
+        notifyBlocklistUpdates = defaults.object(forKey: Key.notifyBlocklistUpdates) as? Bool ?? true
+        notifyBlocklistFailures = defaults.object(forKey: Key.notifyBlocklistFailures) as? Bool ?? true
+        notifyProfileSwitch = defaults.object(forKey: Key.notifyProfileSwitch) as? Bool ?? true
+        markNewRulesUnapproved = defaults.object(forKey: Key.markNewRulesUnapproved) as? Bool ?? true
+        markBlocklistEntriesUnapproved = defaults.object(forKey: Key.markBlocklistEntriesUnapproved) as? Bool ?? true
+        approveOnSelection = defaults.object(forKey: Key.approveOnSelection) as? Bool ?? true
+        trafficUnit = TrafficUnit(rawValue: defaults.string(forKey: Key.trafficUnit) ?? "") ?? .bytes
+        extraLocalRanges = defaults.string(forKey: Key.extraLocalRanges) ?? ""
+        lastSelectedSection = defaults.string(forKey: Key.lastSelectedSection) ?? ""
+    }
+
+    func resetAll() {
+        language = .tr
+        appearance = .system
+        checkUpdatesAtLaunch = false
+        updateConsentAsked = false
+        launchAtLogin = false
+        launchBehavior = .window
+        customShortcuts = [:]
+        filterEnabled = true
+        operationMode = .alert
+        showMenuBarIcon = true
+        statusIconStyle = .coloredBars
+        statusRateStyle = .off
+        statusFlashBlocked = true
+        statusShowSilentMode = true
+        statusInactivityWarning = true
+        alertDetailLevel = .standard
+        alertLifetime = .forever
+        alertRemoteScope = .domain
+        alertPortScope = .any
+        alertAutoConfirm = false
+        alertAutoConfirmAction = .allow
+        alertAutoConfirmSeconds = 45
+        alertConfirmWithReturn = true
+        alertDenyWarningsDismissed = []
+        monitorIncludeLocal = false
+        monitorCapacity = 50_000
+        monitorColoredGraph = true
+        monitorSamplingInterval = 2
+        monitorTimeRange = .lastTenMinutes
+        securityLockEditing = false
+        securityDenyUnsigned = true
+        securityVerifyServerNames = true
+        dnsEncryption = DNSEncryption()
+        notifySilentModeConnections = true
+        notifyAlertTimeout = true
+        notifyBlocklistUpdates = true
+        notifyBlocklistFailures = true
+        notifyProfileSwitch = true
+        markNewRulesUnapproved = true
+        markBlocklistEntriesUnapproved = true
+        approveOnSelection = true
+        trafficUnit = .bytes
+        extraLocalRanges = ""
+        lastSelectedSection = ""
+        // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
+        // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
+        Key.all.forEach(defaults.removeObject(forKey:))
+        defaults.removeObject(forKey: "AppleLanguages")
+    }
+
+    // MARK: - Kısayollar
+
+    func shortcut(for action: ShortcutAction) -> KeyboardShortcutData {
+        customShortcuts[action.rawValue] ?? action.defaultShortcut
+    }
+
+    func setShortcut(_ shortcut: KeyboardShortcutData, for action: ShortcutAction) {
+        if shortcut == action.defaultShortcut {
+            customShortcuts.removeValue(forKey: action.rawValue)
+        } else {
+            customShortcuts[action.rawValue] = shortcut
+        }
+    }
+
+    func resetShortcut(for action: ShortcutAction) {
+        customShortcuts.removeValue(forKey: action.rawValue)
+    }
+
+    var isAllShortcutsDefault: Bool { customShortcuts.isEmpty }
+
+    /// Uyarıdan kural üretirken kullanılan ön seçimler.
+    var alertTemplate: RuleTemplate {
+        RuleTemplate(remoteScope: alertRemoteScope, portScope: alertPortScope, lifetime: alertLifetime)
+    }
+
+    /// Ayarlardaki ek yerel aralıklar, ayrıştırılmış.
+    var parsedExtraLocalRanges: [IPAddress.Range] { IPAddress.parseRangeList(extraLocalRanges) }
+
+    /// Tüm pencerelere (Ayarlar ve Hakkında dahil) seçilen görünümü uygular.
+    func applyAppearance() {
+        NSApp?.appearance = appearance.nsAppearance
+    }
+
+    /// AppKit'in sistem menüleri bir sonraki açılışta seçilen dili kullansın.
+    private func applySystemLanguage() {
+        if language == .system {
+            defaults.removeObject(forKey: "AppleLanguages")
+        } else {
+            defaults.set([language.rawValue], forKey: "AppleLanguages")
+        }
+    }
+
+    // MARK: - Yerelleştirme ve biçimlendirme
+
+    var languageCode: String { language.resolvedCode() }
+    var locale: Locale { Locale(identifier: languageCode) }
+
+    func t(_ key: LKey) -> String {
+        strings.string(key, language: languageCode)
+    }
+
+    func t(_ key: LKey, _ arguments: any CVarArg...) -> String {
+        String(format: t(key), locale: locale, arguments: arguments)
+    }
+
+    func bytes(_ value: Int64) -> String {
+        value.formatted(.byteCount(style: .file).locale(locale))
+    }
+
+    /// Hız: bayt/sn ya da bit/sn (ayara göre).
+    func rate(_ bytesPerSecond: Double) -> String {
+        switch trafficUnit {
+        case .bytes:
+            return t(.rateFormat, Int64(bytesPerSecond).formatted(.byteCount(style: .file).locale(locale)))
+        case .bits:
+            let bits = bytesPerSecond * 8
+            let units = ["bit", "kbit", "Mbit", "Gbit"]
+            var value = bits
+            var index = 0
+            while value >= 1000, index < units.count - 1 {
+                value /= 1000
+                index += 1
+            }
+            let number = value.formatted(.number.precision(.fractionLength(index == 0 ? 0 : 1)).locale(locale))
+            return t(.rateFormat, "\(number) \(units[index])")
+        }
+    }
+
+    func date(_ value: Date?) -> String {
+        guard let value else { return "" }
+        return value.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+
+    func relative(_ value: Date?, now: Date = Date()) -> String {
+        guard let value else { return "" }
+        return value.formatted(.relative(presentation: .named).locale(locale))
+    }
+
+    func percent(_ value: Double) -> String {
+        value.formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    func integer(_ value: Int) -> String {
+        value.formatted(.number.locale(locale))
+    }
+}

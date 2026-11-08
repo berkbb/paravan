@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import ParavanCore
+import SwiftUI
+
+/// Ağ izleyici: solda süreçler, ortada bağlantılar, sağda özet.
+struct MonitorView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var selectedRecord: ConnectionRecord.ID?
+    @State private var showSummary = true
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            processList
+                .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 400)
+        } detail: {
+            HSplitView {
+                connectionsTable
+                    .frame(minWidth: 420)
+                if showSummary {
+                    MonitorSummaryView(selectedRecord: selectedRecord.flatMap { id in model.connections.records.first { $0.id == id } })
+                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                }
+            }
+        }
+        .navigationTitle(settings.t(.navMonitor))
+        .navigationSubtitle(settings.t(.monitorSubtitle, model.summary.processCount, model.summary.domainCount))
+        .searchable(text: $model.monitorSearchText, placement: .toolbar, prompt: Text(settings.t(.searchMonitorPrompt)))
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Picker(settings.t(.monitorTimeRange), selection: Binding(get: { settings.monitorTimeRange }, set: { settings.monitorTimeRange = $0 })) {
+                    ForEach(TimeRange.allCases) { range in Text(settings.t(range.titleKey)).tag(range) }
+                }
+                .help(settings.t(.monitorTimeRange))
+                Button {
+                    model.clearConnections()
+                } label: {
+                    Label(settings.t(.monitorClear), systemImage: "trash")
+                }
+                .help(settings.t(.monitorClear))
+                Button {
+                    showSummary.toggle()
+                } label: {
+                    Label(settings.t(.toolbarInspector), systemImage: "sidebar.right")
+                }
+                .help(settings.t(.toolbarInspector))
+            }
+        }
+        .alert(
+            model.alert?.title ?? "",
+            isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
+            presenting: model.alert
+        ) { alert in
+            if let actionTitle = alert.actionTitle, let action = alert.action {
+                Button(actionTitle, role: alert.isDestructive ? .destructive : nil, action: action)
+                Button(alert.cancelTitle ?? settings.t(.buttonCancel), role: .cancel) { alert.cancelAction?() }
+            } else {
+                Button(settings.t(.buttonOK)) {}
+            }
+        } message: { alert in
+            Text(alert.message)
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                ToastView(toast: toast).padding(.bottom, 24).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: model.toast)
+    }
+
+    private var processList: some View {
+        @Bindable var model = model
+        return VStack(spacing: 0) {
+            List(selection: $model.monitorSelectedProcessKey) {
+                ForEach(model.processGroups) { group in
+                    HStack(spacing: 8) {
+                        ProcessIcon(process: group.process, size: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(model.processName(group.process)).lineLimit(1)
+                            Text(settings.t(.monitorProcessDetail, group.records.count, settings.bytes(group.bytesOut), settings.bytes(group.bytesIn)))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        if group.deniedCount > 0 {
+                            Text(settings.integer(group.deniedCount))
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.red.opacity(0.8), in: Capsule())
+                                .foregroundStyle(.white)
+                                .help(settings.t(.monitorDeniedCount, group.deniedCount))
+                        }
+                        Circle()
+                            .fill(group.isActive ? Color.green : Color.clear)
+                            .frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
+                    }
+                    .tag(group.id)
+                    .contextMenu {
+                        Button(settings.t(.monitorAllowProcess)) { createProcessRule(group, .allow) }
+                        Button(settings.t(.monitorDenyProcess)) { createProcessRule(group, .deny) }
+                        Divider()
+                        if !group.process.path.isEmpty {
+                            Button(settings.t(.buttonShowInFinder)) { model.revealProcess(group.process) }
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .overlay {
+                if model.processGroups.isEmpty {
+                    ContentUnavailableView {
+                        Label(settings.t(.monitorEmptyTitle), systemImage: "waveform.path.ecg")
+                    } description: {
+                        Text(settings.t(model.monitorMode == .off ? .monitorEmptyOff : .monitorEmptyMessage))
+                    }
+                }
+            }
+            Divider()
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    RatePill(rate: model.currentRates.outbound, outbound: true)
+                    RatePill(rate: model.currentRates.inbound, outbound: false)
+                }
+                TrafficGraphView(history: model.traffic, window: 600, buckets: 60, colored: settings.monitorColoredGraph)
+                    .frame(height: 70)
+            }
+            .padding(10)
+        }
+    }
+
+    private func createProcessRule(_ group: AppModel.ProcessGroup, _ action: RuleAction) {
+        guard let record = group.records.first else { return }
+        model.createRule(from: record, action: action, scope: .any)
+    }
+
+    private var connectionsTable: some View {
+        let records = model.visibleConnections.filter { model.monitorSelectedProcessKey == nil || $0.process.matchKey == model.monitorSelectedProcessKey }
+        return Table(records, selection: $selectedRecord) {
+            TableColumn(settings.t(.columnState)) { record in
+                Image(systemName: record.outcome == .denied ? "xmark.circle.fill" : record.outcome == .pending ? "questionmark.circle" : record.isOpen ? "circle.fill" : "circle")
+                    .foregroundStyle(record.outcome == .denied ? Color.red : record.outcome == .pending ? Color.orange : record.isOpen ? Color.green : Color.secondary)
+                    .accessibilityLabel(settings.t(record.outcome == .denied ? .stateDenied : record.outcome == .pending ? .statePending : record.isOpen ? .stateOpen : .stateClosed))
+            }
+            .width(28)
+            TableColumn(settings.t(.columnProcess)) { record in
+                HStack(spacing: 6) {
+                    ProcessIcon(process: record.process, size: 16)
+                    Text(record.process.displayName).lineLimit(1)
+                }
+            }
+            .width(min: 120, ideal: 160)
+            TableColumn(settings.t(.columnRemote)) { record in
+                Text(record.remoteDisplay).lineLimit(1).truncationMode(.middle)
+            }
+            .width(min: 160, ideal: 240)
+            TableColumn(settings.t(.columnPort)) { record in
+                Text(record.remotePort.map(String.init) ?? "–").monospacedDigit()
+            }
+            .width(60)
+            TableColumn(settings.t(.columnProtocol)) { record in
+                Text(record.ipProtocol.shortName)
+            }
+            .width(60)
+            TableColumn(settings.t(.columnSent)) { record in
+                Text(settings.bytes(record.bytesOut)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .width(80)
+            TableColumn(settings.t(.columnReceived)) { record in
+                Text(settings.bytes(record.bytesIn)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .width(80)
+            TableColumn(settings.t(.columnTime)) { record in
+                Text(settings.date(record.startedAt)).foregroundStyle(.secondary)
+            }
+            .width(min: 120, ideal: 150)
+        }
+        .contextMenu(forSelectionType: ConnectionRecord.ID.self) { ids in
+            if let id = ids.first, let record = model.connections.records.first(where: { $0.id == id }) {
+                Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }
+                Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }
+                Divider()
+                Button(settings.t(.monitorCopyEndpoint)) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), forType: .string)
+                }
+                if !record.process.path.isEmpty {
+                    Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
+                }
+            }
+        }
+        .accessibilityIdentifier("paravan.monitor.connections")
+    }
+
+    @ViewBuilder
+    private func ruleScopeButtons(_ record: ConnectionRecord, _ action: RuleAction) -> some View {
+        Button(settings.t(.remoteDomain, record.domain)) { model.createRule(from: record, action: action, scope: .domain) }
+        if let host = record.remoteHost {
+            Button(settings.t(.remoteHost, host)) { model.createRule(from: record, action: action, scope: .host) }
+        }
+        Button(settings.t(.remoteAddress, record.remoteAddress)) { model.createRule(from: record, action: action, scope: .address) }
+        Button(settings.t(.remoteAny)) { model.createRule(from: record, action: action, scope: .any) }
+        Divider()
+        Button(settings.t(.lifetimeUntilQuit)) { model.createRule(from: record, action: action, scope: .domain, lifetime: .untilQuit) }
+    }
+}
+
+/// Sağ bölme: özet (toplamlar, reddedilen/onaysız/gelen) ve en çok trafik yapan süreçler ile alan adları; bir bağlantı
+/// seçiliyse onun ayrıntıları ve uyan kurallar.
+struct MonitorSummaryView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let selectedRecord: ConnectionRecord?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let record = selectedRecord {
+                    connectionDetails(record)
+                } else {
+                    summary
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var summary: some View {
+        let summary = model.summary
+        Label(settings.t(.summaryTitle), systemImage: "list.bullet.rectangle")
+            .font(.title3.weight(.semibold))
+        Text(settings.t(.monitorSubtitle, summary.processCount, summary.domainCount)).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            totalPill(settings.bytes(summary.bytesOut), outbound: true)
+            totalPill(settings.bytes(summary.bytesIn), outbound: false)
+        }
+        GroupBox(settings.t(.summaryConnections)) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(settings.t(.summaryDenied, summary.deniedCount), systemImage: "xmark.circle")
+                Label(settings.t(.summaryUnconfirmed, summary.unconfirmedCount), systemImage: "questionmark.circle")
+                Label(settings.t(.summaryIncoming, summary.incomingCount), systemImage: "arrow.down.left.circle")
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        GroupBox(settings.t(.summaryTopProcesses)) {
+            topList(summary.topProcesses)
+        }
+        GroupBox(settings.t(.summaryTopDomains)) {
+            topList(summary.topDomains)
+        }
+    }
+
+    private func totalPill(_ text: String, outbound: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: outbound ? "arrow.up" : "arrow.down").font(.caption.weight(.bold))
+            Text(text).font(.callout.monospacedDigit().weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity)
+        .background((outbound ? TrafficGraphView.outboundColor : TrafficGraphView.inboundColor).opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityLabel(settings.t(outbound ? .graphSent : .graphReceived) + " " + text)
+    }
+
+    private func topList(_ entries: [TrafficSummary.Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if entries.isEmpty { Text(settings.t(.summaryNone)).font(.caption).foregroundStyle(.tertiary) }
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title).font(.callout).lineLimit(1)
+                    Text(settings.t(.summaryEntryDetail, settings.bytes(entry.bytesIn), settings.bytes(entry.bytesOut))).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func connectionDetails(_ record: ConnectionRecord) -> some View {
+        HStack(spacing: 10) {
+            ProcessIcon(process: record.process, size: 36)
+            VStack(alignment: .leading) {
+                Text(record.process.displayName).font(.headline)
+                Text(record.remoteDisplay).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        GroupBox(settings.t(.inspectorConnectionSection)) {
+            VStack(alignment: .leading, spacing: 6) {
+                row(settings.t(.columnState), settings.t(record.outcome == .denied ? .stateDenied : record.outcome == .pending ? .statePending : record.isOpen ? .stateOpen : .stateClosed))
+                row(settings.t(.inspectorDirection), settings.t(record.direction == .outgoing ? .directionOutgoing : record.direction == .incoming ? .directionIncoming : .directionAny))
+                if let host = record.remoteHost { row(settings.t(.inspectorHostname), host) }
+                row(settings.t(.inspectorAddress), record.remoteAddress)
+                row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
+                row(settings.t(.columnProtocol), record.ipProtocol.shortName)
+                row(settings.t(.columnSent), settings.bytes(record.bytesOut))
+                row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
+                row(settings.t(.inspectorStarted), settings.date(record.startedAt))
+                if let ended = record.endedAt { row(settings.t(.inspectorEnded), settings.date(ended)) }
+                row(settings.t(.inspectorPID), String(record.pid))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        GroupBox(settings.t(.inspectorProcessSection)) {
+            VStack(alignment: .leading, spacing: 6) {
+                row(settings.t(.inspectorPath), record.process.path)
+                if let bundle = record.process.bundleIdentifier { row(settings.t(.inspectorBundleID), bundle) }
+                if let signing = record.process.signingIdentifier { row(settings.t(.inspectorCodeID), signing) }
+                if let team = record.process.teamIdentifier { row(settings.t(.inspectorTeam), team) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        let matching = model.matchingRules(for: record)
+        GroupBox(settings.t(.inspectorMatchingRules)) {
+            VStack(alignment: .leading, spacing: 6) {
+                if matching.isEmpty { Text(settings.t(.inspectorNoMatchingRules)).font(.caption).foregroundStyle(.tertiary) }
+                ForEach(matching) { rule in
+                    Button {
+                        model.selectedSection = .allRules
+                        model.selectedRuleIDs = [rule.id]
+                        model.presentMainWindow()
+                    } label: {
+                        Label(model.ruleSummary(rule), systemImage: rule.action == .allow ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .font(.caption)
+                            .lineLimit(2)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        HStack {
+            Button(settings.t(.ruleAllow)) { model.createRule(from: record, action: .allow, scope: .domain) }
+            Button(settings.t(.ruleDeny)) { model.createRule(from: record, action: .deny, scope: .domain) }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.caption).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
+            Text(value).font(.caption).textSelection(.enabled).lineLimit(3).truncationMode(.middle)
+        }
+    }
+}
+
+extension TimeRange {
+    var titleKey: LKey {
+        switch self {
+        case .lastTwoMinutes: .rangeTwoMinutes
+        case .lastTenMinutes: .rangeTenMinutes
+        case .lastHour: .rangeHour
+        case .lastFiveHours: .rangeFiveHours
+        case .lastDay: .rangeDay
+        case .lastThreeDays: .rangeThreeDays
+        case .lastWeek: .rangeWeek
+        case .lastMonth: .rangeMonth
+        case .all: .rangeAll
+        }
+    }
+}

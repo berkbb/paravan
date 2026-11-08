@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import Foundation
+import ParavanCore
+import UniformTypeIdentifiers
+
+extension AppModel {
+    // MARK: - Görünen kurallar
+
+    /// Seçili kenar çubuğu bölümü ve arama metnine göre süzülmüş kurallar.
+    var visibleRules: [Rule] {
+        let now = Date()
+        let scoped: [Rule]
+        switch selectedSection {
+        case .allRules: scoped = rules
+        case .active: scoped = rules.filter { $0.isActive(at: now, profileID: activeProfileID) }
+        case .deny: scoped = rules.filter { $0.action == .deny }
+        case .recentChanges: scoped = rules.filter { $0.createdAt > now.addingTimeInterval(-7 * 24 * 3600) }
+        case .recentlyUsed: scoped = rules.filter { ($0.lastUsedAt ?? .distantPast) > now.addingTimeInterval(-30 * 60) }
+        case .temporary: scoped = rules.filter { $0.lifetime.isTemporary }
+        case .unapproved: scoped = rules.filter { !$0.isApproved }
+        case .factory: scoped = rules.filter { $0.origin == .factory }
+        case .profile(let id): scoped = rules.filter { $0.profileID == id }
+        case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
+        case .monitor: scoped = []
+        }
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return scoped }
+        return scoped.filter { rule in
+            rule.process.displayName.localizedCaseInsensitiveContains(query)
+                || rule.process.path.localizedCaseInsensitiveContains(query)
+                || (rule.remote.valueText?.localizedCaseInsensitiveContains(query) ?? false)
+                || rule.notes.localizedCaseInsensitiveContains(query)
+                || ruleSummary(rule).localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    /// Sürece göre gruplanmış görünür kurallar (tablo bölümleri), süreç adına göre sıralı; "herhangi bir süreç" en üstte.
+    var groupedRules: [(process: ProcessIdentity, rules: [Rule])] {
+        var groups: [String: (ProcessIdentity, [Rule])] = [:]
+        for rule in visibleRules {
+            groups[rule.process.matchKey, default: (rule.process, [])].1.append(rule)
+        }
+        return groups.values.map { ($0.0, $0.1.sorted { $0.createdAt > $1.createdAt }) }.sorted { lhs, rhs in
+            if lhs.0.isAnyProcess != rhs.0.isAnyProcess { return lhs.0.isAnyProcess }
+            if lhs.0.isAnyAppleProcess != rhs.0.isAnyAppleProcess { return lhs.0.isAnyAppleProcess }
+            return lhs.0.displayName.localizedCaseInsensitiveCompare(rhs.0.displayName) == .orderedAscending
+        }
+    }
+
+    var unapprovedCount: Int { rules.filter { !$0.isApproved }.count }
+
+    var selectedRules: [Rule] { rules.filter { selectedRuleIDs.contains($0.id) } }
+
+    func rule(_ id: UUID) -> Rule? { rules.first { $0.id == id } }
+
+    // MARK: - Kural metni
+
+    /// Süreç adı: "herhangi bir süreç" ve "herhangi bir macOS süreci" yerelleştirilir.
+    func processName(_ identity: ProcessIdentity) -> String {
+        if identity.isAnyProcess { return t(.processAny) }
+        if identity.isAnyAppleProcess { return t(.processAnyApple) }
+        return identity.displayName
+    }
+
+    /// "allow outgoing connections to domain apple.com, port 443 (TCP)" gibi tek satırlık özet.
+    func ruleSummary(_ rule: Rule) -> String {
+        var parts: [String] = []
+        parts.append(t(rule.action == .allow ? .ruleAllow : .ruleDeny))
+        switch rule.direction {
+        case .outgoing: parts.append(t(.ruleOutgoing))
+        case .incoming: parts.append(t(.ruleIncoming))
+        case .any: parts.append(t(.ruleAnyDirection))
+        }
+        parts.append(remoteDescription(rule.remote))
+        var qualifiers: [String] = []
+        if rule.ports != .any { qualifiers.append(t(.rulePort, rule.ports.text)) }
+        if rule.ipProtocol != .any { qualifiers.append(rule.ipProtocol.shortName) }
+        if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
+        return parts.joined(separator: " ")
+    }
+
+    func remoteDescription(_ remote: RemoteSpec) -> String {
+        switch remote {
+        case .any: t(.remoteAny)
+        case .localNetwork: t(.remoteLocalNetwork)
+        case .broadcastMulticast: t(.remoteBroadcastMulticast)
+        case .domain(let value): t(.remoteDomain, value)
+        case .host(let value): t(.remoteHost, value)
+        case .address(let value): t(.remoteAddress, value)
+        case .addressRange(let value): t(.remoteAddressRange, value)
+        }
+    }
+
+    func lifetimeTitle(_ lifetime: RuleLifetime) -> String {
+        switch lifetime {
+        case .forever: t(.lifetimeForever)
+        case .untilQuit: t(.lifetimeUntilQuit)
+        case .untilRestart: t(.lifetimeUntilRestart)
+        case .oneMinute: t(.lifetimeOneMinute)
+        case .tenMinutes: t(.lifetimeTenMinutes)
+        case .fifteenMinutes: t(.lifetimeFifteenMinutes)
+        case .thirtyMinutes: t(.lifetimeThirtyMinutes)
+        case .oneHour: t(.lifetimeOneHour)
+        case .twoHours: t(.lifetimeTwoHours)
+        case .oneDay: t(.lifetimeOneDay)
+        case .sevenDays: t(.lifetimeSevenDays)
+        case .thirtyDays: t(.lifetimeThirtyDays)
+        }
+    }
+
+    func originTitle(_ origin: RuleOrigin) -> String {
+        switch origin {
+        case .user: t(.originUser)
+        case .alert: t(.originAlert)
+        case .monitor: t(.originMonitor)
+        case .factory: t(.originFactory)
+        case .blocklist: t(.originBlocklist)
+        }
+    }
+
+    // MARK: - Düzenleme
+
+    func beginNewRule(for process: ProcessIdentity? = nil) {
+        guard requireEditing() else { return }
+        var rule = Rule(process: process ?? .anyProcess, action: .allow)
+        if case .profile(let id) = selectedSection { rule.profileID = id }
+        editingRule = rule
+        isNewRule = true
+    }
+
+    func beginEditing(_ rule: Rule) {
+        guard requireEditing() else { return }
+        guard !rule.isLocked else {
+            alert = AlertItem(title: t(.ruleLockedTitle), message: t(.ruleLockedMessage))
+            return
+        }
+        editingRule = rule
+        isNewRule = false
+    }
+
+    /// Düzenleyiciden gelen kuralı kaydeder; aynı imzalı başka bir kural varsa birleştirmeyi önerir.
+    func commitEditing(_ rule: Rule) {
+        var rule = rule
+        rule.expiresAt = rule.lifetime.expiry(from: isNewRule ? Date() : rule.createdAt)
+        if let duplicate = rules.first(where: { $0.id != rule.id && $0.signature == rule.signature }) {
+            alert = AlertItem(
+                title: t(.ruleDuplicateTitle), message: t(.ruleDuplicateMessage, processName(duplicate.process), ruleSummary(duplicate)),
+                actionTitle: t(.ruleMerge),
+                action: { [weak self] in
+                    guard let self else { return }
+                    rules.removeAll { $0.id == rule.id }
+                    selectedRuleIDs = [duplicate.id]
+                    documentChanged()
+                }
+            )
+            editingRule = nil
+            return
+        }
+        if let index = rules.firstIndex(where: { $0.id == rule.id }) {
+            rules[index] = rule
+            log.info(.rules, "Rule edited (\(rule.action.rawValue))")
+        } else {
+            rule.origin = .user
+            rule.isApproved = true
+            rules.append(rule)
+            log.info(.rules, "Rule created manually (\(rule.action.rawValue))")
+        }
+        selectedRuleIDs = [rule.id]
+        editingRule = nil
+        documentChanged()
+    }
+
+    func cancelEditing() {
+        editingRule = nil
+    }
+
+    func setEnabled(_ enabled: Bool, for ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isEnabled = enabled }
+        documentChanged()
+    }
+
+    func approve(_ ids: Set<UUID>) {
+        var changed = false
+        for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isApproved {
+            rules[index].isApproved = true
+            changed = true
+        }
+        if changed { documentChanged() }
+    }
+
+    func approveAllVisible() {
+        approve(Set(visibleRules.map(\.id)))
+    }
+
+    /// Ayar açıksa seçilen onaysız kural onaylanmış sayılır.
+    func selectionChanged(_ ids: Set<UUID>) {
+        selectedRuleIDs = ids
+        if settings.approveOnSelection { approve(ids) }
+    }
+
+    func requestDelete(_ ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        let deletable = rules.filter { ids.contains($0.id) && !$0.isLocked }
+        guard !deletable.isEmpty else {
+            alert = AlertItem(title: t(.ruleLockedTitle), message: t(.ruleLockedMessage))
+            return
+        }
+        alert = AlertItem(
+            title: t(.deleteRulesTitle, deletable.count), message: t(.deleteRulesMessage), actionTitle: t(.buttonDelete),
+            action: { [weak self] in self?.delete(Set(deletable.map(\.id))) }, isDestructive: true
+        )
+    }
+
+    func delete(_ ids: Set<UUID>) {
+        rules.removeAll { ids.contains($0.id) && !$0.isLocked }
+        selectedRuleIDs.subtract(ids)
+        log.info(.rules, "Deleted \(ids.count) rule(s)")
+        documentChanged()
+    }
+
+    func makePermanent(_ ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        for index in rules.indices where ids.contains(rules[index].id) {
+            rules[index].lifetime = .forever
+            rules[index].expiresAt = nil
+        }
+        documentChanged()
+    }
+
+    func setPriority(_ priority: Bool, for ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isPriority = priority }
+        documentChanged()
+    }
+
+    func setAction(_ action: RuleAction, for ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked { rules[index].action = action }
+        documentChanged()
+    }
+
+    func setProfile(_ profileID: UUID?, for ids: Set<UUID>) {
+        guard requireEditing() else { return }
+        for index in rules.indices where ids.contains(rules[index].id) { rules[index].profileID = profileID }
+        documentChanged()
+    }
+
+    func updateNotes(_ notes: String, for id: UUID) {
+        guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].notes != notes else { return }
+        rules[index].notes = notes
+        documentChanged()
+    }
+
+    /// Bir uygulama paketi ya da ikili dosya için hızlı kural (Finder servisi, sürükle-bırak).
+    func createRule(forApplicationAt url: URL, action: RuleAction) {
+        guard requireEditing() else { return }
+        let executable = Bundle(url: url)?.executableURL?.path ?? url.path
+        let identity = CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+        let rule = Rule(process: identity, action: action, direction: .outgoing, remote: .any, origin: .user)
+        if rules.contains(where: { $0.signature == rule.signature }) {
+            showToast(t(.toastRuleExists), systemImage: "info.circle")
+            return
+        }
+        rules.append(rule)
+        selectedSection = .allRules
+        selectedRuleIDs = [rule.id]
+        documentChanged()
+        showToast(t(.toastRuleCreated, identity.displayName))
+    }
+
+    /// Düzenleyicideki "Uygulama Seç…" paneli.
+    func chooseApplication() -> ProcessIdentity? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.allowedContentTypes = [.applicationBundle, .unixExecutable, .executable]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let executable = Bundle(url: url)?.executableURL?.path ?? url.path
+        return CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+    }
+
+    // MARK: - İçe ve dışa aktarma
+
+    func exportRules(_ selection: [Rule]? = nil) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(exportedAs: RuleDocument.contentType)]
+        panel.nameFieldStringValue = t(.exportDefaultName) + "." + RuleDocument.fileExtension
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let exported = (selection ?? rules).filter { $0.origin != .factory }
+        do {
+            try RuleDocument(rules: exported, profiles: profiles).encoded().write(to: url, options: .atomic)
+            showToast(t(.toastExported, exported.count))
+            log.info(.rules, "Exported \(exported.count) rules")
+        } catch {
+            showError(t(.errorExportFailed), detail: error.localizedDescription)
+        }
+    }
+
+    func exportBackup() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(exportedAs: RuleDocument.backupContentType)]
+        panel.nameFieldStringValue = t(.backupDefaultName) + "." + RuleDocument.backupExtension
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try document.encoded().write(to: url, options: .atomic)
+            showToast(t(.toastBackupSaved))
+        } catch {
+            showError(t(.errorExportFailed), detail: error.localizedDescription)
+        }
+    }
+
+    func presentImportPanel() {
+        guard requireEditing() else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(exportedAs: RuleDocument.contentType), UTType(exportedAs: RuleDocument.backupContentType), .json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importDocument(at: url)
+    }
+
+    /// Dosyayı okur; yedekse tümünü geri yüklemeyi sorar, kural dosyasıysa birleştirir.
+    func importDocument(at url: URL) {
+        guard requireEditing() else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            let imported = try RuleDocument.decode(data)
+            if url.pathExtension.lowercased() == RuleDocument.backupExtension {
+                alert = AlertItem(
+                    title: t(.restoreBackupTitle), message: t(.restoreBackupMessage, imported.rules.count, imported.profiles.count),
+                    actionTitle: t(.restoreBackupAction), action: { [weak self] in self?.restore(imported) }, isDestructive: true
+                )
+            } else {
+                var merged = rules
+                let added = RuleOperations.merge(imported.rules, into: &merged, approved: !settings.markNewRulesUnapproved)
+                rules = merged
+                for profile in imported.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
+                documentChanged()
+                showToast(t(.toastImported, added))
+                log.info(.rules, "Imported \(added) rules from a rule file")
+            }
+        } catch {
+            showError(t(.errorImportFailed), detail: error.localizedDescription)
+        }
+    }
+
+    func restore(_ imported: RuleDocument) {
+        rules = imported.rules
+        profiles = imported.profiles
+        blocklists = imported.blocklists
+        activeProfileID = imported.activeProfileID
+        profileSwitching = imported.profileSwitching
+        FactoryRules.ensure(in: &rules)
+        documentChanged()
+        showToast(t(.toastBackupRestored))
+        log.info(.rules, "Restored a backup with \(rules.count) rules")
+    }
+
+    func requestFactoryReset() {
+        guard requireEditing() else { return }
+        alert = AlertItem(
+            title: t(.factoryResetTitle), message: t(.factoryResetMessage), actionTitle: t(.factoryResetAction),
+            action: { [weak self] in
+                guard let self else { return }
+                rules = FactoryRules.all
+                blocklists.removeAll()
+                profiles.removeAll()
+                activeProfileID = nil
+                documentChanged()
+                log.warning(.rules, "Rules reset to factory defaults")
+            }, isDestructive: true
+        )
+    }
+
+    // MARK: - Süreli kurallar
+
+    /// Dakikada bir süresi dolan kurallar temizlenir.
+    func schedulePruning() {
+        pruneTask?.cancel()
+        pruneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                self?.pruneExpiredRules()
+            }
+        }
+    }
+
+    func pruneExpiredRules() {
+        let running = Set(identityCache.values.map(\.matchKey))
+        let before = rules.count
+        rules = RuleOperations.pruneExpired(rules, runningProcessKeys: monitorMode == .sampling ? running : nil)
+        if rules.count != before {
+            log.info(.rules, "Pruned \(before - rules.count) expired rule(s)")
+            documentChanged()
+        }
+    }
+
+    /// Uyarıdan gelen karar: kural oluşturulur (süre "yalnızca bu kez" değilse) ve uzantıya iletilir.
+    func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool) {
+        var created: Rule?
+        if !once, let template {
+            var rule = template.rule(for: flow, action: action, origin: .alert, approved: !settings.markNewRulesUnapproved)
+            if rules.contains(where: { $0.signature == rule.signature }) == false {
+                rule.lastUsedAt = Date()
+                rule.useCount = 1
+                rules.append(rule)
+                created = rule
+                documentChanged()
+            }
+        }
+        pendingFlows.removeAll { $0.id == flow.id }
+        xpc?.resolve(FlowDecision(flowID: flow.id, action: action, rule: created))
+        connections.update(id: flow.id) { record in
+            record.outcome = action == .allow ? .allowed : .denied
+            record.ruleID = created?.id
+            record.decidedByRule = created != nil
+        }
+        if action == .deny { recentlyBlockedAt = Date() }
+        log.info(.filter, "Alert answered: \(action.rawValue)\(created == nil ? "" : " with a new rule")", detail: flow.process.path + " → " + flow.remoteDisplay)
+        alertWindows.dismiss(flow.id)
+        showNextAlertIfNeeded()
+    }
+}

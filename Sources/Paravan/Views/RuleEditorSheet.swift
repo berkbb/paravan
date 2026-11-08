@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import ParavanCore
+import SwiftUI
+
+/// Kural düzenleyici: süreç, karar, yön, karşı uç, bağlantı noktası, protokol, yaşam süresi, profil, notlar.
+struct RuleEditorSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var rule: Rule
+    @State private var remoteKind: RemoteKind
+    @State private var remoteText: String
+    @State private var portText: String
+    @State private var validationKey: LKey?
+
+    enum RemoteKind: String, CaseIterable, Identifiable {
+        case any, domain, host, address, addressRange, localNetwork, broadcastMulticast
+
+        var id: String { rawValue }
+
+        var titleKey: LKey {
+            switch self {
+            case .any: .remoteAny
+            case .domain: .remoteKindDomain
+            case .host: .remoteKindHost
+            case .address: .remoteKindAddress
+            case .addressRange: .remoteKindAddressRange
+            case .localNetwork: .remoteLocalNetwork
+            case .broadcastMulticast: .remoteBroadcastMulticast
+            }
+        }
+
+        var needsValue: Bool { self == .domain || self == .host || self == .address || self == .addressRange }
+
+        init(_ remote: RemoteSpec) {
+            switch remote {
+            case .any: self = .any
+            case .domain: self = .domain
+            case .host: self = .host
+            case .address: self = .address
+            case .addressRange: self = .addressRange
+            case .localNetwork: self = .localNetwork
+            case .broadcastMulticast: self = .broadcastMulticast
+            }
+        }
+    }
+
+    init(rule: Rule) {
+        _rule = State(initialValue: rule)
+        _remoteKind = State(initialValue: RemoteKind(rule.remote))
+        _remoteText = State(initialValue: rule.remote.valueText ?? "")
+        _portText = State(initialValue: rule.ports == .any ? "" : rule.ports.text)
+        _validationKey = State(initialValue: nil)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section(settings.t(.editorProcessSection)) {
+                    HStack(spacing: 10) {
+                        ProcessIcon(process: rule.process, size: 32)
+                        VStack(alignment: .leading) {
+                            Text(model.processName(rule.process)).font(.headline)
+                            if !rule.process.path.isEmpty {
+                                Text(rule.process.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                        }
+                        Spacer()
+                        Menu(settings.t(.editorChooseProcess)) {
+                            Button(settings.t(.editorChooseApplication)) {
+                                if let identity = model.chooseApplication() { rule.process = identity }
+                            }
+                            Button(settings.t(.processAny)) { rule.process = .anyProcess }
+                            Button(settings.t(.processAnyApple)) { rule.process = .anyAppleProcess }
+                        }
+                        .fixedSize()
+                    }
+                }
+
+                Section(settings.t(.editorRuleSection)) {
+                    Picker(settings.t(.inspectorAction), selection: $rule.action) {
+                        Label(settings.t(.ruleAllow), systemImage: "checkmark.circle.fill").tag(RuleAction.allow)
+                        Label(settings.t(.ruleDeny), systemImage: "xmark.circle.fill").tag(RuleAction.deny)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker(settings.t(.inspectorDirection), selection: $rule.direction) {
+                        Text(settings.t(.directionOutgoing)).tag(ConnectionDirection.outgoing)
+                        Text(settings.t(.directionIncoming)).tag(ConnectionDirection.incoming)
+                        Text(settings.t(.directionAny)).tag(ConnectionDirection.any)
+                    }
+                    Picker(settings.t(.inspectorRemote), selection: $remoteKind) {
+                        ForEach(RemoteKind.allCases) { kind in Text(settings.t(kind.titleKey)).tag(kind) }
+                    }
+                    if remoteKind.needsValue {
+                        TextField(settings.t(.editorRemoteValue), text: $remoteText, prompt: Text(remotePrompt))
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                    }
+                    TextField(settings.t(.inspectorPorts), text: $portText, prompt: Text(settings.t(.editorPortPrompt)))
+                        .textFieldStyle(.roundedBorder)
+                    Picker(settings.t(.inspectorProtocol), selection: $rule.ipProtocol) {
+                        Text(settings.t(.protocolAny)).tag(IPProtocol.any)
+                        ForEach([IPProtocol.tcp, .udp, .icmp, .icmpv6], id: \.self) { proto in Text(proto.shortName).tag(proto) }
+                    }
+                    Toggle(settings.t(.ruleMakePriority), isOn: $rule.isPriority)
+                }
+
+                Section(settings.t(.editorScopeSection)) {
+                    Picker(settings.t(.inspectorLifetime), selection: $rule.lifetime) {
+                        ForEach(RuleLifetime.allCases, id: \.self) { lifetime in Text(model.lifetimeTitle(lifetime)).tag(lifetime) }
+                    }
+                    Picker(settings.t(.inspectorProfile), selection: $rule.profileID) {
+                        Text(settings.t(.profileAll)).tag(UUID?.none)
+                        ForEach(model.profiles) { profile in Text(profile.name).tag(UUID?.some(profile.id)) }
+                    }
+                    TextField(settings.t(.inspectorNotes), text: $rule.notes, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+
+                if let validationKey {
+                    Label(settings.t(validationKey), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                }
+            }
+            .formStyle(.grouped)
+
+            Divider()
+            HStack {
+                Text(summaryPreview)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer()
+                Button(settings.t(.buttonCancel)) {
+                    model.cancelEditing()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button(settings.t(model.isNewRule ? .buttonCreate : .buttonSave)) { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+            }
+            .padding(14)
+        }
+        .frame(width: 560, height: 620)
+        .accessibilityIdentifier("paravan.ruleEditor")
+    }
+
+    private var remotePrompt: String {
+        switch remoteKind {
+        case .domain: "example.com"
+        case .host: "www.example.com"
+        case .address: "203.0.113.5"
+        case .addressRange: "203.0.113.0/24"
+        default: ""
+        }
+    }
+
+    private var summaryPreview: String {
+        guard let draft = draft() else { return "" }
+        return model.processName(draft.process) + ": " + model.ruleSummary(draft)
+    }
+
+    /// Alanlardan kural; geçersizse nil ve uyarı anahtarı.
+    private func draft() -> Rule? {
+        var draft = rule
+        let remote: RemoteSpec?
+        switch remoteKind {
+        case .any: remote = .any
+        case .localNetwork: remote = .localNetwork
+        case .broadcastMulticast: remote = .broadcastMulticast
+        case .domain, .host, .address, .addressRange:
+            let text = remoteText.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { return nil }
+            switch remoteKind {
+            case .domain: remote = DomainName.isValid(text) ? .domain(text.lowercased()) : nil
+            case .host: remote = DomainName.isValid(text) ? .host(text.lowercased()) : nil
+            case .address: remote = IPAddress.parse(text) != nil ? .address(text) : nil
+            default: remote = IPAddress.parseCIDR(text) != nil ? .addressRange(text) : nil
+            }
+        }
+        guard let remote else { return nil }
+        draft.remote = remote
+        guard let ports = PortSpec.parse(portText) else { return nil }
+        draft.ports = ports
+        return draft
+    }
+
+    private func save() {
+        if remoteKind.needsValue, remoteText.trimmingCharacters(in: .whitespaces).isEmpty {
+            validationKey = .validationRemoteRequired
+            return
+        }
+        guard PortSpec.parse(portText) != nil else {
+            validationKey = .validationPortInvalid
+            return
+        }
+        guard let draft = draft() else {
+            validationKey = remoteKind == .address || remoteKind == .addressRange ? .validationAddressInvalid : .validationDomainInvalid
+            return
+        }
+        model.commitEditing(draft)
+        dismiss()
+    }
+}
+
+/// Engel listesi ekleme sayfası: öneriler ya da kendi adresi.
+struct BlocklistSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var urlText = ""
+    @State private var format: Blocklist.Format = .automatic
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section(settings.t(.blocklistSuggestedSection)) {
+                    ForEach(AppModel.suggestedBlocklists) { suggestion in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(suggestion.name).font(.body)
+                                Text(suggestion.url.host ?? "").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if model.blocklists.contains(where: { $0.url == suggestion.url }) {
+                                Label(settings.t(.blocklistAdded), systemImage: "checkmark").foregroundStyle(.secondary).font(.caption)
+                            } else {
+                                Button(settings.t(.buttonAdd)) { model.addBlocklist(suggestion) }
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+                Section(settings.t(.blocklistCustomSection)) {
+                    TextField(settings.t(.blocklistName), text: $name)
+                    TextField(settings.t(.blocklistURL), text: $urlText, prompt: Text("https://…"))
+                        .autocorrectionDisabled()
+                    Picker(settings.t(.blocklistFormat), selection: $format) {
+                        ForEach(Blocklist.Format.allCases, id: \.self) { format in Text(settings.t(format.titleKey)).tag(format) }
+                    }
+                    Text(settings.t(.blocklistHTTPSNote)).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Spacer()
+                Button(settings.t(.buttonClose)) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(settings.t(.buttonAdd)) {
+                    guard let url = URL(string: urlText.trimmingCharacters(in: .whitespaces)) else { return }
+                    let title = name.trimmingCharacters(in: .whitespaces)
+                    model.addBlocklist(Blocklist(name: title.isEmpty ? (url.host ?? url.absoluteString) : title, url: url, format: format))
+                    name = ""
+                    urlText = ""
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.glassProminent)
+                .disabled(URL(string: urlText.trimmingCharacters(in: .whitespaces))?.host == nil)
+            }
+            .padding(14)
+        }
+        .frame(width: 540, height: 520)
+    }
+}
+
+extension Blocklist.Format {
+    var titleKey: LKey {
+        switch self {
+        case .automatic: .formatAutomatic
+        case .hosts: .formatHosts
+        case .domains: .formatDomains
+        case .adblock: .formatAdblock
+        case .paravanRules: .formatRules
+        }
+    }
+}

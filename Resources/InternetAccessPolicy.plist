@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ApplicationDescription</key><string>Paravan is a network monitor and application firewall. It only connects to the internet to check for updates and to download the blocklists the user subscribes to.</string>
+	<key>DeveloperName</key><string>Babadogan Tech and Edu</string>
+	<key>Website</key><string>https://github.com/berkbb/paravan-mac-universal</string>
+	<key>Connections</key>
+	<array>
+		<dict>
+			<key>Direction</key><string>outgoing</string>
+			<key>Host</key><string>api.github.com</string>
+			<key>NetworkProtocol</key><string>TCP</string>
+			<key>Port</key><string>443</string>
+			<key>Purpose</key><string>Checks GitHub Releases for a newer Paravan version when the user allows automatic update checks.</string>
+			<key>DenyConsequences</key><string>Paravan cannot tell you about new versions.</string>
+		</dict>
+		<dict>
+			<key>Direction</key><string>outgoing</string>
+			<key>Host</key><string>*</string>
+			<key>NetworkProtocol</key><string>TCP</string>
+			<key>Port</key><string>443</string>
+			<key>Purpose</key><string>Downloads blocklists from the HTTPS addresses the user subscribed to.</string>
+			<key>DenyConsequences</key><string>Blocklists are not updated.</string>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+/// Kurallar penceresinin kenar çubuğu bölümleri.
+enum SidebarSection: Hashable, Identifiable {
+    case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, factory
+    case monitor
+    case profile(UUID)
+    case blocklist(UUID)
+
+    var id: String {
+        switch self {
+        case .allRules: "allRules"
+        case .active: "active"
+        case .deny: "deny"
+        case .recentChanges: "recentChanges"
+        case .recentlyUsed: "recentlyUsed"
+        case .temporary: "temporary"
+        case .unapproved: "unapproved"
+        case .factory: "factory"
+        case .monitor: "monitor"
+        case .profile(let id): "profile:" + id.uuidString
+        case .blocklist(let id): "blocklist:" + id.uuidString
+        }
+    }
+
+    init?(id: String) {
+        switch id {
+        case "allRules": self = .allRules
+        case "active": self = .active
+        case "deny": self = .deny
+        case "recentChanges": self = .recentChanges
+        case "recentlyUsed": self = .recentlyUsed
+        case "temporary": self = .temporary
+        case "unapproved": self = .unapproved
+        case "factory": self = .factory
+        case "monitor": self = .monitor
+        default:
+            if id.hasPrefix("profile:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) { self = .profile(uuid) }
+            else if id.hasPrefix("blocklist:"), let uuid = UUID(uuidString: String(id.dropFirst(10))) { self = .blocklist(uuid) }
+            else { return nil }
+        }
+    }
+
+    /// Sabit (kimliksiz) bölümler, kenar çubuğu sırasıyla.
+    static let ruleScopes: [SidebarSection] = [.allRules, .active, .deny, .recentChanges, .recentlyUsed, .temporary, .unapproved, .factory]
+
+    var titleKey: LKey {
+        switch self {
+        case .allRules: .scopeAllRules
+        case .active: .scopeActive
+        case .deny: .scopeDeny
+        case .recentChanges: .scopeRecentChanges
+        case .recentlyUsed: .scopeRecentlyUsed
+        case .temporary: .scopeTemporary
+        case .unapproved: .scopeUnapproved
+        case .factory: .scopeFactory
+        case .monitor: .navMonitor
+        case .profile: .sidebarProfiles
+        case .blocklist: .sidebarBlocklists
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .allRules: "list.bullet.rectangle.fill"
+        case .active: "checkmark.square.fill"
+        case .deny: "xmark.square.fill"
+        case .recentChanges: "clock.fill"
+        case .recentlyUsed: "clock.badge.checkmark.fill"
+        case .temporary: "hourglass"
+        case .unapproved: "circle.inset.filled"
+        case .factory: "lock.fill"
+        case .monitor: "waveform.path.ecg.rectangle.fill"
+        case .profile: "person.crop.circle"
+        case .blocklist: "shield.lefthalf.filled"
+        }
+    }
+
+    var isRuleScope: Bool {
+        if case .monitor = self { return false }
+        return true
+    }
+}
+
+/// Kullanıcıya gösterilen kipli uyarı.
+struct AlertItem: Identifiable, Equatable {
+    let id = UUID()
+    var title: String
+    var message: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+    var cancelTitle: String?
+    var cancelAction: (() -> Void)?
+    var isDestructive = false
+
+    init(
+        title: String, message: String, actionTitle: String? = nil, action: (() -> Void)? = nil, cancelTitle: String? = nil,
+        cancelAction: (() -> Void)? = nil, isDestructive: Bool = false
+    ) {
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+        self.cancelTitle = cancelTitle
+        self.cancelAction = cancelAction
+        self.isDestructive = isDestructive
+    }
+
+    static func == (lhs: AlertItem, rhs: AlertItem) -> Bool { lhs.id == rhs.id }
+}
+
+/// Pencerenin altında kısa süre görünen bildirim.
+struct Toast: Identifiable, Equatable {
+    let id = UUID()
+    var message: String
+    var systemImage: String
+}
+
+/// Ağ uzantısının durumu.
+enum ExtensionStatus: Equatable {
+    /// Paket imzasız (ad-hoc) ya da uzantı paketlenmemiş: süzme bu derlemede yapılamaz, yalnızca gözlem.
+    case unavailable(reason: ExtensionUnavailableReason)
+    case notInstalled
+    case activating
+    /// macOS, Sistem Ayarları › Genel › Giriş Öğeleri ve Uzantılar'da onay bekliyor.
+    case needsApproval
+    /// Uzantı yüklü ama içerik süzgeci yapılandırması kapalı.
+    case installedDisabled
+    case running
+    case failed(String)
+
+    var isRunning: Bool { self == .running }
+}
+
+enum ExtensionUnavailableReason: Equatable {
+    case unsignedBuild
+    case notBundled
+    case notInApplications
+}
+
+/// İzleyicinin verisini kim sağlıyor?
+enum MonitorMode: String, Equatable {
+    /// Ağ uzantısından canlı akışlar (süzme etkin).
+    case filter
+    /// `lsof` + `nettop` örneklemesi (yalnızca gözlem; kurallar uygulanmaz).
+    case sampling
+    case off
+}
+
+/// Uygulama güncelleme denetiminin durumu.
+enum AppUpdateState: Equatable {
+    case idle
+    case checking
+    case available(AppRelease)
+    case upToDate
+    case failed(String)
+}
+
+/// Düzenleme kilidi (Güvenlik ayarı).
+enum EditingLock: Equatable {
+    case unlocked
+    case locked
+    /// Bu oturum için açık; uygulama kapanınca yeniden kilitlenir.
+    case unlockedUntilQuit
+}
+
+/// Durum menüsündeki simgenin durumu (tek gerçek: model).
+struct StatusIconState: Equatable {
+    var filterEnabled: Bool
+    var operationMode: OperationMode
+    var recentlyBlocked: Bool
+    var inactive: Bool
+}
+
+enum WindowID {
+    static let main = "main"
+    static let monitor = "monitor"
+    static let about = "about"
+    static let log = "log"
+}
+
+enum AppLinks {
+    static let website = URL(string: "https://babadogan.net")!
+    static let appleNetworkExtensionDocs = URL(string: "https://developer.apple.com/documentation/networkextension/content-filter-providers")!
+    static var repository: URL { URL(string: "https://github.com/\(AppInfo.repository)")! }
+    static var releases: URL { URL(string: "https://github.com/\(AppInfo.repository)/releases")! }
+    static var manual: URL { URL(string: "https://github.com/\(AppInfo.repository)#readme")! }
+}
+
+enum AppInfo {
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
+    /// GitHub deposu ("sahip/ad"); tek kaynağı Info.plist'teki ParavanRepository anahtarıdır.
+    static var repository: String {
+        Bundle.main.object(forInfoDictionaryKey: "ParavanRepository") as? String ?? "berkbb/paravan-mac-universal"
+    }
+    static var currentYear: String { String(Calendar.current.component(.year, from: .now)) }
+    static var architecture: String {
+        #if arch(arm64)
+        "arm64"
+        #else
+        "x86_64"
+        #endif
+    }
+    /// Uygulamayı imzalayan takım; ad-hoc imzada nil. Uzantının mach hizmet adı ve XPC bağlantısı buna bağlıdır.
+    static var teamIdentifier: String? { CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier }
+}

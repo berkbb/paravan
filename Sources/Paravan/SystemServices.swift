@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import CoreWLAN
+import Foundation
+import LocalAuthentication
+import Network
+import ParavanCore
+import ServiceManagement
+import SystemConfiguration
+import UserNotifications
+
+// MARK: - Giriş öğesi
+
+/// Girişte açılma kaydı (`SMAppService.mainApp`); testler sahte bir kayıt verir.
+protocol LoginItemService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+
+struct SMAppServiceLoginItem: LoginItemService {
+    var status: SMAppService.Status { SMAppService.mainApp.status }
+    func register() throws { try SMAppService.mainApp.register() }
+    func unregister() throws { try SMAppService.mainApp.unregister() }
+}
+
+/// "Girişte aç" ayarının durumu. Kaynağı sistemdir: kullanıcı Sistem Ayarları'ndan da kapatabilir.
+enum LoginItemState: Equatable {
+    case off, on, needsApproval
+
+    init(_ status: SMAppService.Status) {
+        switch status {
+        case .enabled: self = .on
+        case .requiresApproval: self = .needsApproval
+        case .notRegistered, .notFound: self = .off
+        @unknown default: self = .off
+        }
+    }
+
+    var isRequested: Bool { self == .on || self == .needsApproval }
+}
+
+extension AppModel {
+    func refreshLoginItem() {
+        let state = LoginItemState(loginItem.status)
+        if state != loginItemState { loginItemState = state }
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        do {
+            if on { try loginItem.register() } else { try loginItem.unregister() }
+            settings.launchAtLogin = on
+        } catch {
+            alert = AlertItem(title: t(.errorTitle), message: t(.loginItemFailed, error.localizedDescription))
+        }
+        refreshLoginItem()
+    }
+
+    func openLoginItemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+}
+
+// MARK: - Yerel kimlik doğrulama
+
+/// Düzenleme kilidini açmak için Touch ID ya da yönetici parolası.
+enum LocalAuthenticator {
+    static func authenticate(reason: String) async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            AppLog.shared.warning(.app, "Local authentication unavailable", detail: error?.localizedDescription)
+            return false
+        }
+        do {
+            return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        } catch {
+            AppLog.shared.info(.app, "Local authentication cancelled or failed", detail: error.localizedDescription)
+            return false
+        }
+    }
+}
+
+// MARK: - Bildirimler
+
+enum Notifications {
+    nonisolated(unsafe) private static var requested = false
+
+    static func requestAuthorizationIfNeeded() {
+        guard !requested, Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return }
+        requested = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
+            if let error { AppLog.shared.warning(.app, "Notification permission failed", detail: error.localizedDescription) }
+            AppLog.shared.info(.app, "Notification permission \(granted ? "granted" : "denied")")
+        }
+    }
+
+    /// Yalnızca gerçek uygulama paketi bildirim gönderir (testlerde `UNUserNotificationCenter` çöker).
+    static func post(title: String, body: String) {
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return }
+        requestAuthorizationIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+}
+
+// MARK: - Ağ gözlemcisi
+
+/// Bağlı ağın kimliği: Wi-Fi SSID'si (konum izni varsa), yoksa yönlendiricinin adresi ve arayüz adı.
+/// Yol güncellemeleri arka plan kuyruğunda gelir; bildirim ana iş parçacığına aktarılır.
+nonisolated final class NetworkObserver: @unchecked Sendable {
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "com.babadogantech.paravan.network")
+    private let lock = NSLock()
+    private var lastID: String?
+    private var handler: (@Sendable (String?, String?) -> Void)?
+
+    /// Ana iş parçacığında çağrılır.
+    var onChange: (@MainActor (String?, String?) -> Void)? {
+        didSet {
+            let onChange = self.onChange
+            lock.withLock {
+                handler = { id, name in Task { @MainActor in onChange?(id, name) } }
+            }
+        }
+    }
+
+    func start() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            let (id, name) = Self.identify(path)
+            let handler: (@Sendable (String?, String?) -> Void)? = lock.withLock {
+                guard id != lastID else { return nil }
+                lastID = id
+                return self.handler
+            }
+            handler?(id, name)
+        }
+        monitor.start(queue: queue)
+    }
+
+    func stop() { monitor.cancel() }
+
+    static func identify(_ path: NWPath) -> (String?, String?) {
+        guard path.status == .satisfied, let interface = path.availableInterfaces.first else { return (nil, nil) }
+        if interface.type == .wifi, let wifi = CWWiFiClient.shared().interface(withName: interface.name), let ssid = wifi.ssid(), !ssid.isEmpty {
+            return ("wifi:" + ssid, ssid)
+        }
+        let router = gatewayAddress() ?? "-"
+        let typeName: String
+        switch interface.type {
+        case .wifi: typeName = "Wi-Fi"
+        case .wiredEthernet: typeName = "Ethernet"
+        case .cellular: typeName = "Cellular"
+        case .loopback: typeName = "Loopback"
+        case .other: typeName = interface.name
+        @unknown default: typeName = interface.name
+        }
+        return ("\(interface.type == .wifi ? "wifi" : "iface"):\(interface.name):\(router)", "\(typeName) (\(router))")
+    }
+
+    /// IPv4 varsayılan ağ geçidi (`State:/Network/Global/IPv4` → Router).
+    nonisolated static func gatewayAddress() -> String? {
+        guard let store = SCDynamicStoreCreate(nil, "Paravan" as CFString, nil, nil),
+              let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else { return nil }
+        return global["Router"] as? String
+    }
+}
+
+// MARK: - Launch Services
+
+/// Yeni derlemenin ilk açılışında paket Launch Services'a yeniden kaydedilir; Finder servisi ve belge türleri güncel kalır.
+enum LaunchServicesRegistration {
+    static let key = "lastRegisteredBuild"
+
+    static func registerIfBuildChanged(defaults: UserDefaults = .standard) {
+        let build = AppInfo.version + "-" + AppInfo.build
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier, defaults.string(forKey: key) != build else { return }
+        let status = LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
+        if status == noErr {
+            defaults.set(build, forKey: key)
+            AppLog.shared.info(.app, "Registered the bundle with Launch Services for build \(build)")
+        } else {
+            AppLog.shared.warning(.app, "Launch Services registration failed (\(status))")
+        }
+    }
+}
+
+// MARK: - Finder servisleri
+
+/// Finder sağ tık menüsü: bir uygulama için "İnternet erişimini engelle" ya da "bağlantılarını göster".
+final class FinderServices: NSObject {
+    @objc func blockWithParavan(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        for url in urls(from: pasteboard) { AppModel.shared.createRule(forApplicationAt: url, action: .deny) }
+        AppModel.shared.presentMainWindow(section: .allRules)
+    }
+
+    @objc func showConnectionsWithParavan(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        if let url = urls(from: pasteboard).first {
+            let executable = Bundle(url: url)?.executableURL?.path ?? url.path
+            let identity = CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+            AppModel.shared.monitorSelectedProcessKey = identity.matchKey
+            AppModel.shared.monitorSearchText = identity.displayName
+        }
+        AppModel.shared.openWindow(WindowID.monitor)
+    }
+
+    private func urls(from pasteboard: NSPasteboard) -> [URL] {
+        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+}

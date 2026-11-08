@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import ParavanCore
+import SwiftUI
+
+/// Kurallar penceresi: kenar çubuğu, kural listesi ve sağda denetleyici.
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+        } detail: {
+            HSplitView {
+                RulesListView()
+                    .frame(minWidth: 480)
+                if model.showInspector {
+                    RuleInspectorView()
+                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                }
+            }
+        }
+        .navigationTitle(settings.t(model.selectedSection.titleKey))
+        .navigationSubtitle(subtitle)
+        .toolbar { toolbarContent }
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: Text(settings.t(.searchRulesPrompt)))
+        .dropDestination(for: URL.self) { urls, _ in
+            let apps = urls.filter { $0.pathExtension == "app" }
+            apps.forEach { model.createRule(forApplicationAt: $0, action: .deny) }
+            urls.filter { $0.pathExtension != "app" }.forEach { model.importDocument(at: $0) }
+            return !urls.isEmpty
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                ToastView(toast: toast)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: model.toast)
+        .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
+        .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
+        .alert(
+            model.alert?.title ?? "",
+            isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
+            presenting: model.alert
+        ) { alert in
+            if let actionTitle = alert.actionTitle, let action = alert.action {
+                Button(actionTitle, role: alert.isDestructive ? .destructive : nil, action: action)
+                Button(alert.cancelTitle ?? settings.t(.buttonCancel), role: .cancel) { alert.cancelAction?() }
+            } else {
+                Button(settings.t(.buttonOK)) {}
+            }
+        } message: { alert in
+            Text(alert.message)
+        }
+        .alert(settings.t(.networkNewTitle), isPresented: Binding(get: { model.pendingNetworkDecision != nil }, set: { if !$0 { model.pendingNetworkDecision = nil } }), presenting: model.pendingNetworkDecision) { decision in
+            ForEach(model.profiles) { profile in
+                Button(settings.t(.networkActivateProfile, profile.name)) { model.assignNetwork(decision.id, name: decision.name, to: profile.id) }
+            }
+            Button(settings.t(.networkNoProfile)) { model.assignNetwork(decision.id, name: decision.name, to: nil) }
+            Button(settings.t(.networkDecideLater), role: .cancel) { model.pendingNetworkDecision = nil }
+        } message: { decision in
+            Text(settings.t(.networkNewMessage, decision.name))
+        }
+    }
+
+    private var subtitle: String {
+        settings.t(.ruleCount, model.visibleRules.count)
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                model.beginNewRule()
+            } label: {
+                Label(settings.t(.menuNewRule), systemImage: "plus")
+            }
+            .help(settings.t(.menuNewRule))
+
+            Menu {
+                Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
+                    ForEach(OperationMode.allCases, id: \.self) { mode in
+                        Label(settings.t(mode.titleKey), systemImage: mode.systemImage).tag(mode)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(settings.t(settings.operationMode.titleKey), systemImage: settings.operationMode.systemImage)
+                    .foregroundStyle(settings.operationMode.tint)
+            }
+            .help(settings.t(.settingsOperationMode))
+            .accessibilityLabel(settings.t(.settingsOperationMode))
+
+            Button {
+                model.showInspector.toggle()
+            } label: {
+                Label(settings.t(.toolbarInspector), systemImage: "sidebar.right")
+            }
+            .help(settings.t(.toolbarInspector))
+        }
+    }
+}
+
+/// Pencerenin altında kısa süre görünen bildirim.
+struct ToastView: View {
+    let toast: Toast
+
+    var body: some View {
+        Label(toast.message, systemImage: toast.systemImage)
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityIdentifier("paravan.toast")
+    }
+}

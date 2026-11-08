@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    /// Yerleşik öneriler: yaygın, herkese açık alan adı listeleri.
+    static let suggestedBlocklists: [Blocklist] = [
+        Blocklist(name: "StevenBlack Unified Hosts", url: URL(string: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts")!, format: .hosts, isBuiltin: true),
+        Blocklist(name: "Peter Lowe's Ad and Tracking Servers", url: URL(string: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext")!, format: .hosts, isBuiltin: true),
+        Blocklist(name: "OISD Small", url: URL(string: "https://small.oisd.nl/domainswild2")!, format: .domains, isBuiltin: true),
+        Blocklist(name: "URLhaus Malware Domains", url: URL(string: "https://urlhaus.abuse.ch/downloads/hostfile/")!, format: .hosts, isBuiltin: true),
+    ]
+
+    func addBlocklist(_ blocklist: Blocklist) {
+        guard requireEditing() else { return }
+        guard Blocklist.isAcceptableSource(blocklist.url) else {
+            showError(t(.errorBlocklistHTTPS))
+            return
+        }
+        guard !blocklists.contains(where: { $0.url == blocklist.url }) else {
+            showToast(t(.toastBlocklistExists), systemImage: "info.circle")
+            return
+        }
+        var fresh = blocklist
+        fresh.id = UUID()
+        blocklists.append(fresh)
+        documentChanged()
+        Task { await updateBlocklist(fresh.id) }
+    }
+
+    func removeBlocklist(_ id: UUID) {
+        guard requireEditing() else { return }
+        blocklists.removeAll { $0.id == id }
+        rules.removeAll { $0.groupID == id }
+        if case .blocklist(let selected) = selectedSection, selected == id { selectedSection = .allRules }
+        documentChanged()
+        log.info(.rules, "Blocklist removed")
+    }
+
+    func setBlocklistEnabled(_ enabled: Bool, _ id: UUID) {
+        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+        blocklists[index].isEnabled = enabled
+        for ruleIndex in rules.indices where rules[ruleIndex].groupID == id { rules[ruleIndex].isEnabled = enabled }
+        documentChanged()
+    }
+
+    func setBlocklistInterval(_ interval: Blocklist.UpdateInterval, _ id: UUID) {
+        guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+        blocklists[index].updateInterval = interval
+        documentChanged()
+    }
+
+    /// Listeyi indirir, ayrıştırır ve kurallarını yeniler.
+    func updateBlocklist(_ id: UUID, session: URLSession = .shared) async {
+        guard let blocklist = blocklists.first(where: { $0.id == id }), !blocklistUpdating.contains(id) else { return }
+        blocklistUpdating.insert(id)
+        defer { blocklistUpdating.remove(id) }
+        do {
+            var request = URLRequest(url: blocklist.url, timeoutInterval: 60)
+            request.setValue("text/plain, application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+            guard data.count < 64 << 20 else { throw URLError(.dataLengthExceedsMaximum) }
+            let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: blocklist.format)
+            let approved = !settings.markBlocklistEntriesUnapproved
+            let fresh: [Rule]
+            if result.format == .paravanRules {
+                fresh = result.rules.map { rule in
+                    var rule = rule
+                    rule.id = UUID()
+                    rule.groupID = id
+                    rule.origin = .blocklist
+                    rule.isApproved = approved
+                    rule.isEnabled = blocklist.isEnabled
+                    return rule
+                }
+            } else {
+                fresh = BlocklistParser.rules(for: result.domains, blocklist: blocklist, approved: approved).map { rule in
+                    var rule = rule
+                    rule.isEnabled = blocklist.isEnabled
+                    return rule
+                }
+            }
+            let previousCount = rules.filter { $0.groupID == id }.count
+            RuleOperations.replaceGroup(id, with: fresh, in: &rules)
+            if let index = blocklists.firstIndex(where: { $0.id == id }) {
+                blocklists[index].lastUpdated = Date()
+                blocklists[index].lastError = nil
+                blocklists[index].entryCount = fresh.count
+                if blocklists[index].format == .automatic { blocklists[index].format = result.format }
+                blocklists[index].isRuleGroup = result.format == .paravanRules
+            }
+            documentChanged()
+            log.info(.rules, "Blocklist updated: \(fresh.count) entries (was \(previousCount)), \(result.skippedLines) lines skipped")
+            if settings.notifyBlocklistUpdates, fresh.count != previousCount {
+                Notifications.post(title: t(.notifyBlocklistUpdatedTitle), body: t(.notifyBlocklistUpdatedBody, blocklist.name, fresh.count))
+            }
+        } catch {
+            if let index = blocklists.firstIndex(where: { $0.id == id }) { blocklists[index].lastError = error.localizedDescription }
+            log.error(.rules, "Blocklist update failed", detail: blocklist.url.absoluteString + " — " + error.localizedDescription)
+            if settings.notifyBlocklistFailures {
+                Notifications.post(title: t(.notifyBlocklistFailedTitle), body: t(.notifyBlocklistFailedBody, blocklist.name))
+            }
+            documentChanged()
+        }
+    }
+
+    func updateAllBlocklists() {
+        for blocklist in blocklists where blocklist.isEnabled { Task { await updateBlocklist(blocklist.id) } }
+    }
+
+    /// Saatte bir süresi gelen listeler yenilenir; açılışta da bir kez bakılır.
+    func scheduleBlocklistUpdates() {
+        blocklistTask?.cancel()
+        blocklistTask = Task { [weak self] in
+            while !Task.isCancelled {
+                if let self {
+                    for blocklist in blocklists where blocklist.needsUpdate() { await updateBlocklist(blocklist.id) }
+                }
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+    }
+}
