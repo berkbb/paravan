@@ -16,12 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Network extension (`ParavanExtension`):** `NEFilterDataProvider` that evaluates rules per flow, pauses flows in Alert mode and resumes them with the user's decision over XPC, applies the alert timeout, denies unsigned processes, reports traffic through `NEFilterReport`, and persists its configuration so it filters before the app connects.
 - **Connection alert** panel: headline, port/protocol details, code signature info, rule scope and lifetime pickers, "only this time", auto-confirm countdown, deny-consequences warning for system processes and DNS, keyboard confirmation options.
 - **Rules window:** sidebar scopes, profiles, blocklists, grouped rule list with enable/approve/priority/permanent/profile actions, inspector with details and notes, rule editor sheet with validation.
-- **Network monitor:** process list, connection table, traffic graph, summary with top processes and domains, time ranges, rule creation from connections.
+- **Network monitor:** process list with allow/deny switches, connection table, traffic chart view, **map view** (arcs from your location to destination countries, country nodes sized by traffic), summary with top processes, domains and countries, time ranges, rule creation from connections.
+- **Geolocation (offline):** IP-to-country database compacted from the public RIR delegated statistics (`Scripts/update-geoip.sh`, in-app update in Settings › Monitor, optional monthly refresh); country names from macOS, centroid table in `Countries`. Tests: `GeoIPTests`.
 - **Observation mode:** `lsof` and `nettop` sampling when the extension is unavailable. Tests: `SamplingParserTests`.
-- **Status menu** (`MenuBarExtra`) with operation mode, filter toggle, rates, graph, recent activity and recently denied.
+- **Shadow filtering:** observed connections carry the verdict the rules *would* have given (`ConnectionRecord.shadowOutcome`), shown in the monitor, the summary and the status menu. Tests: `InsightsTests`.
+- **Suggestions section:** processes seen in the last 24 hours without a rule, with observed domains and one-click allow/deny actions (`Insights.suggestions`).
+- **CSV export** of the monitor's visible connections (`Insights.csv`).
+- **Status menu** (`MenuBarExtra`) with a live traffic-bars menu bar icon (operation-mode glyph, blocked flash, inactivity warning), operation mode, filter toggle, rates, graph with peak labels, recent activity and recently denied.
 - **Profiles and automatic profile switching** by network (Wi-Fi SSID or router), unknown-network policy, notifications.
 - **Blocklists** over HTTPS (hosts, domains, Adblock domains, Paravan rules) with scheduled updates and approval handling. Tests: `BlocklistParserTests`.
 - **DNS encryption** through `NEDNSSettingsManager` (DoH / DoT, built-in providers or custom server, exceptions, lookup test).
 - **Settings** in ten tabs: General, Status Menu, Alert, Monitor, Profiles, Security (editing lock with Touch ID / password), DNS, Notifications, Update, Advanced (unapproved marking, traffic unit, extra local ranges, keyboard shortcuts).
-- **Trilingual localization** (tr, en, ro) with 556 keys and parity tests; About window, in-app license viewer, log window, GitHub release update check with first-run consent, login item, Finder services, Launch Services re-registration.
+- **Trilingual localization** (tr, en, ro) with 597 keys and parity tests; About window, in-app license viewer, log window, GitHub release update check with first-run consent, login item, Finder services, Launch Services re-registration.
 - **Build tooling:** `Scripts/build_app.sh` (bundles the system extension, optional signing identity and provisioning profiles), `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `make_icon.swift`, `update_signing.swift`, `Paketle.command`, `Yayimla.command`.

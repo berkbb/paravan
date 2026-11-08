@@ -1,20 +1,20 @@
-# Reference Architecture Analysis: Little Snitch 6.5 (build 7303)
+# Reference Architecture Analysis: a commercial macOS application firewall (version 6.5)
 
-> **Scope:** This document records the analysis of Little Snitch 6.5 that Paravan's design follows. The analysis used only the public, non-code resources of the application bundle (Info.plist files, `.strings` tables, entitlements, resource listings, the command-line tool's help text) and the application's visible user interface. No machine code was disassembled or decompiled. Paravan is an original implementation on Apple's public NetworkExtension, SystemExtensions and Security frameworks; it shares no code with Little Snitch. The product name appears in this document only; the application, its strings, tests and other documentation never mention it.
+> **Scope:** This document records the analysis of a well-known commercial macOS application firewall (version 6.5) that informed Paravan's design. The product is deliberately not named anywhere in this repository. The analysis used only the public, non-code resources of the application bundle (Info.plist files, `.strings` tables, entitlements, resource listings, the command-line tool's help text) and the application's visible user interface. No machine code was disassembled or decompiled. Paravan is an original implementation on Apple's public NetworkExtension, SystemExtensions and Security frameworks and shares no code with the reference product. Where the two differ on purpose, Paravan's own features are listed in section 9.
 
 ## 1. Process topology
 
 | Component | Bundle | Role observed |
 | :--- | :--- | :--- |
-| Configuration app | `at.obdev.littlesnitch` (AppKit + SwiftUI, `NSMainNibFile`) | Rules editor, settings, installer; owns document types `.lsrules` (JSON) and `.lsbackup` (XML); URL scheme `x-littlesnitch`. |
-| Network extension | `at.obdev.littlesnitch.networkextension` (SYSX, not sandboxed) | `NEFilterDataProvider` (`LSFilterDataProvider`) and `NEDNSProxyProvider` (`LSDNSProxyProvider`); `NEMachServiceName = <TEAM>.at.obdev.littlesnitch.networkextension`; embeds a daemon bundle (model owner, rule statistics, alert queue), a code-signature checker helper and a user XPC service that performs all outgoing HTTP (blocklists, geolocation database). |
-| Endpoint Security extension | `at.obdev.littlesnitch.endpointsecurity` (SYSX, `NSEndpointSecurityEarlyBoot`) | Monitors and controls access to the Berkeley Packet Filter; optional, needs Full Disk Access. |
-| Agent | `at.obdev.littlesnitch.agent` (`LSUIElement`, location entitlement) | Menu bar extra, connection alerts, network-trigger alerts, user notifications, automatic profile switching. |
-| Network Monitor | `at.obdev.littlesnitch.networkmonitor` | Map, connection list, traffic chart, inspector; encrypted history database. |
-| Software Update | `at.obdev.littlesnitch.softwareupdate` (`LSUIElement`) | Sparkle-like updater with domain pinning. |
-| CLI | `littlesnitch` | Root-only XPC client of the daemon; commands such as `export-model`, `restore-model`, `log-traffic`, `capture`, `list-alerts`, `respond-to-alert`, `profile`, `rule-group`, `read-preference`, `write-preference`, `log`. |
+| Configuration app | main application bundle (AppKit + SwiftUI, `NSMainNibFile`) | Rules editor, settings, installer; owns document types `.<rules>` (JSON) and `.<backup>` (XML); URL scheme `x-<product>`. |
+| Network extension | `<vendor>.<product>` (SYSX, not sandboxed) | `NEFilterDataProvider` (the filter data provider) and `NEDNSProxyProvider` (the DNS proxy provider); `NEMachServiceName = <TEAM>.<vendor>.<product>`; embeds a daemon bundle (model owner, rule statistics, alert queue), a code-signature checker helper and a user XPC service that performs all outgoing HTTP (blocklists, geolocation database). |
+| Endpoint Security extension | `<vendor>.<product>` (SYSX, `NSEndpointSecurityEarlyBoot`) | Monitors and controls access to the Berkeley Packet Filter; optional, needs Full Disk Access. |
+| Agent | `<vendor>.<product>` (`LSUIElement`, location entitlement) | Menu bar extra, connection alerts, network-trigger alerts, user notifications, automatic profile switching. |
+| Network Monitor | `<vendor>.<product>` | Map, connection list, traffic chart, inspector; encrypted history database. |
+| Software Update | `<vendor>.<product>` (`LSUIElement`) | Sparkle-like updater with domain pinning. |
+| CLI | `<product-cli>` | Root-only XPC client of the daemon; commands such as `export-model`, `restore-model`, `log-traffic`, `capture`, `list-alerts`, `respond-to-alert`, `profile`, `rule-group`, `read-preference`, `write-preference`, `log`. |
 
-Entitlements of the main app: `com.apple.developer.networking.networkextension` (`content-filter-provider-systemextension`, `dns-proxy-systemextension`), `com.apple.developer.system-extension.install`, an application group and Apple Events automation. Minimum system 14.0, built with Xcode 26.
+Entitlements of the reference main app: `com.apple.developer.networking.networkextension` (`content-filter-provider-systemextension`, `dns-proxy-systemextension`), `com.apple.developer.system-extension.install`, an application group and Apple Events automation. Minimum system 14.0, built with Xcode 26.
 
 **Paravan mapping:** one app (rules window, monitor window, status menu, alerts, settings) and one network system extension (`NEFilterDataProvider` only). The daemon's responsibilities (rule store, alert queue, statistics) are split between the app (document owner) and the extension (in-memory rule evaluation with a persisted copy of the configuration). No Endpoint Security extension, no DNS proxy; encrypted DNS is configured through `NEDNSSettingsManager` instead.
 
@@ -57,3 +57,11 @@ Observed: stored signing requirement per process with automatic extra-high deny 
 ## 8. Localization
 
 The reference ships English and German (`Base`, `en`, `de`); 57 string tables in the main app with about 1,500 keys. Paravan ships Turkish, English and Romanian with one table of 556 keys and parity tests.
+
+## 9. Paravan's own additions (not in the reference)
+
+- **Shadow filtering (Gölge Süzme):** in observation mode the rule engine is still evaluated against every observed connection; connections that *would* be denied are marked, counted in the summary and shown in the status menu, so rules can be tuned before the system extension is available.
+- **Observation-driven rule suggestions:** a *Suggestions* section lists processes seen in the monitor that no rule covers, with their top domains and one-click allow/deny or allow-these-domains actions.
+- **Offline, registry-based geolocation:** country mapping from the public RIR statistics, refreshed by script or in-app, with no third-party database or service.
+- **Connection export:** the monitor exports the visible connections as CSV.
+- **Trilingual UI (Turkish first), GPL-3.0 licence, no licensing/registration layer.**

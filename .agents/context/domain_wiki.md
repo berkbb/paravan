@@ -44,3 +44,10 @@ When the extension cannot run (ad-hoc build without a team identifier, extension
 - `RuleDocument` v1: `version`, `exportedAt`, `rules[]`, `profiles[]`, `blocklists[]`, `activeProfileID`, `profileSwitching`. Decoding supplies defaults for missing fields; a bare rule array is accepted.
 - `FilterConfiguration`: rules, operation mode, active profile, extra local ranges, alert timeout and action, deny-unsigned flag, traffic reporting, local traffic inclusion.
 - `FilterEvent`: `connection`, `traffic`, `sample`, `ruleUsed`, `rulesPruned`.
+
+## 6. Paravan-specific features
+
+- **Shadow filtering:** `Insights.shadowOutcome` evaluates the rule engine for observation-mode records; `AppModel.refreshShadowOutcomes` recomputes after rule changes. The monitor shows an orange hollow cross, the summary and status menu show counts.
+- **Suggestions:** `Insights.suggestions` lists non-Apple processes seen in the last 24 hours without a non-factory rule, with their top registrable domains; `AppModel.applySuggestion` creates domain or blanket rules.
+- **CSV export:** `Insights.csv` (RFC 4180 quoting) with optional country column.
+- **Registry-based geolocation:** see `GeoIPDatabase` and `Countries`.

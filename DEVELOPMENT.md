@@ -14,9 +14,9 @@
 | `Sources/ParavanCore/` | `Rule`, `RuleEngine`, `RuleDocument` (+ `RuleStore`, `RuleOperations`, `FactoryRules`), `Connection` (records, traffic history, summary), `Profile`, `Blocklist` (+ parser), `DNSEncryption`, `IPAddress`, `CodeSignature`, `SamplingMonitor` (lsof/nettop parsers), `ExtensionIPC` (XPC contract), `CommandRunner`, `AppLog`, `AppUpdate`, `Localization`. |
 | `Sources/Paravan/` | `ParavanApp` (scenes, commands, delegate), `AppModel` + `AppModel+Rules/Filter/Monitor/Blocklists/Profiles/DNS/Updates`, `AppModelTypes`, `AppSettings`, `ExtensionManager`, `XPCClient`, `AlertWindowController`, `SystemServices` (login item, authentication, notifications, network observer, Launch Services, Finder services), `LogStore`, `Views/`. |
 | `Sources/ParavanExtension/` | `main.swift`, `FilterDataProvider` (`NEFilterDataProvider`), `ExtensionService` (rule evaluation, pending flows, XPC listener, persisted configuration). |
-| `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `ServicesMenu.strings`). |
+| `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `GeoIP/` (`ipv4.csv`, `ipv6.csv` downloaded by `Scripts/update-geoip.sh`, git-ignored; `SOURCE.txt`), `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `ServicesMenu.strings`). |
 | `Support/` | `Info.plist`, `Extension-Info.plist`, `Paravan.entitlements`, `ParavanExtension.entitlements`. |
-| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `make_icon.swift`, `update_signing.swift`. |
+| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `update-geoip.sh`, `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | Swift Testing suites for Core and App. |
 | `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), screenshots. |
 | `.agents/` | Agent constitution, context, rules and skills (English only). |
@@ -36,6 +36,10 @@ When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build witho
 ### Rule precedence
 
 `RuleEngine.evaluate` keeps the matching rule with the highest `specificity`: priority (+1000), specific process (+100), host (+50) > address (+45) > domain (+40) > range (+30) > local/broadcast (+20), single port (+8) > range (+5), protocol (+3), direction (+1). Equal scores: deny beats allow. No match returns `.ask`, which the operation mode resolves.
+
+### Geolocation data
+
+`GeoIPDatabase` (Core) answers IP → ISO country code from two sorted CSVs produced by `Scripts/update-geoip.sh` (RIR delegated-extended statistics, `allocated`/`assigned` rows only). `build_app.sh` downloads them when missing and copies `Resources/GeoIP/` into the bundle; the app can also refresh them into `~/Library/Application Support/Paravan/GeoIP` (Settings › Monitor), and the newer copy wins. `Countries` supplies flags, localized names (`Locale`) and centroids for the map arcs in `MapMonitorView`.
 
 ## Adding strings (localization)
 

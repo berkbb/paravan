@@ -14,16 +14,24 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
    - In **Alert** mode a floating connection alert asks you (allow / deny, domain / host / IP scope, port and protocol detail, lifetime from 1 minute to forever or until quit / restart). **Silent Allow** and **Silent Deny** decide without asking. Unsigned processes can be denied automatically.
    - Rules window with sidebar scopes (All, Active, Deny, Recent Changes, Recently Used, Temporary, Unapproved, Factory), profiles, blocklists, an inspector with notes and usage statistics, import/export (`.paravanrules`), backups (`.paravanbackup`) and factory reset.
 2. **Network Monitor:**
-   - Process list, connection table (state, server, port, protocol, sent, received, time), traffic graph (purple sent / blue received), summary with denied / unconfirmed / incoming counts and top processes and domains, time ranges from 2 minutes to everything.
+   - Process list with per-process allow/deny switches, connection table (state, server, port, protocol, sent, received, time), a large traffic chart and a **world map** that draws arcs from your location to the countries your apps talk to (country-level, from the public internet registries, fully offline), summary with denied / unconfirmed / incoming counts and top processes, domains and countries, time ranges from 2 minutes to everything.
    - Rules can be created from any connection (domain, host, IP, any, until quit).
    - **Observation mode:** when the network extension is not available (ad-hoc build, extension not yet approved), Paravan samples open connections with `lsof` and per-process traffic with `nettop`. Observation shows everything but cannot block.
 3. **Status Menu, Profiles, Blocklists & DNS:**
-   - Menu bar popover with operation mode, live rates, traffic graph, recent activity and recently denied connections.
+   - Menu bar icon with live traffic bars (sent above, received below) and the operation-mode glyph; popover with operation mode, live rates, traffic graph with peak labels, recent activity and recently denied connections.
    - Profiles (rule sets) with **automatic profile switching** by network (Wi-Fi name when Location Services allow it, router otherwise).
    - Subscribed **blocklists** over HTTPS in hosts, domain list, Adblock domain and Paravan rule formats with automatic updates.
    - **DNS encryption** (DNS over HTTPS / TLS; Quad9, Cloudflare, Google, Mullvad, AdGuard or a custom server) through Apple's system DNS settings.
 
 ---
+
+## What Makes Paravan Different
+
+- **Shadow filtering:** even when the system extension is not available, Paravan evaluates your rules against every observed connection and marks what *would* have been blocked. Tune rules first, flip the switch later.
+- **Observation-driven suggestions:** the *Suggestions* section lists processes seen in the last 24 hours that no rule covers, with the domains they used and one-click "allow these domains", "allow everything" or "deny everything".
+- **Registry-based geolocation, offline:** the map and the country statistics use the public statistics of the five regional internet registries, refreshed by a script or in-app. No city database, no third-party service, no API key.
+- **Connection export:** the visible connections of the monitor can be saved as CSV for your own analysis.
+- **No licensing layer, no telemetry, GPL-3.0, Turkish-first trilingual UI.**
 
 ## Key Features
 
@@ -34,7 +42,8 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Trilingual Localization:** 100% native Turkish (default), English and Romanian tables with 1:1 key parity, enforced by tests.
 - **Console-style Log Window** (⌥⌘L) mirroring events to Apple Unified Logging (`com.babadogantech.paravan`) and `~/Library/Logs/Paravan/Paravan.log`.
 - **Finder services:** "Block Internet Access with Paravan" and "Show Connections in Paravan" on application bundles; dropping an app on the rules window creates a deny rule.
-- **Privacy:** Paravan sends nothing about you. It only downloads the public GitHub release list (after you allow it) and the blocklists you subscribe to; see `Resources/InternetAccessPolicy.plist`.
+- **Geolocation without a service:** IP addresses are mapped to countries with the registries' public statistics (`Scripts/update-geoip.sh`, `GeoIP-Guncelle.command`, or Settings › Monitor › Update Now). No city database, no API key, no third party.
+- **Privacy:** Paravan sends nothing about you. It only downloads the public GitHub release list (after you allow it), the blocklists you subscribe to and, when you turn it on, the registries' geolocation statistics; see `Resources/InternetAccessPolicy.plist`.
 
 ---
 

@@ -13,16 +13,18 @@
 - [x] **Connection alert** panel with scope/lifetime pickers, auto-confirm, deny-consequences warning and details.
 - [x] **Rules window** (scopes, profiles, blocklists, inspector, editor, import/export/backup).
 - [x] **Network monitor** with observation fallback (`lsof` + `nettop`).
-- [x] **Status menu**, **profiles with automatic switching**, **HTTPS blocklists**, **DNS encryption** via system DNS settings.
+- [x] **Status menu** with live traffic-bars icon, **profiles with automatic switching**, **HTTPS blocklists**, **DNS encryption** via system DNS settings.
+- [x] **Map view and country statistics** from the public RIR delegated statistics (offline, country-level).
+- [x] **Paravan-specific:** shadow filtering in observation mode, observation-driven rule suggestions, CSV export.
 - [x] **Complete trilingual localization (`tr`, `en`, `ro`)**, log window, update check with consent, login item, Finder services, build/package/release scripts, Swift Testing suites.
 
 ## 2. Future Milestones (Post-v1.0)
 
+- [ ] **City-level geolocation** only with an offline, freely licensed database small enough to bundle; otherwise stay country-level.
 - [ ] **Signature-change tracking:** remember the signing requirement seen for each process and create an automatic deny rule with an explanation when a program's signature changes.
 - [ ] **Incoming-connection rules with local port** and listening-socket overview in the monitor.
 - [ ] **Per-rule notification and sound actions** (show notification when allowed/denied, play sound).
 - [ ] **Hidden connections** (exclude noisy processes from the monitor without affecting filtering).
 - [ ] **Redundancy analysis** (rules covered by other rules; unnecessary priority).
 - [ ] **Traffic history persistence** across launches (bounded, encrypted at rest).
-- [ ] **Geographic summary** only if an offline, freely licensed geolocation database can be bundled; no paid cloud API.
 - [ ] **Minimized alert variant** and alert queue review ("Review Others", "Cancel All").
