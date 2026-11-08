@@ -283,3 +283,39 @@ public struct ConnectionLog: Sendable, Equatable {
         Array(records.reversed().filter { $0.outcome == .denied }.prefix(limit))
     }
 }
+
+/// İzleyicinin bağlantı süzgeçleri; seçilenlerin tümü birden uygulanır (VE). Yön süzgeçleri birbirini dışlar.
+public enum ConnectionFilter: String, CaseIterable, Codable, Sendable, Identifiable {
+    case denied, shadowDenied, unconfirmed, incoming, outgoing, active
+
+    public var id: String { rawValue }
+
+    public func matches(_ record: ConnectionRecord) -> Bool {
+        switch self {
+        case .denied: record.outcome == .denied
+        case .shadowDenied: record.shadowOutcome == .denied && record.outcome != .denied
+        case .unconfirmed: record.outcome == .allowed && !record.decidedByRule
+        case .incoming: record.direction == .incoming
+        case .outgoing: record.direction != .incoming
+        case .active: record.isOpen
+        }
+    }
+
+    /// Bir yön seçilince öteki yön bırakılır.
+    public var exclusiveWith: ConnectionFilter? {
+        switch self {
+        case .incoming: .outgoing
+        case .outgoing: .incoming
+        default: nil
+        }
+    }
+
+    /// Süzgeçler, "şu andan itibaren" kesimi ve zaman aralığı birlikte uygulanır.
+    public static func apply(_ filters: Set<ConnectionFilter>, since: Date?, range: TimeRange, to records: [ConnectionRecord], now: Date = Date()) -> [ConnectionRecord] {
+        records.filter { record in
+            range.contains(record.startedAt, now: now)
+                && (since.map { record.startedAt >= $0 } ?? true)
+                && filters.allSatisfy { $0.matches(record) }
+        }
+    }
+}
