@@ -25,14 +25,21 @@
 1. No hardcoded dates, counts or version numbers in views; use `AppSettings.date`, `integer`, `bytes`, `rate` and `AppInfo`.
 2. Rule summaries are built from localized fragments (`AppModel.ruleSummary`), never concatenated English.
 
-## 4. Accessibility & Liquid Glass
+## 4. Paravan Visual Language (`Theme`)
+
+1. Colours come from `Theme`: `outbound` violet, `inbound` teal, `allow` jade, `deny` rose, `caution` amber, `shadow` orange. Never use raw `.red`/`.green`/`.blue` for verdicts or traffic.
+2. Traffic is a mirrored area chart (`TrafficGraphView`), never bars; the menu bar icon is the same shape in miniature.
+3. Verdicts are shown as a left `VerdictStripe` plus coloured text, destinations and qualifiers as `Chip`s; operation modes are picked with `ModeDial`; numbers live in `StatTile`s.
+4. The Overview section is the default screen; it must stay glanceable (no tables, no popups).
+
+## 5. Accessibility & Liquid Glass
 
 1. Icon-only buttons carry `.accessibilityLabel`; row indicators that repeat visible text are `.accessibilityHidden(true)`.
 2. Accessibility identifiers follow `paravan.<area>.<item>`.
 3. Buttons use `.glass` / `.glassProminent`, cards use `glassEffect`, forms use `.formStyle(.grouped)`, the About window uses `.containerBackground(.thickMaterial, for: .window)`.
 4. The connection alert is a non-activating floating `NSPanel` that never steals focus from the user's current app.
 
-## 5. Safety Transparency
+## 6. Safety Transparency
 
 1. Every destructive action (delete rules, remove profile, remove blocklist, factory reset, restore backup, remove extension) asks for confirmation with a destructive button role.
 2. Observation mode is always labelled as such (sidebar footer, status menu, settings); the UI never implies that connections are blocked when the extension is not running.

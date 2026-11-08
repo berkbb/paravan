@@ -18,7 +18,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
    - Rules can be created from any connection (domain, host, IP, any, until quit).
    - **Observation mode:** when the network extension is not available (ad-hoc build, extension not yet approved), Paravan samples open connections with `lsof` and per-process traffic with `nettop`. Observation shows everything but cannot block.
 3. **Status Menu, Profiles, Blocklists & DNS:**
-   - Menu bar icon with live traffic bars (sent above, received below) and the operation-mode glyph; popover with operation mode, live rates, traffic graph with peak labels, recent activity and recently denied connections.
+   - Menu bar icon with a live mirrored traffic sparkline (sent above, received below) and an operation-mode dot; popover with operation mode, live rates, traffic graph with peak labels, recent activity and recently denied connections.
    - Profiles (rule sets) with **automatic profile switching** by network (Wi-Fi name when Location Services allow it, router otherwise).
    - Subscribed **blocklists** over HTTPS in hosts, domain list, Adblock domain and Paravan rule formats with automatic updates.
    - **DNS encryption** (DNS over HTTPS / TLS; Quad9, Cloudflare, Google, Mullvad, AdGuard or a custom server) through Apple's system DNS settings.
@@ -31,6 +31,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Observation-driven suggestions:** the *Suggestions* section lists processes seen in the last 24 hours that no rule covers, with the domains they used and one-click "allow these domains", "allow everything" or "deny everything".
 - **Registry-based geolocation, offline:** the map and the country statistics use the public statistics of the five regional internet registries, refreshed by a script or in-app. No city database, no third-party service, no API key.
 - **Connection export:** the visible connections of the monitor can be saved as CSV for your own analysis.
+- **Its own look:** an Overview dashboard, a three-position mode dial, mirrored violet/teal traffic curves, process cards with verdict stripes and chips, a ring-countdown connection alert and sidebar-style settings. Not a copy of any existing firewall's layout.
 - **No licensing layer, no telemetry, GPL-3.0, Turkish-first trilingual UI.**
 
 ## Key Features
