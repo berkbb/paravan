@@ -1,0 +1,76 @@
+# Development
+
+## Requirements
+
+- macOS 26 (Tahoe) or later, Xcode 27 / Swift 6.2 toolchain (`swift-tools-version: 6.2`).
+- No external dependencies: pure SwiftPM, Apple frameworks only.
+- For **filtering** (not for observation): an Apple Developer account with an App ID for `com.babadogantech.paravan` and `com.babadogantech.paravan.extension` that enables the **Network Extensions** (content filter) and **System Extension** capabilities, plus one provisioning profile per bundle. Development profiles work on registered Macs; `systemextensionsctl developer on` allows loading from outside `/Applications` during development.
+
+## Folder layout
+
+| Path | Responsibility |
+| :--- | :--- |
+| `Package.swift` | Targets `ParavanCore` (library), `Paravan` (SwiftUI app), `ParavanExtension` (system extension), `ParavanCoreTests`, `ParavanAppTests`. |
+| `Sources/ParavanCore/` | `Rule`, `RuleEngine`, `RuleDocument` (+ `RuleStore`, `RuleOperations`, `FactoryRules`), `Connection` (records, traffic history, summary), `Profile`, `Blocklist` (+ parser), `DNSEncryption`, `IPAddress`, `CodeSignature`, `SamplingMonitor` (lsof/nettop parsers), `ExtensionIPC` (XPC contract), `CommandRunner`, `AppLog`, `AppUpdate`, `Localization`. |
+| `Sources/Paravan/` | `ParavanApp` (scenes, commands, delegate), `AppModel` + `AppModel+Rules/Filter/Monitor/Blocklists/Profiles/DNS/Updates`, `AppModelTypes`, `AppSettings`, `ExtensionManager`, `XPCClient`, `AlertWindowController`, `SystemServices` (login item, authentication, notifications, network observer, Launch Services, Finder services), `LogStore`, `Views/`. |
+| `Sources/ParavanExtension/` | `main.swift`, `FilterDataProvider` (`NEFilterDataProvider`), `ExtensionService` (rule evaluation, pending flows, XPC listener, persisted configuration). |
+| `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `ServicesMenu.strings`). |
+| `Support/` | `Info.plist`, `Extension-Info.plist`, `Paravan.entitlements`, `ParavanExtension.entitlements`. |
+| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `make_icon.swift`, `update_signing.swift`. |
+| `Tests/` | Swift Testing suites for Core and App. |
+| `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), screenshots. |
+| `.agents/` | Agent constitution, context, rules and skills (English only). |
+
+## Architecture
+
+### Processes
+
+- **Paravan.app** owns the rule document (`~/Library/Application Support/Paravan/rules.paravanrules`), the UI, alerts, profiles, blocklists and settings. It activates the system extension with `OSSystemExtensionRequest`, enables the content filter with `NEFilterManager`, and talks to the extension over XPC (`ProviderXPC` / `AppXPC`, JSON-encoded `Codable` payloads).
+- **com.babadogantech.paravan.extension** (`Contents/Library/SystemExtensions/…systemextension`) runs as root under `nesessiond`. `FilterDataProvider.handleNewFlow` builds a `FlowDescriptor` (process identity from the audit token via `SecCodeCopyGuestWithAttributes`, remote host/address/port, protocol, direction) and asks `ExtensionService.decide`, which applies `RuleEngine`. Alert mode pauses the flow (`.pause()`), queues it, notifies the app and resumes it when `resolveFlow` arrives or the timeout fires. Traffic counts come from `NEFilterReport` (`statisticsReportFrequency = .medium`). The last `FilterConfiguration` is persisted to `/Library/Application Support/Paravan/filter-configuration.json` so filtering works before login.
+- The XPC listener accepts only clients that satisfy a code-signing requirement for the app's bundle identifier and the extension's team.
+
+### Observation mode
+
+When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build without a team identifier, extension not bundled, app outside `/Applications`) or the extension is not running, `AppModel.startMonitoring` samples `lsof -i -n -P -F pcPn` and `nettop -P -L 1 -x -J bytes_in,bytes_out` every few seconds. `SamplingState` turns sockets into `ConnectionRecord`s and byte deltas into `TrafficSample`s. Observation never blocks.
+
+### Rule precedence
+
+`RuleEngine.evaluate` keeps the matching rule with the highest `specificity`: priority (+1000), specific process (+100), host (+50) > address (+45) > domain (+40) > range (+30) > local/broadcast (+20), single port (+8) > range (+5), protocol (+3), direction (+1). Equal scores: deny beats allow. No match returns `.ask`, which the operation mode resolves.
+
+## Adding strings (localization)
+
+1. Add the case to `LKey` in `Sources/ParavanCore/Localization.swift`.
+2. Add the same key to `Resources/en.lproj`, `tr.lproj` and `ro.lproj` `Localizable.strings` with identical format specifiers.
+3. Never write user-facing text in views; `HardcodedTextGuardTests` scans `Sources/Paravan` and `LocalizationTests` enforces parity and non-English translations.
+
+## Build, test, package
+
+```bash
+swift test                                   # all suites; tests use temporary UserDefaults and rule folders
+./Scripts/build_app.sh                       # build/Paravan.app, ad-hoc signed, observation mode
+./Scripts/verify_bundle.sh                   # structure, strings, architectures, signature
+./Scripts/package.sh [--skip-tests]          # dist/Paravan-<version>.dmg + SHA256SUMS.txt (+ .sig when the Ed25519 key is present)
+./Scripts/set-version.sh 1.0.1               # bumps both Info.plist files
+```
+
+### Signed build with filtering
+
+```bash
+SIGN_IDENTITY="Apple Development: Name (TEAMID)" TEAM_ID=TEAMID \
+APP_PROFILE=/path/Paravan.provisionprofile EXT_PROFILE=/path/ParavanExtension.provisionprofile \
+./Scripts/build_app.sh
+```
+
+`build_app.sh` replaces `TEAM_IDENTIFIER` in the entitlements and the extension's `NEMachServiceName`, embeds the profiles, signs the extension first and then the app with hardened runtime. Copy the result to `/Applications`, open it, choose "Install Network Filter…", allow it in System Settings › General › Login Items & Extensions › Network Extensions, and turn the filter on.
+
+### Update signing
+
+Releases can carry an Ed25519 signature: `xcrun swift Scripts/update_signing.swift generate .secrets/paravan-update-signing-key.txt`, then paste the printed public key into `Support/Info.plist` under `ParavanUpdatePublicEDKey`. `package.sh` signs the DMG when the keychain key matches.
+
+## Publishing a release (locally)
+
+`Yayimla.command` runs `Scripts/release.sh --dry-run`, asks for confirmation, then tags `v<version>` and creates the GitHub release with `gh`. Requirements: clean `main` equal to `origin/main`, a `## [<version>]` section in `CHANGELOG.md`, `gh auth login`.
+
+## Agent tooling (.agents/ and Graphify)
+
+Read `.agents/AGENTS.md` first. The knowledge graph is regenerated with `GRAPHIFY_NO_TIPS=1 GRAPHIFY_QUERY_LOG_DISABLE=1 GRAPHIFY_BACKEND=off graphify extract . --code-only`; `graphify-out/` is ignored by git.

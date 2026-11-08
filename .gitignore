@@ -1,0 +1,11 @@
+.build/
+build/
+dist/
+.swiftpm/
+.secrets/
+.DS_Store
+graphify-out/
+.claude/worktrees/
+.claude/settings.local.json
+# Depoya ait olmayan referans uygulama kopyaları ve ekran görüntüleri (kök dizindeki .app paketleri).
+/*.app/
