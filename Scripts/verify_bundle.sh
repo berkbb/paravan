@@ -1,0 +1,49 @@
+#!/bin/bash
+# Derlenmiş Paravan.app paketinin içeriğini denetler: uygulama, ağ uzantısı, dil dosyaları, lisanslar ve imza.
+#
+# Kullanım: verify_bundle.sh [Paravan.app]   (varsayılan: build/Paravan.app)
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="${1:-$ROOT/build/Paravan.app}"
+SYSEXT="$APP/Contents/Library/SystemExtensions/com.babadogantech.paravan.extension.systemextension"
+FAILURES=0
+
+fail() { echo "✘ $1" >&2; FAILURES=$((FAILURES + 1)); }
+check_file() { [ -f "$1" ] || fail "Eksik: ${1#"$APP/"}"; }
+
+[ -d "$APP" ] || { echo "✘ Paket bulunamadı: $APP" >&2; exit 1; }
+
+[ -x "$APP/Contents/MacOS/Paravan" ] || fail "Eksik ya da çalıştırılamaz: Contents/MacOS/Paravan"
+[ -x "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension" ] || fail "Eksik ya da çalıştırılamaz: ağ uzantısı"
+check_file "$SYSEXT/Contents/Info.plist"
+check_file "$APP/Contents/Resources/AppIcon.icns"
+check_file "$APP/Contents/Resources/Paravan-License.txt"
+check_file "$APP/Contents/Resources/Third-Party-Notices.txt"
+check_file "$APP/Contents/Resources/InternetAccessPolicy.plist"
+
+for LPROJ in "$ROOT/Resources/"*.lproj; do
+  LANG_DIR="$(basename "$LPROJ")"
+  for FILE in "$LPROJ"/*.strings; do
+    TARGET="$APP/Contents/Resources/$LANG_DIR/$(basename "$FILE")"
+    check_file "$TARGET"
+    if [ -f "$TARGET" ]; then
+      plutil -lint -s "$TARGET" >/dev/null 2>&1 || fail "Bozuk dizge dosyası: ${TARGET#"$APP/"}"
+    fi
+  done
+  check_file "$SYSEXT/Contents/Resources/$LANG_DIR/InfoPlist.strings"
+done
+
+for BIN in "$APP/Contents/MacOS/Paravan" "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension"; do
+  if [ -f "$BIN" ]; then
+    lipo -archs "$BIN" | grep -q arm64 || fail "arm64 yok: ${BIN#"$APP/"}"
+  fi
+done
+
+codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"
+
+if [ "$FAILURES" -gt 0 ]; then
+  echo "✘ Paket denetimi başarısız: $FAILURES sorun." >&2
+  exit 1
+fi
+echo "✓ Paket denetimi geçti: $APP"

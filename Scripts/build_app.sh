@@ -1,0 +1,88 @@
+#!/bin/bash
+# Paravan.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Ağ uzantısı
+# Contents/Library/SystemExtensions/com.babadogantech.paravan.extension.systemextension içine yerleştirilir.
+#
+# Ortam değişkenleri:
+#   CONFIG          debug | release (varsayılan: release)
+#   ARCHS           Derlenecek mimariler (varsayılan: "arm64 x86_64"; yalnızca bu Mac için: ARCHS=native)
+#   SIGN_IDENTITY   İmza kimliği (varsayılan: "-", ad-hoc). Ad-hoc derleme yalnızca gözlem kipinde çalışır: macOS, ağ
+#                   süzgeci uzantısını ancak Apple Developer sağlama profiliyle imzalanmışsa yükler.
+#   TEAM_ID         Sağlama profilindeki takım kimliği; yetki dosyalarındaki TEAM_IDENTIFIER yerine konur.
+#   APP_PROFILE     Uygulamanın .provisionprofile dosyası (Network Extension + System Extension yetenekleri).
+#   EXT_PROFILE     Uzantının .provisionprofile dosyası (Network Extension yeteneği).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CONFIG="${CONFIG:-release}"
+ARCHS="${ARCHS:-arm64 x86_64}"
+BUILD_DIR="$ROOT/build"
+APP="$BUILD_DIR/Paravan.app"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+TEAM_ID="${TEAM_ID:-}"
+APP_PROFILE="${APP_PROFILE:-}"
+EXT_PROFILE="${EXT_PROFILE:-}"
+SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
+if [ "$SIGN_IDENTITY" != "-" ]; then SIGN_ARGS+=(--options runtime --timestamp); fi
+
+BUILD_ARGS=(-c "$CONFIG" --package-path "$ROOT")
+if [ "$ARCHS" != "native" ]; then
+  for arch in $ARCHS; do BUILD_ARGS+=(--arch "$arch"); done
+fi
+
+echo "▸ Swift paketi derleniyor ($CONFIG, ${ARCHS})…"
+swift build "${BUILD_ARGS[@]}" --product Paravan
+swift build "${BUILD_ARGS[@]}" --product ParavanExtension
+BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
+
+if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
+  echo "▸ Uygulama simgesi çiziliyor…"
+  swift "$ROOT/Scripts/make_icon.swift" "$ROOT/Resources/AppIcon.icns"
+fi
+
+echo "▸ Paket hazırlanıyor…"
+# Önceki paket, yalnızca depo içindeki build/ klasöründeyse silinir.
+case "$APP" in
+  "$ROOT"/build/Paravan.app) [ -d "$APP" ] && rm -rf "$APP" ;;
+  *) echo "Beklenmeyen paket yolu: $APP" >&2; exit 1 ;;
+esac
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN_DIR/Paravan" "$APP/Contents/MacOS/Paravan"
+cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
+printf 'APPL????' > "$APP/Contents/PkgInfo"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+cp "$ROOT/Resources/InternetAccessPolicy.plist" "$APP/Contents/Resources/"
+cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/Paravan-License.txt"
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"
+
+# Yetki dosyaları: takım kimliği verilmişse yer tutucu değiştirilir (geçici kopyalar build/ içinde).
+ENT_DIR="$BUILD_DIR/entitlements"
+mkdir -p "$ENT_DIR"
+sed "s/TEAM_IDENTIFIER/${TEAM_ID:-TEAM_IDENTIFIER}/g" "$ROOT/Support/Paravan.entitlements" > "$ENT_DIR/app.entitlements"
+sed "s/TEAM_IDENTIFIER/${TEAM_ID:-TEAM_IDENTIFIER}/g" "$ROOT/Support/ParavanExtension.entitlements" > "$ENT_DIR/ext.entitlements"
+
+echo "▸ Ağ uzantısı paketleniyor…"
+SYSEXT="$APP/Contents/Library/SystemExtensions/com.babadogantech.paravan.extension.systemextension"
+mkdir -p "$SYSEXT/Contents/MacOS" "$SYSEXT/Contents/Resources"
+cp "$BIN_DIR/ParavanExtension" "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension"
+sed "s/TEAM_IDENTIFIER/${TEAM_ID:-TEAM_IDENTIFIER}/g" "$ROOT/Support/Extension-Info.plist" > "$SYSEXT/Contents/Info.plist"
+for LPROJ in "$ROOT/Resources/"*.lproj; do
+  LANG_DIR="$SYSEXT/Contents/Resources/$(basename "$LPROJ")"
+  mkdir -p "$LANG_DIR"
+  cp "$LPROJ/InfoPlist.strings" "$LANG_DIR/"
+done
+if [ -n "$EXT_PROFILE" ]; then cp "$EXT_PROFILE" "$SYSEXT/Contents/embedded.provisionprofile"; fi
+if [ -n "$APP_PROFILE" ]; then cp "$APP_PROFILE" "$APP/Contents/embedded.provisionprofile"; fi
+
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  echo "▸ Ad-hoc imzalanıyor (gözlem kipi; ağ süzgeci uzantısı yüklenmez)…"
+  # Ad-hoc imzada kısıtlı yetkiler eklenmez: eklenirse macOS uygulamayı başlatmaz.
+  codesign --force --sign - "$SYSEXT"
+  codesign --force --sign - "$APP"
+else
+  echo "▸ İmzalanıyor: $SIGN_IDENTITY"
+  codesign "${SIGN_ARGS[@]}" --entitlements "$ENT_DIR/ext.entitlements" "$SYSEXT"
+  codesign "${SIGN_ARGS[@]}" --entitlements "$ENT_DIR/app.entitlements" "$APP"
+fi
+echo "▸ Mimariler: $(lipo -archs "$APP/Contents/MacOS/Paravan")"
+echo "✓ Hazır: $APP"
