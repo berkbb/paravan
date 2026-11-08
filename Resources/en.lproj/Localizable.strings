@@ -339,8 +339,8 @@
 "statusManageRules" = "Manage Rules…";
 "statusSettings" = "Paravan Settings…";
 "statusIconPlain" = "Shield";
-"statusIconMonochrome" = "Bars";
-"statusIconColored" = "Colored bars";
+"statusIconMonochrome" = "Traffic curve";
+"statusIconColored" = "Colored traffic curve";
 "statusRatesMonochrome" = "Rates";
 "statusRatesColored" = "Colored rates";
 
@@ -633,3 +633,19 @@
 "summaryShadowDenied" = "%ld would be denied";
 "toastConnectionsExported" = "%ld connections exported.";
 "toastSuggestionApplied" = "%ld rules created.";
+
+"alertScopeLabel" = "Create a rule for";
+"navOverview" = "Overview";
+"overviewLiveTraffic" = "Live Traffic";
+"overviewNetwork" = "Network & Profile";
+"overviewObservingDetail" = "Connections are observed with system tools; %ld of them would be denied by your rules. Filtering needs a signed build.";
+"overviewQuickActions" = "Quick actions";
+"suggestionCount" = "%ld suggestions";
+"summaryIncomingTitle" = "Incoming";
+"summaryUnconfirmedTitle" = "Unconfirmed";
+"tileDenied" = "Denied";
+"tileOpenConnections" = "Open connections";
+"tileProcesses" = "Processes";
+"tileShadowDenied" = "Would be denied";
+"tileSuggestions" = "Suggestions";
+"tileUnapproved" = "%ld unapproved rules";

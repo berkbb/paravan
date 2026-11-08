@@ -339,8 +339,8 @@
 "statusManageRules" = "Kuralları Yönet…";
 "statusSettings" = "Paravan Ayarları…";
 "statusIconPlain" = "Kalkan";
-"statusIconMonochrome" = "Çubuklar";
-"statusIconColored" = "Renkli çubuklar";
+"statusIconMonochrome" = "Trafik eğrisi";
+"statusIconColored" = "Renkli trafik eğrisi";
 "statusRatesMonochrome" = "Hızlar";
 "statusRatesColored" = "Renkli hızlar";
 
@@ -633,3 +633,19 @@
 "summaryShadowDenied" = "%ld reddedilecekti";
 "toastConnectionsExported" = "%ld bağlantı dışa aktarıldı.";
 "toastSuggestionApplied" = "%ld kural oluşturuldu.";
+
+"alertScopeLabel" = "Kural kapsamı";
+"navOverview" = "Genel Bakış";
+"overviewLiveTraffic" = "Canlı Trafik";
+"overviewNetwork" = "Ağ ve Profil";
+"overviewObservingDetail" = "Bağlantılar sistem araçlarıyla gözlemleniyor; kurallarınız uygulansaydı %ld tanesi reddedilecekti. Süzme için imzalı derleme gerekir.";
+"overviewQuickActions" = "Hızlı işlemler";
+"suggestionCount" = "%ld öneri";
+"summaryIncomingTitle" = "Gelen";
+"summaryUnconfirmedTitle" = "Onaysız";
+"tileDenied" = "Reddedilen";
+"tileOpenConnections" = "Açık bağlantı";
+"tileProcesses" = "Süreç";
+"tileShadowDenied" = "Reddedilecekti";
+"tileSuggestions" = "Öneri";
+"tileUnapproved" = "%ld onaysız kural";

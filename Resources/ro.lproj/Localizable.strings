@@ -339,8 +339,8 @@
 "statusManageRules" = "Gestionează regulile…";
 "statusSettings" = "Configurări Paravan…";
 "statusIconPlain" = "Scut";
-"statusIconMonochrome" = "Bare";
-"statusIconColored" = "Bare colorate";
+"statusIconMonochrome" = "Curbă de trafic";
+"statusIconColored" = "Curbă de trafic colorată";
 "statusRatesMonochrome" = "Viteze";
 "statusRatesColored" = "Viteze colorate";
 
@@ -633,3 +633,19 @@
 "summaryShadowDenied" = "%ld ar fi refuzate";
 "toastConnectionsExported" = "%ld conexiuni exportate.";
 "toastSuggestionApplied" = "%ld reguli create.";
+
+"alertScopeLabel" = "Creează o regulă pentru";
+"navOverview" = "Prezentare generală";
+"overviewLiveTraffic" = "Trafic în direct";
+"overviewNetwork" = "Rețea și profil";
+"overviewObservingDetail" = "Conexiunile sunt observate cu instrumente de sistem; %ld dintre ele ar fi refuzate de regulile dvs. Filtrarea necesită o compilare semnată.";
+"overviewQuickActions" = "Acțiuni rapide";
+"suggestionCount" = "%ld sugestii";
+"summaryIncomingTitle" = "De intrare";
+"summaryUnconfirmedTitle" = "Neconfirmate";
+"tileDenied" = "Refuzate";
+"tileOpenConnections" = "Conexiuni deschise";
+"tileProcesses" = "Procese";
+"tileShadowDenied" = "Ar fi refuzate";
+"tileSuggestions" = "Sugestii";
+"tileUnapproved" = "%ld reguli neaprobate";
