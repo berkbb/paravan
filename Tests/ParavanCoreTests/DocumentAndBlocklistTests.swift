@@ -191,7 +191,8 @@ import Testing
         }
         let sink = Sink()
         let stream = NettopStream(interval: 1) { rows in sink.lock.withLock { sink.samples.append(rows) } }
-        let text = ",bytes_in,bytes_out,\nlaunchd.1,0,0,\nMail.42,100,20,\n,bytes_in,bytes_out,\nMail.42,5,6,\ncurl.7,1,2,\n,bytes_in,bytes_out,\n"
+        // İlk blok (süreç başlangıcından bu yana toplam) atlanır; sonraki bloklar fark örnekleridir.
+        let text = ",bytes_in,bytes_out,\nlaunchd.1,999,999,\n,bytes_in,bytes_out,\nlaunchd.1,0,0,\nMail.42,100,20,\n,bytes_in,bytes_out,\nMail.42,5,6,\ncurl.7,1,2,\n,bytes_in,bytes_out,\n"
         // Parça parça gelir; satır ve blok sınırları korunmalı.
         for chunk in [text.prefix(17), text.dropFirst(17).prefix(30), text.dropFirst(47)] { stream.consume(Data(String(chunk).utf8)) }
         let samples = sink.lock.withLock { sink.samples }

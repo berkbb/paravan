@@ -207,6 +207,8 @@ public final class NettopStream: @unchecked Sendable {
     private var buffer = Data()
     private var currentBlock: [String] = []
     private var sawHeader = false
+    /// `-d` kipinde ilk blok süreç başlangıcından bu yana toplamdır; fark değildir, atlanır.
+    private var skippedFirstBlock = false
     private let onSample: @Sendable ([SamplingParsers.ProcessBytes]) -> Void
     public private(set) var isRunning = false
 
@@ -265,6 +267,12 @@ public final class NettopStream: @unchecked Sendable {
             }
         }
         for block in completed {
+            let isFirst = lock.withLock { () -> Bool in
+                if skippedFirstBlock { return false }
+                skippedFirstBlock = true
+                return true
+            }
+            if isFirst { continue }
             let rows = SamplingParsers.parseNettop(block.joined(separator: "\n"))
             if !rows.isEmpty { onSample(rows) }
         }
