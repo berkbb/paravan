@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Kural profili ("Ev", "İş", "Kafe"): kurallar bir profile bağlanabilir, yalnızca o profil etkinken geçerli olur.
+public struct Profile: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var systemImage: String
+    public var createdAt: Date
+
+    public init(id: UUID = UUID(), name: String, systemImage: String = "person.crop.circle", createdAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.systemImage = systemImage
+        self.createdAt = createdAt
+    }
+}
+
+/// Bilinen bir ağ ve otomatik profil değişiminde (APS) etkinleştirilecek profil.
+public struct NetworkAssignment: Codable, Identifiable, Hashable, Sendable {
+    /// Ağın kimliği: Wi-Fi SSID'si ya da kablolu ağ için yönlendiricinin MAC adresi / arayüz adı.
+    public var id: String
+    public var displayName: String
+    /// nil: bu ağda profil değiştirme ("profilsiz" kalır).
+    public var profileID: UUID?
+    public var lastSeen: Date
+
+    public init(id: String, displayName: String, profileID: UUID?, lastSeen: Date = Date()) {
+        self.id = id
+        self.displayName = displayName
+        self.profileID = profileID
+        self.lastSeen = lastSeen
+    }
+}
+
+/// Bilinmeyen bir ağa katılınca ne yapılacağı.
+public enum UnknownNetworkPolicy: String, Codable, CaseIterable, Sendable {
+    case ask
+    case keepCurrent
+    case deactivateProfile
+}
+
+/// Otomatik profil değişimi ayarları ve bilinen ağlar.
+public struct ProfileSwitching: Codable, Hashable, Sendable {
+    public var isEnabled: Bool
+    public var unknownNetworkPolicy: UnknownNetworkPolicy
+    public var assignments: [NetworkAssignment]
+
+    public init(isEnabled: Bool = false, unknownNetworkPolicy: UnknownNetworkPolicy = .ask, assignments: [NetworkAssignment] = []) {
+        self.isEnabled = isEnabled
+        self.unknownNetworkPolicy = unknownNetworkPolicy
+        self.assignments = assignments
+    }
+
+    /// Ağa katılınca etkinleştirilecek profil: bilinen ağsa ataması; değilse politikaya göre nil (bilinmeyen) ya da
+    /// `current` (koru). `.some(nil)`: profilsiz; `nil`: bilinmeyen ağ, karar sorulmalı.
+    public func profile(forNetwork id: String, current: UUID?) -> UUID?? {
+        if let assignment = assignments.first(where: { $0.id == id }) { return .some(assignment.profileID) }
+        switch unknownNetworkPolicy {
+        case .ask: return nil
+        case .keepCurrent: return .some(current)
+        case .deactivateProfile: return .some(nil)
+        }
+    }
+}

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Ağ uzantısı yüklenemediğinde (imzasız derleme, izin verilmemiş uzantı) kullanılan yedek izleme: `lsof` açık
+/// bağlantıları, `nettop` süreç başına bayt sayılarını verir. Süzme yapamaz, yalnızca gözlemler; Paravan bu kipte
+/// bunu açıkça söyler.
+public enum SamplingParsers {
+    /// `lsof -i -n -P -F pcPn` çıktısındaki bir bağlantı.
+    public struct OpenSocket: Hashable, Sendable {
+        public var pid: Int32
+        public var command: String
+        public var ipProtocol: IPProtocol
+        public var localAddress: String
+        public var localPort: UInt16?
+        public var remoteAddress: String?
+        public var remotePort: UInt16?
+        public var state: String?
+
+        /// Dinleyen ya da bağlı olmayan yuvalar karşı uçsuzdur.
+        public var isConnected: Bool { remoteAddress != nil }
+    }
+
+    /// `-F` alan biçimi: her alan tek satır, ilk karakter alan türü (p: pid, c: komut, P: protokol, n: ad).
+    public static func parseLsof(_ text: String) -> [OpenSocket] {
+        var sockets: [OpenSocket] = []
+        var pid: Int32 = 0
+        var command = ""
+        var proto: IPProtocol = .any
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard let type = line.first else { continue }
+            let value = String(line.dropFirst())
+            switch type {
+            case "p": pid = Int32(value) ?? 0
+            case "c": command = value
+            case "P": proto = value == "TCP" ? .tcp : value == "UDP" ? .udp : .any
+            case "n":
+                guard let socket = socket(pid: pid, command: command, proto: proto, name: value) else { continue }
+                sockets.append(socket)
+            default: continue
+            }
+        }
+        return sockets
+    }
+
+    /// "192.168.1.5:52345->17.253.144.10:443 (ESTABLISHED)" / "*:5353" / "[fe80::1]:546->[fe80::2]:547".
+    static func socket(pid: Int32, command: String, proto: IPProtocol, name: String) -> OpenSocket? {
+        var text = name
+        var state: String?
+        if let open = text.lastIndex(of: "("), text.hasSuffix(")") {
+            state = String(text[text.index(after: open)..<text.index(before: text.endIndex)])
+            text = String(text[..<open]).trimmingCharacters(in: .whitespaces)
+        }
+        let ends = text.components(separatedBy: "->")
+        guard let local = endpoint(ends[0]) else { return nil }
+        let remote = ends.count > 1 ? endpoint(ends[1]) : nil
+        return OpenSocket(
+            pid: pid, command: command, ipProtocol: proto, localAddress: local.address, localPort: local.port,
+            remoteAddress: remote?.address, remotePort: remote?.port, state: state
+        )
+    }
+
+    /// "host:port" → adres ve bağlantı noktası; IPv6 köşeli ayraçlı, "*" her adres.
+    static func endpoint(_ text: String) -> (address: String, port: UInt16?)? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("[") {
+            guard let close = trimmed.firstIndex(of: "]") else { return nil }
+            let address = String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])
+            let rest = trimmed[trimmed.index(after: close)...]
+            let port = rest.hasPrefix(":") ? UInt16(rest.dropFirst()) : nil
+            return (address, port)
+        }
+        guard let colon = trimmed.lastIndex(of: ":") else { return (trimmed, nil) }
+        let address = String(trimmed[..<colon])
+        let port = UInt16(trimmed[trimmed.index(after: colon)...])
+        return (address.isEmpty ? "*" : address, port)
+    }
+
+    /// `nettop -P -L 1 -x -J bytes_in,bytes_out` çıktısı: süreç başına toplam bayt (kümülatif).
+    public struct ProcessBytes: Hashable, Sendable {
+        public var pid: Int32
+        public var name: String
+        public var bytesIn: Int64
+        public var bytesOut: Int64
+    }
+
+    /// CSV: `time,,interface,state,bytes_in,bytes_out` başlığı; satırlar `12:00:00.000,"ad.pid",...`. Süreç adı
+    /// başlığı boş olan sütundadır (yoksa ikinci sütun); ad içinde nokta olabilir, pid son noktadan sonradır.
+    public static func parseNettop(_ text: String) -> [ProcessBytes] {
+        var result: [ProcessBytes] = []
+        var columns: [String] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let fields = splitCSV(String(line))
+            if columns.isEmpty {
+                if fields.contains("bytes_in") { columns = fields }
+                continue
+            }
+            guard let inIndex = columns.firstIndex(of: "bytes_in"), let outIndex = columns.firstIndex(of: "bytes_out") else { continue }
+            let nameIndex = columns.firstIndex(of: "") ?? min(1, columns.count - 1)
+            guard fields.count > max(inIndex, outIndex, nameIndex) else { continue }
+            let name = fields[nameIndex]
+            guard let dot = name.lastIndex(of: "."), let pid = Int32(name[name.index(after: dot)...]) else { continue }
+            result.append(ProcessBytes(pid: pid, name: String(name[..<dot]), bytesIn: Int64(fields[inIndex]) ?? 0, bytesOut: Int64(fields[outIndex]) ?? 0))
+        }
+        return result
+    }
+
+    static func splitCSV(_ line: String) -> [String] {
+        var fields: [String] = []
+        var current = ""
+        var quoted = false
+        for character in line {
+            switch character {
+            case "\"": quoted.toggle()
+            case "," where !quoted:
+                fields.append(current)
+                current = ""
+            default: current.append(character)
+            }
+        }
+        fields.append(current)
+        return fields
+    }
+}
+
+/// Örnekleme sonucunu izleyici kayıtlarına çevirir: açık yuvalar bağlantı kayıtlarıdır, nettop farkları trafik örneği.
+public struct SamplingState: Sendable {
+    public private(set) var previousBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
+    /// Açık yuva → kayıt kimliği (aynı bağlantı her örnekte yeni kayıt olmasın).
+    public private(set) var socketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
+
+    public init() {}
+
+    public struct Update: Sendable {
+        public var records: [ConnectionRecord]
+        public var closedIDs: [UUID]
+        public var sample: TrafficSample
+        public var processBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)]
+    }
+
+    public mutating func apply(
+        sockets: [SamplingParsers.OpenSocket], bytes: [SamplingParsers.ProcessBytes], identities: (Int32, String) -> ProcessIdentity,
+        includeLocal: Bool, now: Date = Date()
+    ) -> Update {
+        var records: [ConnectionRecord] = []
+        var liveIDs: Set<UUID> = []
+        var nextSocketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
+        for socket in sockets where socket.isConnected {
+            guard let remote = socket.remoteAddress, remote != "*" else { continue }
+            if !includeLocal, IPAddress.isLocal(remote) { continue }
+            let key = SamplingParsers.OpenSocket(
+                pid: socket.pid, command: socket.command, ipProtocol: socket.ipProtocol, localAddress: socket.localAddress,
+                localPort: socket.localPort, remoteAddress: remote, remotePort: socket.remotePort, state: nil
+            )
+            let id = socketIDs[key] ?? UUID()
+            nextSocketIDs[key] = id
+            liveIDs.insert(id)
+            if socketIDs[key] == nil {
+                let flow = FlowDescriptor(
+                    id: id, process: identities(socket.pid, socket.command), pid: socket.pid, direction: .outgoing,
+                    ipProtocol: socket.ipProtocol, remoteAddress: remote, remotePort: socket.remotePort, localPort: socket.localPort, date: now
+                )
+                var record = ConnectionRecord(flow: flow, outcome: .allowed)
+                record.decidedByRule = true // Gözlem kipi: karar işletim sistemine ait; "onaylanmamış" sayılmaz.
+                records.append(record)
+            }
+        }
+        let closed = socketIDs.filter { nextSocketIDs[$0.key] == nil }.map(\.value)
+        socketIDs = nextSocketIDs
+
+        var totalIn: Int64 = 0, totalOut: Int64 = 0
+        var perProcess: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
+        var nextBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
+        for entry in bytes {
+            nextBytes[entry.pid] = entry
+            guard let previous = previousBytes[entry.pid] else { continue }
+            let deltaIn = max(0, entry.bytesIn - previous.bytesIn), deltaOut = max(0, entry.bytesOut - previous.bytesOut)
+            totalIn += deltaIn
+            totalOut += deltaOut
+            if deltaIn > 0 || deltaOut > 0 { perProcess[entry.pid] = (deltaIn, deltaOut) }
+        }
+        previousBytes = nextBytes
+        return Update(records: records, closedIDs: closed, sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut), processBytes: perProcess)
+    }
+}

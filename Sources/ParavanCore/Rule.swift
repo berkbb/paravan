@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Bir kuralın hangi sürece uygulandığı. Kimlik önce kod imzasıyla (imza kimliği ve takım),
+/// o yoksa paket kimliğiyle, o da yoksa yürütülebilir dosyanın yoluyla eşlenir: uygulama güncellenince yolu değişmez,
+/// kötü niyetli bir kopya ise imzayı taklit edemez.
+public struct ProcessIdentity: Codable, Hashable, Sendable {
+    /// Yürütülebilir dosyanın tam yolu; "Herhangi bir süreç" için boş.
+    public var path: String
+    public var bundleIdentifier: String?
+    /// Kod imzasındaki tanımlayıcı (`SecCodeCopySigningInformation` → `identifier`).
+    public var signingIdentifier: String?
+    /// Geliştirici takımı (Developer ID / App Store) ya da Apple sistem bileşenleri için nil.
+    public var teamIdentifier: String?
+    /// Kullanıcıya gösterilen ad (uygulama adı ya da dosya adı).
+    public var displayName: String
+    /// Apple'ın macOS bileşeni mi (platform ikili dosyası)?
+    public var isAppleSystem: Bool
+
+    public init(
+        path: String, bundleIdentifier: String? = nil, signingIdentifier: String? = nil, teamIdentifier: String? = nil,
+        displayName: String? = nil, isAppleSystem: Bool = false
+    ) {
+        self.path = path
+        self.bundleIdentifier = bundleIdentifier
+        self.signingIdentifier = signingIdentifier
+        self.teamIdentifier = teamIdentifier
+        self.displayName = displayName ?? URL(fileURLWithPath: path).lastPathComponent
+        self.isAppleSystem = isAppleSystem
+    }
+
+    /// Her sürece uyan kimlik.
+    public static let anyProcess = ProcessIdentity(path: "", displayName: "")
+    /// Apple'ın tüm macOS bileşenlerine uyan kimlik.
+    public static let anyAppleProcess = ProcessIdentity(path: "", displayName: "macOS", isAppleSystem: true)
+
+    public var isAnyProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && !isAppleSystem }
+    public var isAnyAppleProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && isAppleSystem }
+
+    /// Kural eşleştirmede kullanılan sabit anahtar: imza kimliği (+ takım), yoksa paket kimliği, yoksa yol.
+    public var matchKey: String {
+        if isAnyAppleProcess { return "apple:*" }
+        if let signingIdentifier, !signingIdentifier.isEmpty {
+            return "sig:" + signingIdentifier + ":" + (teamIdentifier ?? "-")
+        }
+        if let bundleIdentifier, !bundleIdentifier.isEmpty { return "bundle:" + bundleIdentifier }
+        return "path:" + path
+    }
+
+    /// Kuraldaki kimlik bu akışın sürecine uyuyor mu? "Herhangi bir süreç" her şeye uyar. Kod imzası varsa onunla,
+    /// yoksa paket kimliğiyle, o da yoksa yolla karşılaştırılır; iki tarafta da imza varken imzalar tutmuyorsa yol
+    /// aynı olsa bile eşleşmez (değiştirilmiş ikili dosya).
+    public func matches(_ other: ProcessIdentity) -> Bool {
+        if isAnyProcess { return true }
+        if isAnyAppleProcess { return other.isAppleSystem }
+        if let mine = signingIdentifier, !mine.isEmpty, let theirs = other.signingIdentifier, !theirs.isEmpty {
+            return mine == theirs && (teamIdentifier ?? "") == (other.teamIdentifier ?? "")
+        }
+        if let mine = bundleIdentifier, !mine.isEmpty, let theirs = other.bundleIdentifier, !theirs.isEmpty {
+            return mine == theirs
+        }
+        return !path.isEmpty && path == other.path
+    }
+}
+
+/// Kuralın kararı.
+public enum RuleAction: String, Codable, CaseIterable, Sendable {
+    case allow
+    case deny
+}
+
+/// Bağlantı yönü.
+public enum ConnectionDirection: String, Codable, CaseIterable, Sendable {
+    case outgoing
+    case incoming
+    case any
+}
+
+/// Taşıma protokolü. Ham değer IANA protokol numarasıdır; `any` için -1.
+public enum IPProtocol: Int, Codable, CaseIterable, Sendable {
+    case any = -1
+    case icmp = 1
+    case tcp = 6
+    case udp = 17
+    case icmpv6 = 58
+
+    public var shortName: String {
+        switch self {
+        case .any: "any"
+        case .icmp: "ICMP"
+        case .tcp: "TCP"
+        case .udp: "UDP"
+        case .icmpv6: "ICMPv6"
+        }
+    }
+
+    /// IANA numarasından; bilinmeyenler `any` değil nil olur (kural yazarken yanlışlıkla her protokole açılmasın).
+    public static func from(number: Int32) -> IPProtocol? {
+        IPProtocol(rawValue: Int(number))
+    }
+}
+
+/// Bağlantı noktası seçimi: hepsi, tek bağlantı noktası ya da aralık.
+public enum PortSpec: Codable, Hashable, Sendable {
+    case any
+    case single(UInt16)
+    case range(ClosedRange<UInt16>)
+
+    public func matches(_ port: UInt16?) -> Bool {
+        switch self {
+        case .any: return true
+        case .single(let value): return port == value
+        case .range(let range): return port.map(range.contains) ?? false
+        }
+    }
+
+    /// "80", "8000-8080", "any" / "*" / "" biçimlerini okur; geçersizse nil.
+    public static func parse(_ text: String) -> PortSpec? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased()
+        if trimmed.isEmpty || trimmed == "any" || trimmed == "*" { return .any }
+        let parts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
+        switch parts.count {
+        case 1:
+            guard let value = UInt16(parts[0]) else { return nil }
+            return .single(value)
+        case 2:
+            guard let low = UInt16(parts[0]), let high = UInt16(parts[1]), low <= high else { return nil }
+            return low == high ? .single(low) : .range(low...high)
+        default:
+            return nil
+        }
+    }
+
+    public var text: String {
+        switch self {
+        case .any: "any"
+        case .single(let value): String(value)
+        case .range(let range): "\(range.lowerBound)-\(range.upperBound)"
+        }
+    }
+
+    // Codable: `ClosedRange` için sade bir gösterim ("low-high").
+    private enum CodingKeys: String, CodingKey { case port }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let text = try container.decode(String.self, forKey: .port)
+        guard let parsed = PortSpec.parse(text) else {
+            throw DecodingError.dataCorruptedError(forKey: .port, in: container, debugDescription: "Invalid port spec: \(text)")
+        }
+        self = parsed
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .port)
+    }
+}
+
+/// Karşı uç seçimi.
+public enum RemoteSpec: Codable, Hashable, Sendable {
+    /// Her adres.
+    case any
+    /// Yerel ağ (özel IP aralıkları, bağlantı-yerel ve kullanıcının eklediği aralıklar).
+    case localNetwork
+    /// Alan adı ve alt alan adları ("apple.com" → "www.apple.com" de uyar).
+    case domain(String)
+    /// Tam ana makine adı (alt alan adları uymaz).
+    case host(String)
+    /// Tek IP adresi (IPv4 ya da IPv6).
+    case address(String)
+    /// CIDR aralığı, ör. "10.0.0.0/8".
+    case addressRange(String)
+    /// Yayın (broadcast) ve çoğa gönderim (multicast) adresleri.
+    case broadcastMulticast
+
+    /// Metin kutusundan okur: boş/any → `any`; CIDR → aralık; sayısal IP → adres; "*.alan" ya da alan → `domain`;
+    /// "=host" → tam ana makine. `local` → yerel ağ.
+    public static func parse(_ text: String) -> RemoteSpec? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = trimmed.lowercased()
+        if lowered.isEmpty || lowered == "any" || lowered == "*" { return .any }
+        if lowered == "local" || lowered == "local network" { return .localNetwork }
+        if lowered == "broadcast" || lowered == "multicast" { return .broadcastMulticast }
+        if lowered.contains("/"), IPAddress.parseCIDR(lowered) != nil { return .addressRange(lowered) }
+        if IPAddress.parse(lowered) != nil { return .address(lowered) }
+        if lowered.hasPrefix("=") {
+            let host = String(lowered.dropFirst())
+            return DomainName.isValid(host) ? .host(host) : nil
+        }
+        var domain = lowered
+        if domain.hasPrefix("*.") { domain.removeFirst(2) }
+        return DomainName.isValid(domain) ? .domain(domain) : nil
+    }
+
+    /// Kullanıcıya gösterilen değer (çevrilmeyen kısım); `any`, `localNetwork` ve `broadcastMulticast` için nil
+    /// (onların adı yerelleştirilir).
+    public var valueText: String? {
+        switch self {
+        case .any, .localNetwork, .broadcastMulticast: nil
+        case .domain(let value), .host(let value), .address(let value), .addressRange(let value): value
+        }
+    }
+}
+
+/// Kuralın ne kadar geçerli olduğu.
+public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
+    case forever
+    /// Süreç kapanana dek (geçici kural).
+    case untilQuit
+    /// Oturum kapanana ya da Mac yeniden başlayana dek (uzantı yeniden başlayınca silinir).
+    case untilRestart
+    case oneMinute
+    case tenMinutes
+    case fifteenMinutes
+    case thirtyMinutes
+    case oneHour
+    case twoHours
+    case oneDay
+    case sevenDays
+    case thirtyDays
+
+    public var isTemporary: Bool { self != .forever }
+
+    /// Süreli yaşamların uzunluğu (saniye); `forever`, `untilQuit` ve `untilRestart` için nil.
+    public var duration: TimeInterval? {
+        switch self {
+        case .forever, .untilQuit, .untilRestart: nil
+        case .oneMinute: 60
+        case .tenMinutes: 10 * 60
+        case .fifteenMinutes: 15 * 60
+        case .thirtyMinutes: 30 * 60
+        case .oneHour: 60 * 60
+        case .twoHours: 2 * 60 * 60
+        case .oneDay: 24 * 60 * 60
+        case .sevenDays: 7 * 24 * 60 * 60
+        case .thirtyDays: 30 * 24 * 60 * 60
+        }
+    }
+
+    /// Süreli yaşamların bitiş anı.
+    public func expiry(from date: Date) -> Date? {
+        duration.map(date.addingTimeInterval)
+    }
+}
+
+/// Kuralı kimin oluşturduğu.
+public enum RuleOrigin: String, Codable, CaseIterable, Sendable {
+    /// Kurallar penceresinden elle.
+    case user
+    /// Bağlantı uyarısından.
+    case alert
+    /// Ağ izleyicisinden.
+    case monitor
+    /// Uygulamanın kendi varsayılan kuralları (kilitli, silinemez).
+    case factory
+    /// Bir engel listesi ya da abone olunan kural grubu.
+    case blocklist
+}
+
+/// Paravan'ın süzme davranışını tanımlayan tek kural.
+public struct Rule: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var process: ProcessIdentity
+    public var action: RuleAction
+    public var direction: ConnectionDirection
+    public var ipProtocol: IPProtocol
+    public var ports: PortSpec
+    public var remote: RemoteSpec
+    public var lifetime: RuleLifetime
+    /// Süreli kuralın bitişi; `RuleLifetime.expiry` ile hesaplanır.
+    public var expiresAt: Date?
+    public var isEnabled: Bool
+    /// Uyarıdan ya da engel listesinden gelen kurallar kullanıcı onaylayana dek mavi noktayla işaretlidir.
+    public var isApproved: Bool
+    /// Öncelikli kural: aynı özgüllükteki ötekilerden önce gelir.
+    public var isPriority: Bool
+    public var notes: String
+    /// Kuralın bağlı olduğu profil; nil ise her profilde geçerli.
+    public var profileID: UUID?
+    /// Engel listesi / kural grubu kimliği (`RuleOrigin.blocklist`).
+    public var groupID: UUID?
+    public var origin: RuleOrigin
+    public var createdAt: Date
+    public var lastUsedAt: Date?
+    public var useCount: Int
+
+    public init(
+        id: UUID = UUID(), process: ProcessIdentity, action: RuleAction, direction: ConnectionDirection = .outgoing,
+        ipProtocol: IPProtocol = .any, ports: PortSpec = .any, remote: RemoteSpec = .any, lifetime: RuleLifetime = .forever,
+        isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "", profileID: UUID? = nil,
+        groupID: UUID? = nil, origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0
+    ) {
+        self.id = id
+        self.process = process
+        self.action = action
+        self.direction = direction
+        self.ipProtocol = ipProtocol
+        self.ports = ports
+        self.remote = remote
+        self.lifetime = lifetime
+        self.isEnabled = isEnabled
+        self.isApproved = isApproved
+        self.isPriority = isPriority
+        self.notes = notes
+        self.profileID = profileID
+        self.groupID = groupID
+        self.origin = origin
+        // Tarihler milisaniyeye yuvarlanır: belgeye yazılıp okunan kural özgün kurala eşit kalır.
+        self.createdAt = PreciseDate.rounded(createdAt)
+        self.expiresAt = lifetime.expiry(from: self.createdAt)
+        self.lastUsedAt = lastUsedAt.map(PreciseDate.rounded)
+        self.useCount = useCount
+    }
+
+    /// Fabrika kuralları değiştirilemez ve silinemez.
+    public var isLocked: Bool { origin == .factory }
+
+    /// Süreli kuralın süresi dolmuş mu?
+    public func isExpired(at date: Date = Date()) -> Bool {
+        guard let expiresAt else { return false }
+        return expiresAt <= date
+    }
+
+    /// Kural `date` anında geçerli mi: açık, süresi dolmamış ve (verilmişse) etkin profilde.
+    public func isActive(at date: Date = Date(), profileID activeProfile: UUID? = nil) -> Bool {
+        guard isEnabled, !isExpired(at: date) else { return false }
+        if let profileID { return profileID == activeProfile }
+        return true
+    }
+
+    /// Eşitlik denetimi için anlamlı alanlar (kimlik, sayaçlar ve notlar dışarıda): iki kural aynı şeyi mi söylüyor?
+    public struct Signature: Hashable, Sendable {
+        public let processKey: String
+        public let action: RuleAction
+        public let direction: ConnectionDirection
+        public let ipProtocol: IPProtocol
+        public let ports: PortSpec
+        public let remote: RemoteSpec
+        public let profileID: UUID?
+    }
+
+    public var signature: Signature {
+        Signature(
+            processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
+            remote: remote, profileID: profileID
+        )
+    }
+
+    // MARK: - Codable (geriye dönük uyumluluk)
+
+    private enum CodingKeys: String, CodingKey {
+        case id, process, action, direction, ipProtocol, ports, remote, lifetime, expiresAt, isEnabled, isApproved
+        case isPriority, notes, profileID, groupID, origin, createdAt, lastUsedAt, useCount
+    }
+
+    /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        process = try container.decode(ProcessIdentity.self, forKey: .process)
+        action = try container.decode(RuleAction.self, forKey: .action)
+        direction = try container.decodeIfPresent(ConnectionDirection.self, forKey: .direction) ?? .outgoing
+        ipProtocol = try container.decodeIfPresent(IPProtocol.self, forKey: .ipProtocol) ?? .any
+        ports = try container.decodeIfPresent(PortSpec.self, forKey: .ports) ?? .any
+        remote = try container.decodeIfPresent(RemoteSpec.self, forKey: .remote) ?? .any
+        lifetime = try container.decodeIfPresent(RuleLifetime.self, forKey: .lifetime) ?? .forever
+        expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        isApproved = try container.decodeIfPresent(Bool.self, forKey: .isApproved) ?? true
+        isPriority = try container.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        profileID = try container.decodeIfPresent(UUID.self, forKey: .profileID)
+        groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)
+        origin = try container.decodeIfPresent(RuleOrigin.self, forKey: .origin) ?? .user
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        useCount = try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+    }
+}
+
+/// Alan adı yardımcıları.
+public enum DomainName {
+    /// RFC 1123'e yakın bir denetim: harf, rakam, tire ve nokta; etiketler tireyle başlayıp bitmez; en az bir nokta
+    /// gerekmez ("localhost" geçerli).
+    public static func isValid(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        guard !lowered.isEmpty, lowered.count <= 253, !lowered.hasPrefix("."), !lowered.hasSuffix(".") else { return false }
+        for label in lowered.split(separator: ".", omittingEmptySubsequences: false) {
+            guard !label.isEmpty, label.count <= 63, !label.hasPrefix("-"), !label.hasSuffix("-") else { return false }
+            guard label.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
+        }
+        return true
+    }
+
+    /// `host`, `domain`in kendisi ya da bir alt alan adı mı?
+    public static func host(_ host: String, isUnder domain: String) -> Bool {
+        let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")), d = domain.lowercased()
+        return h == d || h.hasSuffix("." + d)
+    }
+
+    /// "www.cdn.apple.com" → "apple.com". Kamuya açık son ek listesi taşınmaz; iki etiketli kısa son ekler
+    /// ("co.uk", "com.tr") için üç etiket alınır.
+    public static func registrableDomain(_ host: String) -> String {
+        let labels = host.lowercased().split(separator: ".").map(String.init)
+        guard labels.count > 2 else { return labels.joined(separator: ".") }
+        let secondLevel = ["co", "com", "org", "net", "gov", "edu", "ac", "mil", "gen", "web", "info", "k12", "bel", "pol", "av", "dr", "tv", "name", "biz", "tel"]
+        if labels[labels.count - 2].count <= 3, secondLevel.contains(labels[labels.count - 2]), labels[labels.count - 1].count == 2 {
+            return labels.suffix(3).joined(separator: ".")
+        }
+        return labels.suffix(2).joined(separator: ".")
+    }
+}

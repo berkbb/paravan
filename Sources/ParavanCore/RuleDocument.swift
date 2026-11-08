@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Diske yazılan ve dışa aktarılan kural belgesi (`.paravanrules`). Şema sürümlüdür: yeni alanlar varsayılanla eklenir,
+/// eski anahtarlar silinmez (geriye dönük uyumluluk kilidi).
+public struct RuleDocument: Codable, Equatable, Sendable {
+    public static let currentVersion = 1
+    public static let fileExtension = "paravanrules"
+    public static let backupExtension = "paravanbackup"
+    public static let contentType = "com.babadogantech.paravan.rules"
+    public static let backupContentType = "com.babadogantech.paravan.backup"
+
+    public var version: Int
+    public var exportedAt: Date
+    public var rules: [Rule]
+    public var profiles: [Profile]
+    public var blocklists: [Blocklist]
+    public var activeProfileID: UUID?
+    public var profileSwitching: ProfileSwitching
+
+    public init(
+        rules: [Rule] = [], profiles: [Profile] = [], blocklists: [Blocklist] = [], activeProfileID: UUID? = nil,
+        profileSwitching: ProfileSwitching = ProfileSwitching(), exportedAt: Date = Date()
+    ) {
+        version = Self.currentVersion
+        self.exportedAt = exportedAt
+        self.rules = rules
+        self.profiles = profiles
+        self.blocklists = blocklists
+        self.activeProfileID = activeProfileID
+        self.profileSwitching = profileSwitching
+    }
+
+    private enum CodingKeys: String, CodingKey { case version, exportedAt, rules, profiles, blocklists, activeProfileID, profileSwitching }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        exportedAt = try container.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
+        rules = try container.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        profiles = try container.decodeIfPresent([Profile].self, forKey: .profiles) ?? []
+        blocklists = try container.decodeIfPresent([Blocklist].self, forKey: .blocklists) ?? []
+        activeProfileID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
+        profileSwitching = try container.decodeIfPresent(ProfileSwitching.self, forKey: .profileSwitching) ?? ProfileSwitching()
+    }
+
+    public static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = PreciseDate.encoding
+        return encoder
+    }
+
+    public static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = PreciseDate.decoding
+        return decoder
+    }
+
+    public func encoded() throws -> Data { try Self.encoder().encode(self) }
+
+    public static func decode(_ data: Data) throws -> RuleDocument {
+        // Yalnızca kural dizisi içeren dışa aktarımlar da kabul edilir.
+        if let rules = try? decoder().decode([Rule].self, from: data) { return RuleDocument(rules: rules) }
+        return try decoder().decode(RuleDocument.self, from: data)
+    }
+}
+
+/// Kural belgesini diskte tutar: atomik yazma, bozuk dosyada yedekten okuma.
+public struct RuleStore: Sendable {
+    public let fileURL: URL
+
+    public init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    /// `~/Library/Application Support/Paravan/rules.paravanrules`
+    public static var defaultURL: URL {
+        defaultDirectory.appendingPathComponent("rules." + RuleDocument.fileExtension)
+    }
+
+    public static var defaultDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+            .appendingPathComponent("Paravan", isDirectory: true)
+    }
+
+    public func load() -> RuleDocument? {
+        for url in [fileURL, fileURL.appendingPathExtension("bak")] {
+            guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
+            if let document = try? RuleDocument.decode(data) { return document }
+            AppLog.shared.warning(.rules, "Rule file could not be read; trying the previous copy", detail: url.lastPathComponent)
+        }
+        return nil
+    }
+
+    public func save(_ document: RuleDocument) throws {
+        let directory = fileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let data = try document.encoded()
+        // Önceki dosya bir kez yedeklenir; atomik yazma yarım dosya bırakmaz.
+        let backup = fileURL.appendingPathExtension("bak")
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            _ = try? FileManager.default.removeItem(at: backup)
+            _ = try? FileManager.default.copyItem(at: fileURL, to: backup)
+        }
+        try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+    }
+}
+
+/// Kural listesi üzerinde yapılan toplu işlemler (saf fonksiyonlar; test edilebilir).
+public enum RuleOperations {
+    /// Süresi dolan ve "süreç kapanınca" biten kuralları kaldırır.
+    public static func pruneExpired(_ rules: [Rule], now: Date = Date(), runningProcessKeys: Set<String>? = nil) -> [Rule] {
+        rules.filter { rule in
+            if rule.isExpired(at: now) { return false }
+            if rule.lifetime == .untilQuit, let running = runningProcessKeys, !running.contains(rule.process.matchKey) { return false }
+            return true
+        }
+    }
+
+    /// Uzantı yeniden başladığında "yeniden başlatılana dek" ve "süreç kapanınca" kuralları gider.
+    public static func pruneSessionRules(_ rules: [Rule]) -> [Rule] {
+        rules.filter { $0.lifetime != .untilRestart && $0.lifetime != .untilQuit }
+    }
+
+    /// Aynı şeyi söyleyen kuralların ikincileri (kural eşitliği denetimi).
+    public static func duplicates(in rules: [Rule]) -> [Rule] {
+        var seen: Set<Rule.Signature> = []
+        return rules.filter { !seen.insert($0.signature).inserted }
+    }
+
+    /// İçe aktarılan kuralları var olanlarla birleştirir; aynı imzalı kurallar yinelenmez. Döndürülen sayı eklenen kuraldır.
+    public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool) -> Int {
+        var signatures = Set(rules.map(\.signature))
+        var added = 0
+        for var rule in imported where signatures.insert(rule.signature).inserted {
+            rule.id = UUID()
+            rule.isApproved = approved
+            if rule.origin == .factory { rule.origin = .user }
+            rules.append(rule)
+            added += 1
+        }
+        return added
+    }
+
+    /// Bir engel listesinin kurallarını yeniden yazar: eskiler silinir, yeniler eklenir; kullanıcı onayı korunur.
+    public static func replaceGroup(_ groupID: UUID, with fresh: [Rule], in rules: inout [Rule]) {
+        let previouslyApproved = Set(rules.filter { $0.groupID == groupID && $0.isApproved }.map(\.signature))
+        rules.removeAll { $0.groupID == groupID }
+        rules.append(contentsOf: fresh.map { rule in
+            var rule = rule
+            if previouslyApproved.contains(rule.signature) { rule.isApproved = true }
+            return rule
+        })
+    }
+
+    /// Kullanım bilgisini günceller.
+    public static func recordUse(of ruleID: UUID, in rules: inout [Rule], at date: Date = Date()) {
+        guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
+        rules[index].lastUsedAt = PreciseDate.rounded(date)
+        rules[index].useCount += 1
+    }
+}
+
+/// Paravan ile gelen fabrika kuralları: macOS'un çalışması için gerekli yerel trafik ve Apple hizmetleri. Kilitlidir;
+/// kullanıcı kapatabilir ama silemez.
+public enum FactoryRules {
+    /// Sabit kimlikler: her açılışta aynı kural aynı kimliği taşır (kullanıcı kapatmışsa kapalı kalır).
+    static func id(_ seed: String) -> UUID {
+        // Belirleyici UUID: ad alanı sabit, seed'den türetilir.
+        var hash: UInt64 = 1469598103934665603
+        for byte in seed.utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
+        let high = hash, low = hash &* 6364136223846793005 &+ 1442695040888963407
+        var bytes = withUnsafeBytes(of: high.bigEndian) { Array($0) } + withUnsafeBytes(of: low.bigEndian) { Array($0) }
+        bytes[6] = (bytes[6] & 0x0F) | 0x40
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    public static let all: [Rule] = [
+        Rule(id: id("local-out"), process: .anyProcess, action: .allow, direction: .outgoing, remote: .localNetwork, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("local-in"), process: .anyProcess, action: .allow, direction: .incoming, remote: .localNetwork, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("icmp"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .icmp, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("icmp6"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .icmpv6, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("mdns"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .udp, ports: .single(5353), remote: .broadcastMulticast, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("dhcp"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .udp, ports: .range(67...68), origin: .factory, createdAt: .distantPast),
+        Rule(id: id("dns-local"), process: .anyProcess, action: .allow, direction: .outgoing, ports: .single(53), remote: .localNetwork, origin: .factory, createdAt: .distantPast),
+        Rule(id: id("apple-system"), process: .anyAppleProcess, action: .allow, direction: .outgoing, remote: .domain("apple.com"), origin: .factory, createdAt: .distantPast),
+        Rule(id: id("icloud"), process: .anyAppleProcess, action: .allow, direction: .outgoing, remote: .domain("icloud.com"), origin: .factory, createdAt: .distantPast),
+    ]
+
+    /// Var olan listeye eksik fabrika kurallarını ekler; kullanıcının kapattıkları korunur.
+    public static func ensure(in rules: inout [Rule]) {
+        let existing = Set(rules.map(\.id))
+        for rule in all where !existing.contains(rule.id) { rules.append(rule) }
+    }
+}
+
+/// Tarihler milisaniye hassasiyetinde saklanır: `Rule` tarihleri oluşturulurken milisaniyeye yuvarlanır, belge ve XPC
+/// yükleri Unix milisaniyesi (tam sayı) yazar; böylece kodlama-çözme kayıpsızdır. ISO 8601 metinleri de okunur.
+public enum PreciseDate {
+    nonisolated(unsafe) private static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    nonisolated(unsafe) private static let plain: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    /// Milisaniyeye yuvarlanmış tarih.
+    public static func rounded(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
+    }
+
+    public static let encoding = JSONEncoder.DateEncodingStrategy.custom { date, encoder in
+        var container = encoder.singleValueContainer()
+        try container.encode(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    public static let decoding = JSONDecoder.DateDecodingStrategy.custom { decoder in
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Double.self) {
+            // 1e11'den büyük sayılar milisaniyedir; küçükler eski saniye değerleri.
+            return Date(timeIntervalSince1970: number > 1e11 ? number / 1000 : number)
+        }
+        let text = try container.decode(String.self)
+        if let date = fractional.date(from: text) ?? plain.date(from: text) { return date }
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid date: \(text)")
+    }
+}

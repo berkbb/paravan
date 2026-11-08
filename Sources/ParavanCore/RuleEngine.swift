@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Süzgece gelen tek bir bağlantı girişimi; uzantıdan (NEFilterSocketFlow) ya da örnekleyiciden gelir.
+public struct FlowDescriptor: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var process: ProcessIdentity
+    public var pid: Int32
+    public var direction: ConnectionDirection
+    public var ipProtocol: IPProtocol
+    /// Sürecin bağlanmak istediği ad (TLS SNI / DNS'ten); yoksa yalnızca IP bilinir.
+    public var remoteHost: String?
+    public var remoteAddress: String
+    public var remotePort: UInt16?
+    public var localPort: UInt16?
+    public var date: Date
+
+    public init(
+        id: UUID = UUID(), process: ProcessIdentity, pid: Int32, direction: ConnectionDirection, ipProtocol: IPProtocol,
+        remoteHost: String? = nil, remoteAddress: String, remotePort: UInt16? = nil, localPort: UInt16? = nil, date: Date = Date()
+    ) {
+        self.id = id
+        self.process = process
+        self.pid = pid
+        self.direction = direction
+        self.ipProtocol = ipProtocol
+        self.remoteHost = remoteHost
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.localPort = localPort
+        self.date = date
+    }
+
+    /// Gösterilecek karşı uç: ad varsa ad, yoksa adres.
+    public var remoteDisplay: String { remoteHost ?? remoteAddress }
+}
+
+/// Kural motorunun kararı.
+public enum Verdict: Hashable, Sendable {
+    case allow(ruleID: UUID?)
+    case deny(ruleID: UUID?)
+    /// Hiçbir kural uymadı; çalışma kipine göre sorulur ya da sessizce karar verilir.
+    case ask
+
+    public var ruleID: UUID? {
+        switch self {
+        case .allow(let id), .deny(let id): id
+        case .ask: nil
+        }
+    }
+
+    public var isAllowed: Bool {
+        if case .allow = self { return true }
+        return false
+    }
+}
+
+/// Uyarı kipi dışında ne yapılacağı.
+public enum OperationMode: String, Codable, CaseIterable, Sendable {
+    /// Kural yoksa bağlantı uyarısı göster.
+    case alert
+    /// Kural yoksa sessizce izin ver.
+    case silentAllow
+    /// Kural yoksa sessizce reddet.
+    case silentDeny
+}
+
+/// Kuralları bir akışa uygular. Durum tutmaz; her çağrı verilen kural listesiyle çalışır.
+public struct RuleEngine: Sendable {
+    /// Kullanıcının yerel ağa eklediği aralıklar.
+    public var extraLocalRanges: [IPAddress.Range]
+
+    public init(extraLocalRanges: [IPAddress.Range] = []) {
+        self.extraLocalRanges = extraLocalRanges
+    }
+
+    /// Uyan kurallar içinde en özgül olanı seçer. Özgüllük sırası: öncelikli kurallar; süreci belirli kurallar "herhangi
+    /// bir süreç"ten önce; ana makine > alan adı > adres aralığı > yerel ağ > herhangi; bağlantı noktası ve protokol
+    /// belirtilmişse daha özgül. Eşitlikte "reddet" kazanır (güvenli taraf).
+    public func evaluate(_ flow: FlowDescriptor, rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> Verdict {
+        var best: (rule: Rule, score: Int)?
+        for rule in rules where rule.isActive(at: now, profileID: activeProfile) && matches(rule, flow) {
+            let score = specificity(of: rule)
+            if let current = best {
+                if score > current.score || (score == current.score && rule.action == .deny && current.rule.action == .allow) {
+                    best = (rule, score)
+                }
+            } else {
+                best = (rule, score)
+            }
+        }
+        guard let best else { return .ask }
+        return best.rule.action == .allow ? .allow(ruleID: best.rule.id) : .deny(ruleID: best.rule.id)
+    }
+
+    /// Uyan tüm kurallar (denetleyici için: "bu bağlantıya hangi kurallar uyuyor?").
+    public func matchingRules(for flow: FlowDescriptor, in rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> [Rule] {
+        rules.filter { $0.isActive(at: now, profileID: activeProfile) && matches($0, flow) }
+            .sorted { specificity(of: $0) > specificity(of: $1) }
+    }
+
+    public func matches(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
+        guard rule.process.matches(flow.process) else { return false }
+        guard rule.direction == .any || rule.direction == flow.direction else { return false }
+        guard rule.ipProtocol == .any || rule.ipProtocol == flow.ipProtocol else { return false }
+        guard rule.ports.matches(flow.remotePort) else { return false }
+        return matches(rule.remote, flow: flow)
+    }
+
+    public func matches(_ remote: RemoteSpec, flow: FlowDescriptor) -> Bool {
+        switch remote {
+        case .any:
+            return true
+        case .localNetwork:
+            return IPAddress.isLocal(flow.remoteAddress, extra: extraLocalRanges)
+        case .broadcastMulticast:
+            return IPAddress.isBroadcastOrMulticast(flow.remoteAddress)
+        case .domain(let domain):
+            guard let host = flow.remoteHost else { return false }
+            return DomainName.host(host, isUnder: domain)
+        case .host(let name):
+            guard let host = flow.remoteHost else { return false }
+            return host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == name.lowercased()
+        case .address(let address):
+            guard let lhs = IPAddress.parse(address), let rhs = IPAddress.parse(flow.remoteAddress) else { return false }
+            return lhs == rhs || IPAddress.ipv4(fromMapped: rhs) == lhs
+        case .addressRange(let cidr):
+            guard let range = IPAddress.parseCIDR(cidr), let value = IPAddress.parse(flow.remoteAddress) else { return false }
+            return range.contains(value)
+        }
+    }
+
+    public func specificity(of rule: Rule) -> Int {
+        var score = 0
+        if rule.isPriority { score += 1000 }
+        if !rule.process.isAnyProcess { score += 100 }
+        switch rule.remote {
+        case .host: score += 50
+        case .address: score += 45
+        case .domain: score += 40
+        case .addressRange: score += 30
+        case .localNetwork, .broadcastMulticast: score += 20
+        case .any: break
+        }
+        switch rule.ports {
+        case .single: score += 8
+        case .range: score += 5
+        case .any: break
+        }
+        if rule.ipProtocol != .any { score += 3 }
+        if rule.direction != .any { score += 1 }
+        return score
+    }
+}
+
+/// Uyarıdan kural üretirken seçilen ayrıntı düzeyi ("Domain or Host", "Port and Protocol" ön seçimleri).
+public struct RuleTemplate: Hashable, Sendable {
+    public enum RemoteScope: String, CaseIterable, Sendable { case domain, host, address, any, localNetwork }
+    public enum PortScope: String, CaseIterable, Sendable { case any, portOnly, portAndProtocol }
+
+    public var remoteScope: RemoteScope
+    public var portScope: PortScope
+    public var lifetime: RuleLifetime
+    public var profileID: UUID?
+
+    public init(remoteScope: RemoteScope = .domain, portScope: PortScope = .any, lifetime: RuleLifetime = .forever, profileID: UUID? = nil) {
+        self.remoteScope = remoteScope
+        self.portScope = portScope
+        self.lifetime = lifetime
+        self.profileID = profileID
+    }
+
+    /// Akıştan bir kural türetir. Alan adı istendi ama bilinmiyorsa adres kullanılır.
+    public func rule(for flow: FlowDescriptor, action: RuleAction, origin: RuleOrigin = .alert, approved: Bool, now: Date = Date()) -> Rule {
+        let remote: RemoteSpec
+        switch remoteScope {
+        case .any: remote = .any
+        case .localNetwork: remote = .localNetwork
+        case .address: remote = .address(flow.remoteAddress)
+        case .host: remote = flow.remoteHost.map { .host($0) } ?? .address(flow.remoteAddress)
+        case .domain: remote = flow.remoteHost.map { .domain(DomainName.registrableDomain($0)) } ?? .address(flow.remoteAddress)
+        }
+        let ports: PortSpec = portScope == .any ? .any : flow.remotePort.map { .single($0) } ?? .any
+        let proto: IPProtocol = portScope == .portAndProtocol ? flow.ipProtocol : .any
+        return Rule(
+            process: flow.process, action: action, direction: flow.direction, ipProtocol: proto, ports: ports, remote: remote,
+            lifetime: lifetime, isApproved: approved, profileID: profileID, origin: origin, createdAt: now
+        )
+    }
+}
