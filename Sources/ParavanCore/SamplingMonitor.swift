@@ -76,7 +76,7 @@ public enum SamplingParsers {
         return (address.isEmpty ? "*" : address, port)
     }
 
-    /// `nettop -P -L 1 -x -c -J bytes_in,bytes_out` çıktısı: süreç başına toplam bayt (kümülatif).
+    /// `nettop -P -L 1 -x -J bytes_in,bytes_out -c -s 1` çıktısı: süreç başına toplam bayt (kümülatif).
     public struct ProcessBytes: Hashable, Sendable {
         public var pid: Int32
         public var name: String

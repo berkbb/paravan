@@ -33,8 +33,9 @@ extension AppModel {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
         let nettop = CommandRunner(path: "/usr/bin/nettop")
         async let socketsResult = try? lsof.run(["-i", "-n", "-P", "-F", "pcPn"], timeout: 15)
-        // -c: süreç başlangıcından bu yana toplam sayaçlar; bu kip anında döner (varsayılan fark kipi 5 saniye bekliyor).
-        async let bytesResult = try? nettop.run(["-P", "-L", "1", "-x", "-c", "-J", "bytes_in,bytes_out"], timeout: 15)
+        // -c -s 1 (bu sırayla, -J listesinden sonra): süreç başlangıcından bu yana toplam sayaçlar anında döner; öteki
+        // bayrak düzenleri nettop'u 5 saniye bekletiyor (2026-11-08 ölçümü).
+        async let bytesResult = try? nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out", "-c", "-s", "1"], timeout: 15)
         let sockets = await socketsResult.map { SamplingParsers.parseLsof($0.stdout) } ?? []
         let bytes = await bytesResult.map { SamplingParsers.parseNettop($0.stdout) } ?? []
         let includeLocal = settings.monitorIncludeLocal

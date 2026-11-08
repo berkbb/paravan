@@ -31,7 +31,7 @@
 
 ### Observation mode
 
-When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build without a team identifier, extension not bundled, app outside `/Applications`) or the extension is not running, `AppModel.startMonitoring` samples `lsof -i -n -P -F pcPn` and `nettop -P -L 1 -x -c -J bytes_in,bytes_out` every few seconds. `SamplingState` turns sockets into `ConnectionRecord`s and byte deltas into `TrafficSample`s. Observation never blocks.
+When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build without a team identifier, extension not bundled, app outside `/Applications`) or the extension is not running, `AppModel.startMonitoring` samples `lsof -i -n -P -F pcPn` and `nettop -P -L 1 -x -J bytes_in,bytes_out -c -s 1` every few seconds. `SamplingState` turns sockets into `ConnectionRecord`s and byte deltas into `TrafficSample`s. Observation never blocks.
 
 ### Rule precedence
 
