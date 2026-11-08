@@ -680,3 +680,25 @@
 "settingsCitySection" = "City-Level Locations (optional)";
 "settingsCityUnavailable" = "No city data yet";
 "settingsCityVersion" = "City data";
+
+"groupByCountry" = "By country";
+"groupByProcess" = "By process";
+"groupByServer" = "By server";
+"monitorFloatOnTop" = "Keep window on top";
+"monitorGroupBy" = "Group by";
+"monitorOptions" = "List options";
+"monitorShowLocal" = "Show local network";
+"monitorSortBy" = "Sort by";
+"sortByActivity" = "Activity";
+"sortByName" = "Name";
+"sortByReceived" = "Received";
+"sortBySent" = "Sent";
+"sortByTraffic" = "Total traffic";
+"rangeShortDay" = "1 day";
+"rangeShortFiveHours" = "5 h";
+"rangeShortHour" = "1 h";
+"rangeShortMonth" = "30 days";
+"rangeShortTenMinutes" = "10 min";
+"rangeShortThreeDays" = "3 days";
+"rangeShortTwoMinutes" = "2 min";
+"rangeShortWeek" = "1 week";

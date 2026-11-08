@@ -210,6 +210,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case chartHistoryNote, inspectorCountry, mapDataDate, mapLegendHint, mapLegendTitle, mapLoading, mapMyLocation, mapNoDataMessage, mapNoDataTitle, mapNodeDetail, monitorViewChart, monitorViewList, monitorViewMap, monitorViewMode, settingsAutoLocation, settingsAutoLocationNote, settingsGeoAutoUpdate, settingsGeoCheck, settingsGeoLastChecked, settingsGeoNote, settingsGeoSection, settingsGeoVersion, summaryTopCountries
     case filterActive, filterBarLabel, filterCount, filterDenied, filterIncoming, filterOutgoing, filterReset, filterShadowDenied, filterSinceNow, filterSinceTime, filterUnconfirmed
     case inspectorCity, mapLegendActive, mapLegendCities, mapLegendHintCity, settingsCityBuilding, settingsCityDownload, settingsCityDownloading, settingsCityEnable, settingsCityLicense, settingsCityNote, settingsCityPlaces, settingsCityRemove, settingsCitySection, settingsCityUnavailable, settingsCityVersion
+    case groupByCountry, groupByProcess, groupByServer, monitorFloatOnTop, monitorGroupBy, monitorOptions, monitorShowLocal, monitorSortBy, sortByActivity, sortByName, sortByReceived, sortBySent, sortByTraffic
+    case rangeShortDay, rangeShortFiveHours, rangeShortHour, rangeShortMonth, rangeShortTenMinutes, rangeShortThreeDays, rangeShortTwoMinutes, rangeShortWeek
     case unknown, unknownNetworkAsk, unknownNetworkDeactivate, unknownNetworkKeep
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired

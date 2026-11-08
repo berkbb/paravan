@@ -202,7 +202,7 @@ final class FinderServices: NSObject {
         if let url = urls(from: pasteboard).first {
             let executable = Bundle(url: url)?.executableURL?.path ?? url.path
             let identity = CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
-            AppModel.shared.monitorSelectedProcessKey = identity.matchKey
+            AppModel.shared.selectProcess(identity)
             AppModel.shared.monitorSearchText = identity.displayName
         }
         AppModel.shared.openWindow(WindowID.monitor)

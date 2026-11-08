@@ -58,7 +58,7 @@ struct StatusMenuView: View {
                 FlowLayout(spacing: 6) {
                     ForEach(recent, id: \.matchKey) { process in
                         Button {
-                            model.monitorSelectedProcessKey = process.matchKey
+                            model.selectProcess(process)
                             model.openWindow(WindowID.monitor)
                         } label: {
                             HStack(spacing: 5) {

@@ -86,6 +86,56 @@ enum TrafficUnit: String, CaseIterable, Identifiable {
 }
 
 /// Ağ izleyicinin ana görünümü.
+/// İzleyicinin sol sütunundaki gruplama: süreç, sunucu (alan adı) ya da ülke.
+enum MonitorGrouping: String, CaseIterable, Identifiable {
+    case process, server, country
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .process: .groupByProcess
+        case .server: .groupByServer
+        case .country: .groupByCountry
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .process: "app.badge"
+        case .server: "server.rack"
+        case .country: "flag"
+        }
+    }
+}
+
+/// Sol sütunun sıralaması.
+enum MonitorSorting: String, CaseIterable, Identifiable {
+    case activity, name, traffic, sent, received
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .activity: .sortByActivity
+        case .name: .sortByName
+        case .traffic: .sortByTraffic
+        case .sent: .sortBySent
+        case .received: .sortByReceived
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .activity: "dot.radiowaves.left.and.right"
+        case .name: "textformat.abc"
+        case .traffic: "arrow.up.arrow.down"
+        case .sent: "arrow.up.right"
+        case .received: "arrow.down.left"
+        }
+    }
+}
+
 enum MonitorViewMode: String, CaseIterable, Identifiable {
     case list, chart, map
 
@@ -244,6 +294,9 @@ final class AppSettings {
         static let monitorSamplingInterval = "monitorSamplingInterval"
         static let monitorTimeRange = "monitorTimeRange"
         static let monitorViewMode = "monitorViewMode"
+        static let monitorGrouping = "monitorGrouping"
+        static let monitorSorting = "monitorSorting"
+        static let monitorFloatOnTop = "monitorFloatOnTop"
         static let monitorAutoLocation = "monitorAutoLocation"
         static let geoAutoUpdate = "geoAutoUpdate"
         static let geoLastChecked = "geoLastChecked"
@@ -273,7 +326,7 @@ final class AppSettings {
             filterEnabled, operationMode, showMenuBarIcon, statusIconStyle, statusRateStyle, statusFlashBlocked,
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
-            monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode,
+            monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -337,6 +390,10 @@ final class AppSettings {
     var monitorSamplingInterval: Int { didSet { defaults.set(monitorSamplingInterval, forKey: Key.monitorSamplingInterval) } }
     var monitorTimeRange: TimeRange { didSet { defaults.set(monitorTimeRange.rawValue, forKey: Key.monitorTimeRange) } }
     var monitorViewMode: MonitorViewMode { didSet { defaults.set(monitorViewMode.rawValue, forKey: Key.monitorViewMode) } }
+    var monitorGrouping: MonitorGrouping { didSet { defaults.set(monitorGrouping.rawValue, forKey: Key.monitorGrouping) } }
+    var monitorSorting: MonitorSorting { didSet { defaults.set(monitorSorting.rawValue, forKey: Key.monitorSorting) } }
+    /// İzleyici penceresi öteki pencerelerin üstünde kalsın.
+    var monitorFloatOnTop: Bool { didSet { defaults.set(monitorFloatOnTop, forKey: Key.monitorFloatOnTop) } }
     /// Haritadaki konumum Konum Servisleri'nden alınsın (izin ister); kapalıysa bölge ayarının ülkesi kullanılır.
     var monitorAutoLocation: Bool { didSet { defaults.set(monitorAutoLocation, forKey: Key.monitorAutoLocation) } }
     /// Coğrafi konum verisi (RIR istatistikleri) ayda bir kendiliğinden yenilensin.
@@ -410,6 +467,9 @@ final class AppSettings {
         monitorSamplingInterval = defaults.object(forKey: Key.monitorSamplingInterval) as? Int ?? 2
         monitorTimeRange = TimeRange(rawValue: defaults.string(forKey: Key.monitorTimeRange) ?? "") ?? .lastTenMinutes
         monitorViewMode = MonitorViewMode(rawValue: defaults.string(forKey: Key.monitorViewMode) ?? "") ?? .list
+        monitorGrouping = MonitorGrouping(rawValue: defaults.string(forKey: Key.monitorGrouping) ?? "") ?? .process
+        monitorSorting = MonitorSorting(rawValue: defaults.string(forKey: Key.monitorSorting) ?? "") ?? .activity
+        monitorFloatOnTop = defaults.object(forKey: Key.monitorFloatOnTop) as? Bool ?? false
         monitorAutoLocation = defaults.object(forKey: Key.monitorAutoLocation) as? Bool ?? false
         geoAutoUpdate = defaults.object(forKey: Key.geoAutoUpdate) as? Bool ?? false
         geoLastChecked = defaults.object(forKey: Key.geoLastChecked) as? Date
@@ -467,6 +527,9 @@ final class AppSettings {
         monitorSamplingInterval = 2
         monitorTimeRange = .lastTenMinutes
         monitorViewMode = .list
+        monitorGrouping = .process
+        monitorSorting = .activity
+        monitorFloatOnTop = false
         monitorAutoLocation = false
         geoAutoUpdate = false
         geoLastChecked = nil

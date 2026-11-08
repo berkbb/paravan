@@ -42,7 +42,7 @@ private func specifiers(_ text: String) -> [String] {
         let english = try table("en")
         let other = try table(code)
         let sameEverywhere: Set<String> = [
-            "appName", "buttonOK", "settingsDNS", "logColumnProcess", "notifySilentBody", "dnsTestResult", "rateFormat",
+            "rangeShortTenMinutes", "rangeShortTwoMinutes", "appName", "buttonOK", "settingsDNS", "logColumnProcess", "notifySilentBody", "dnsTestResult", "rateFormat",
             "aboutCopyright", "settingsGeneral", "monitorProcessDetail", "inspectorInformation", "toolbarInspector",
             "columnProtocol", "inspectorProtocol", "columnProcess", "inspectorPID", "unknownNetworkAsk", "summaryTitle",
             "logCategoryDNS", "logCategoryMonitor", "inspectorProfile", "columnPort", "inspectorPorts", "columnRemote",

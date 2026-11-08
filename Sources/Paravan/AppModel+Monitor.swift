@@ -161,10 +161,14 @@ extension AppModel {
         monitorSince = nil
     }
 
-    /// Sürece göre gruplanmış bağlantılar (izleyicinin sol listesi).
-    struct ProcessGroup: Identifiable {
-        var id: String { process.matchKey }
-        var process: ProcessIdentity
+    /// Sol sütunun bir satırı: sürece, sunucuya ya da ülkeye göre toplanmış bağlantılar.
+    struct MonitorGroup: Identifiable {
+        let id: String
+        var title: String
+        /// Süreç gruplamasında süreç (simge ve kurallar için); öteki gruplamalarda nil.
+        var process: ProcessIdentity?
+        /// Ülke gruplamasında ülke kodu (bayrak için).
+        var country: String?
         var records: [ConnectionRecord]
         var bytesIn: Int64 { records.reduce(0) { $0 + $1.bytesIn } }
         var bytesOut: Int64 { records.reduce(0) { $0 + $1.bytesOut } }
@@ -174,19 +178,64 @@ extension AppModel {
         var lastActivity: Date { records.map { $0.endedAt ?? $0.startedAt }.max() ?? .distantPast }
     }
 
-    var processGroups: [ProcessGroup] {
-        var groups: [String: ProcessGroup] = [:]
-        for record in visibleConnections {
-            groups[record.process.matchKey, default: ProcessGroup(process: record.process, records: [])].records.append(record)
-        }
-        return groups.values.sorted { lhs, rhs in
-            if lhs.isActive != rhs.isActive { return lhs.isActive }
-            return lhs.lastActivity > rhs.lastActivity
+    /// Kaydın, seçili gruplamaya göre anahtarı.
+    func groupKey(for record: ConnectionRecord) -> String {
+        switch settings.monitorGrouping {
+        case .process: record.process.matchKey
+        case .server: record.domain.isEmpty ? record.remoteAddress : record.domain
+        case .country: countryCode(for: record.remoteAddress) ?? "??"
         }
     }
 
-    var selectedProcessGroup: ProcessGroup? {
-        processGroups.first { $0.id == monitorSelectedProcessKey }
+    var monitorGroups: [MonitorGroup] {
+        var groups: [String: MonitorGroup] = [:]
+        var order: [String] = []
+        for record in visibleConnections {
+            let key = groupKey(for: record)
+            if groups[key] == nil {
+                let group: MonitorGroup
+                switch settings.monitorGrouping {
+                case .process: group = MonitorGroup(id: key, title: processName(record.process), process: record.process, records: [])
+                case .server: group = MonitorGroup(id: key, title: key, records: [])
+                case .country: group = MonitorGroup(id: key, title: key == "??" ? t(.unknown) : countryName(key), country: key == "??" ? nil : key, records: [])
+                }
+                groups[key] = group
+                order.append(key)
+            }
+            groups[key]?.records.append(record)
+        }
+        let list = order.compactMap { groups[$0] }
+        switch settings.monitorSorting {
+        case .activity:
+            return list.sorted { lhs, rhs in
+                if lhs.isActive != rhs.isActive { return lhs.isActive }
+                return lhs.lastActivity > rhs.lastActivity
+            }
+        case .name:
+            return list.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .traffic:
+            return list.sorted { ($0.bytesIn + $0.bytesOut, $0.records.count) > ($1.bytesIn + $1.bytesOut, $1.records.count) }
+        case .sent:
+            return list.sorted { ($0.bytesOut, $0.bytesIn) > ($1.bytesOut, $1.bytesIn) }
+        case .received:
+            return list.sorted { ($0.bytesIn, $0.bytesOut) > ($1.bytesIn, $1.bytesOut) }
+        }
+    }
+
+    var selectedGroup: MonitorGroup? {
+        monitorGroups.first { $0.id == monitorSelectedGroupKey }
+    }
+
+    /// Seçili gruba düşen görünen bağlantılar (grup yoksa tümü).
+    var groupedConnections: [ConnectionRecord] {
+        guard let key = monitorSelectedGroupKey else { return visibleConnections }
+        return visibleConnections.filter { groupKey(for: $0) == key }
+    }
+
+    /// Durum menüsünden ya da Finder servisinden gelen süreç seçimi: gruplama sürece döner.
+    func selectProcess(_ identity: ProcessIdentity) {
+        settings.monitorGrouping = .process
+        monitorSelectedGroupKey = identity.matchKey
     }
 
     var summary: TrafficSummary {

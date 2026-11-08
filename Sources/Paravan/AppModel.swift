@@ -63,7 +63,8 @@ final class AppModel {
     var monitorFilters: Set<ConnectionFilter> = []
     /// "Şimdiden itibaren": bu andan önce başlayan bağlantılar gizlenir.
     var monitorSince: Date?
-    var monitorSelectedProcessKey: String?
+    /// Sol sütunda seçili grubun anahtarı (gruplamaya göre süreç, sunucu ya da ülke).
+    var monitorSelectedGroupKey: String?
     var showInspector = true
     var editingRule: Rule?
     var presentBlocklistSheet = false

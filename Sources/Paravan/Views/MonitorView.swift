@@ -52,17 +52,6 @@ struct MonitorView: View {
                 .help(settings.t(.monitorViewMode))
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                // Araç çubuğunda seçili aralık okunabilsin diye etiketli menü (düz Picker başlığı boş kalıyordu).
-                Menu {
-                    Picker(settings.t(.monitorTimeRange), selection: Binding(get: { settings.monitorTimeRange }, set: { settings.monitorTimeRange = $0 })) {
-                        ForEach(TimeRange.allCases) { range in Text(settings.t(range.titleKey)).tag(range) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label(settings.t(settings.monitorTimeRange.titleKey), systemImage: "clock")
-                }
-                .help(settings.t(.monitorTimeRange))
-                .accessibilityLabel(settings.t(.monitorTimeRange))
                 Button {
                     model.exportConnections()
                 } label: {
@@ -109,19 +98,23 @@ struct MonitorView: View {
     private var processList: some View {
         @Bindable var model = model
         return VStack(spacing: 0) {
-            List(selection: $model.monitorSelectedProcessKey) {
-                ForEach(model.processGroups) { group in
-                    ProcessCardRow(group: group, selected: model.monitorSelectedProcessKey == group.id)
+            MonitorSidebarHeader()
+            Divider()
+            List(selection: $model.monitorSelectedGroupKey) {
+                ForEach(model.monitorGroups) { group in
+                    GroupCardRow(group: group, selected: model.monitorSelectedGroupKey == group.id)
                         .tag(group.id)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
                         .listRowBackground(Color.clear)
                         .contextMenu {
-                            Button(settings.t(.monitorAllowProcess)) { createProcessRule(group, .allow) }
-                            Button(settings.t(.monitorDenyProcess)) { createProcessRule(group, .deny) }
-                            Divider()
-                            if !group.process.path.isEmpty {
-                                Button(settings.t(.buttonShowInFinder)) { model.revealProcess(group.process) }
+                            if let process = group.process {
+                                Button(settings.t(.monitorAllowProcess)) { createProcessRule(group, .allow) }
+                                Button(settings.t(.monitorDenyProcess)) { createProcessRule(group, .deny) }
+                                Divider()
+                                if !process.path.isEmpty {
+                                    Button(settings.t(.buttonShowInFinder)) { model.revealProcess(process) }
+                                }
                             }
                         }
                 }
@@ -129,7 +122,7 @@ struct MonitorView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .overlay {
-                if model.processGroups.isEmpty {
+                if model.monitorGroups.isEmpty {
                     ContentUnavailableView {
                         Label(settings.t(.monitorEmptyTitle), systemImage: "waveform.path.ecg")
                     } description: {
@@ -148,15 +141,16 @@ struct MonitorView: View {
             }
             .padding(10)
         }
+        .background(WindowLevelAccessor(floating: settings.monitorFloatOnTop))
     }
 
-    private func createProcessRule(_ group: AppModel.ProcessGroup, _ action: RuleAction) {
+    private func createProcessRule(_ group: AppModel.MonitorGroup, _ action: RuleAction) {
         guard let record = group.records.first else { return }
         model.createRule(from: record, action: action, scope: .any)
     }
 
     private var connectionsTable: some View {
-        let records = model.visibleConnections.filter { model.monitorSelectedProcessKey == nil || $0.process.matchKey == model.monitorSelectedProcessKey }
+        let records = model.groupedConnections
         return VStack(spacing: 0) {
             // Hızlı aralık çubuğu: sık kullanılan beş aralık tek tıkla.
             HStack(spacing: 8) {
@@ -169,10 +163,10 @@ struct MonitorView: View {
                 .labelsHidden()
                 .frame(maxWidth: 520)
                 Spacer()
-                if let key = model.monitorSelectedProcessKey, let group = model.processGroups.first(where: { $0.id == key }) {
-                    Chip(text: model.processName(group.process), systemImage: "line.3.horizontal.decrease", tint: Theme.outbound)
+                if let group = model.selectedGroup {
+                    Chip(text: group.title, systemImage: settings.monitorGrouping.systemImage, tint: Theme.outbound)
                     Button {
-                        model.monitorSelectedProcessKey = nil
+                        model.monitorSelectedGroupKey = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
@@ -395,6 +389,21 @@ struct MonitorSummaryView: View {
 }
 
 extension TimeRange {
+    /// Kenar çubuğundaki kısa etiket ("10 dk").
+    var shortTitleKey: LKey {
+        switch self {
+        case .lastTwoMinutes: .rangeShortTwoMinutes
+        case .lastTenMinutes: .rangeShortTenMinutes
+        case .lastHour: .rangeShortHour
+        case .lastFiveHours: .rangeShortFiveHours
+        case .lastDay: .rangeShortDay
+        case .lastThreeDays: .rangeShortThreeDays
+        case .lastWeek: .rangeShortWeek
+        case .lastMonth: .rangeShortMonth
+        case .all: .rangeAll
+        }
+    }
+
     var titleKey: LKey {
         switch self {
         case .lastTwoMinutes: .rangeTwoMinutes
@@ -463,36 +472,134 @@ struct ProcessRuleControl: View {
     }
 }
 
-/// İzleyicinin sol sütunundaki süreç kartı: simge, ad, bağlantı/trafik kapsülleri, izin-ret anahtarı ve etkinlik noktası.
-struct ProcessCardRow: View {
+/// İzleyicinin sol sütunundaki grup kartı: simge (süreç simgesi, bayrak ya da sunucu), ad, bağlantı sayısı, gönderilen/alınan
+/// (renkli metin; kırpılmaz), reddedilen sayısı, süreçlerde izin-ret anahtarı ve etkinlik noktası.
+struct GroupCardRow: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    let group: AppModel.ProcessGroup
+    let group: AppModel.MonitorGroup
     let selected: Bool
 
     var body: some View {
         HStack(spacing: 10) {
-            ProcessIcon(process: group.process, size: 28)
+            icon
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(model.processName(group.process)).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(group.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                     Circle().fill(group.isActive ? Theme.allow : Color.clear).frame(width: 6, height: 6).accessibilityHidden(true)
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: 8) {
                     Chip(text: settings.integer(group.records.count), systemImage: "point.3.connected.trianglepath.dotted")
-                    Chip(text: settings.bytes(group.bytesOut), systemImage: "arrow.up.right", tint: Theme.outbound)
-                    Chip(text: settings.bytes(group.bytesIn), systemImage: "arrow.down.left", tint: Theme.inbound)
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right").font(.caption2.weight(.bold))
+                        Text(settings.bytes(group.bytesOut))
+                    }
+                    .foregroundStyle(Theme.outbound)
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.down.left").font(.caption2.weight(.bold))
+                        Text(settings.bytes(group.bytesIn))
+                    }
+                    .foregroundStyle(Theme.inbound)
                     if group.deniedCount > 0 {
                         Chip(text: settings.integer(group.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny)
                     } else if group.shadowDeniedCount > 0 {
                         Chip(text: settings.integer(group.shadowDeniedCount), systemImage: "xmark.circle", tint: Theme.shadow)
                     }
                 }
+                .font(.caption.monospacedDigit())
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             Spacer(minLength: 4)
-            ProcessRuleControl(process: group.process)
+            if let process = group.process {
+                ProcessRuleControl(process: process)
+            }
         }
         .selectableCard(selected)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let process = group.process {
+            ProcessIcon(process: process, size: 28)
+        } else if let country = group.country {
+            Text(Countries.flag(country)).font(.system(size: 20)).frame(width: 28, height: 28)
+        } else {
+            Image(systemName: "server.rack")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.inbound)
+                .frame(width: 28, height: 28)
+                .background(Theme.inbound.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
+/// Süreç sütununun başlığı: gruplama/sıralama/yerel ağ/üstte tut seçenekleri menüsü ve kısa zaman aralığı menüsü.
+/// (Arama araç çubuğundadır.)
+struct MonitorSidebarHeader: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        HStack(spacing: 8) {
+            Menu {
+                Picker(settings.t(.monitorGroupBy), systemImage: "rectangle.3.group", selection: $settings.monitorGrouping) {
+                    ForEach(MonitorGrouping.allCases) { grouping in
+                        Label(settings.t(grouping.titleKey), systemImage: grouping.systemImage).tag(grouping)
+                    }
+                }
+                .pickerStyle(.menu)
+                Picker(settings.t(.monitorSortBy), systemImage: "arrow.up.arrow.down", selection: $settings.monitorSorting) {
+                    ForEach(MonitorSorting.allCases) { sorting in
+                        Label(settings.t(sorting.titleKey), systemImage: sorting.systemImage).tag(sorting)
+                    }
+                }
+                .pickerStyle(.menu)
+                Divider()
+                Toggle(settings.t(.monitorShowLocal), systemImage: "network", isOn: $settings.monitorIncludeLocal)
+                Toggle(settings.t(.monitorFloatOnTop), systemImage: "macwindow.on.rectangle", isOn: $settings.monitorFloatOnTop)
+            } label: {
+                Label(settings.t(.monitorOptions), systemImage: "slider.horizontal.3")
+            }
+            .menuIndicator(.hidden)
+            .help(settings.t(.monitorOptions))
+            .accessibilityLabel(settings.t(.monitorOptions))
+            .accessibilityIdentifier("paravan.monitor.options")
+            // Etkin gruplama ve sıralama kapsül olarak okunur.
+            Chip(text: settings.t(settings.monitorGrouping.titleKey), systemImage: settings.monitorGrouping.systemImage, tint: Theme.outbound)
+            Spacer(minLength: 4)
+            Menu {
+                Picker(settings.t(.monitorTimeRange), selection: $settings.monitorTimeRange) {
+                    ForEach(TimeRange.allCases) { range in Text(settings.t(range.titleKey)).tag(range) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(settings.t(settings.monitorTimeRange.shortTitleKey), systemImage: "clock")
+            }
+            .menuIndicator(.hidden)
+            .help(settings.t(.monitorTimeRange))
+            .accessibilityLabel(settings.t(.monitorTimeRange))
+            .accessibilityIdentifier("paravan.monitor.timeRange")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .onChange(of: settings.monitorIncludeLocal) { model.pushConfiguration() }
+    }
+}
+
+/// Pencereyi bulup "üstte tut" düzeyini uygular (SwiftUI penceresine NSWindow üzerinden erişim).
+struct WindowLevelAccessor: NSViewRepresentable {
+    let floating: Bool
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            view.window?.level = floating ? .floating : .normal
+        }
     }
 }
 

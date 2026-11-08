@@ -256,12 +256,26 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
         let a = FlowDescriptor(process: identityFor("Chrome"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "a.com", remoteAddress: "1.1.1.1", remotePort: 443)
         let b = FlowDescriptor(process: identityFor("Mail"), pid: 2, direction: .outgoing, ipProtocol: .tcp, remoteHost: "b.com", remoteAddress: "2.2.2.2", remotePort: 993)
         model.handle([.connection(ConnectionRecord(flow: a, outcome: .allowed)), .connection(ConnectionRecord(flow: b, outcome: .denied)), .traffic(flowID: a.id, bytesIn: 500, bytesOut: 100, closed: false), .sample(TrafficSample(date: Date(), bytesIn: 500, bytesOut: 100))])
-        #expect(model.processGroups.count == 2)
+        #expect(model.monitorGroups.count == 2)
         #expect(model.summary.deniedCount == 1 && model.summary.bytesIn == 500)
         #expect(model.traffic.samples.count == 1)
         model.monitorSearchText = "Mail"
-        #expect(model.processGroups.count == 1)
+        #expect(model.monitorGroups.count == 1)
         model.monitorSearchText = ""
+        // Gruplama ve sıralama: sunucuya göre iki grup, trafiğe göre a.com önde; seçim grubun bağlantılarını süzer.
+        model.settings.monitorGrouping = .server
+        model.settings.monitorSorting = .traffic
+        #expect(model.monitorGroups.map(\.title) == ["a.com", "b.com"])
+        #expect(model.monitorGroups.first?.process == nil)
+        model.monitorSelectedGroupKey = "b.com"
+        #expect(model.groupedConnections.map(\.remoteAddress) == ["2.2.2.2"])
+        model.settings.monitorSorting = .name
+        model.settings.monitorGrouping = .country
+        #expect(model.monitorGroups.count >= 1 && model.monitorGroups.allSatisfy { $0.process == nil })
+        model.selectProcess(identityFor("Mail"))
+        #expect(model.settings.monitorGrouping == .process && model.selectedGroup?.title == "Mail")
+        model.settings.monitorSorting = .activity
+        model.monitorSelectedGroupKey = nil
         model.createRule(from: model.connections.records[0], action: .deny, scope: .domain)
         #expect(model.rules.contains { $0.origin == .monitor && $0.remote == .domain("a.com") })
         model.clearConnections()

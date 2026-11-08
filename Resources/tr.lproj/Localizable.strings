@@ -680,3 +680,25 @@
 "settingsCitySection" = "Şehir Düzeyinde Konum (isteğe bağlı)";
 "settingsCityUnavailable" = "Henüz şehir verisi yok";
 "settingsCityVersion" = "Şehir verisi";
+
+"groupByCountry" = "Ülkeye göre";
+"groupByProcess" = "Sürece göre";
+"groupByServer" = "Sunucuya göre";
+"monitorFloatOnTop" = "Pencereyi üstte tut";
+"monitorGroupBy" = "Grupla";
+"monitorOptions" = "Liste seçenekleri";
+"monitorShowLocal" = "Yerel ağı göster";
+"monitorSortBy" = "Sırala";
+"sortByActivity" = "Etkinlik";
+"sortByName" = "Ad";
+"sortByReceived" = "Alınan";
+"sortBySent" = "Gönderilen";
+"sortByTraffic" = "Toplam trafik";
+"rangeShortDay" = "1 gün";
+"rangeShortFiveHours" = "5 sa";
+"rangeShortHour" = "1 sa";
+"rangeShortMonth" = "30 gün";
+"rangeShortTenMinutes" = "10 dk";
+"rangeShortThreeDays" = "3 gün";
+"rangeShortTwoMinutes" = "2 dk";
+"rangeShortWeek" = "1 hafta";
