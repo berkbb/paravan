@@ -160,3 +160,96 @@ struct CountdownRing: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Sıralı liste: ad, toplam ve gönderilen/alınan oranını gösteren ikili çubuk.
+struct TopEntriesList: View {
+    @Environment(AppSettings.self) private var settings
+    let entries: [TrafficSummary.Entry]
+    var emptyText: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if entries.isEmpty {
+                Text(emptyText).font(.caption).foregroundStyle(.tertiary)
+            }
+            let peak = max(1, entries.map { $0.bytesIn + $0.bytesOut }.max() ?? 1)
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(entry.title).font(.callout).lineLimit(1)
+                        Spacer()
+                        Text(settings.bytes(entry.bytesIn + entry.bytesOut)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    DualBar(sent: entry.bytesOut, received: entry.bytesIn, peak: peak)
+                }
+            }
+        }
+    }
+}
+
+/// Gönderilen (menekşe) ve alınan (turkuaz) payını tek çubukta gösterir; uzunluk `peak`e göre.
+struct DualBar: View {
+    let sent: Int64
+    let received: Int64
+    let peak: Int64
+
+    var body: some View {
+        GeometryReader { proxy in
+            let total = sent + received
+            let share = CGFloat(total) / CGFloat(max(1, peak))
+            let sentShare = total > 0 ? CGFloat(sent) / CGFloat(total) : 0
+            HStack(spacing: 1) {
+                Capsule().fill(Theme.outbound).frame(width: max(total > 0 ? 2 : 0, proxy.size.width * share * sentShare))
+                Capsule().fill(Theme.inbound).frame(width: max(total > 0 ? 2 : 0, proxy.size.width * share * (1 - sentShare)))
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Ayarlar bölmesinin başlığı: tonlu simge, ad ve kısa açıklama.
+struct SettingsPaneHeader: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    var tint: Color = Theme.outbound
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 46, height: 46)
+                .background(tint.opacity(0.9), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(.title3, design: .rounded).weight(.bold))
+                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+            }
+            Spacer()
+        }
+        .padding(16)
+        // Uzun açıklama kartın ideal genişliğini büyütmesin (kenar çubuğu kartındaki boş pencere dersi).
+        .frame(minWidth: 300, idealWidth: 600, maxWidth: .infinity)
+        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .padding([.horizontal, .top], 16)
+    }
+}
+
+/// Bağlantı ya da süreç satırının zemini: seçiliyken menekşe vurgulu kart.
+struct SelectableCard: ViewModifier {
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(selected ? Theme.outbound.opacity(0.18) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Theme.outbound.opacity(0.6) : Color.clear, lineWidth: 1))
+    }
+}
+
+extension View {
+    func selectableCard(_ selected: Bool) -> some View { modifier(SelectableCard(selected: selected)) }
+}

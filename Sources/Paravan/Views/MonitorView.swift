@@ -107,51 +107,23 @@ struct MonitorView: View {
         return VStack(spacing: 0) {
             List(selection: $model.monitorSelectedProcessKey) {
                 ForEach(model.processGroups) { group in
-                    HStack(spacing: 8) {
-                        ProcessIcon(process: group.process, size: 20)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(model.processName(group.process)).lineLimit(1)
-                            Text(settings.t(.monitorProcessDetail, group.records.count, settings.bytes(group.bytesOut), settings.bytes(group.bytesIn)))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                    ProcessCardRow(group: group, selected: model.monitorSelectedProcessKey == group.id)
+                        .tag(group.id)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
+                        .listRowBackground(Color.clear)
+                        .contextMenu {
+                            Button(settings.t(.monitorAllowProcess)) { createProcessRule(group, .allow) }
+                            Button(settings.t(.monitorDenyProcess)) { createProcessRule(group, .deny) }
+                            Divider()
+                            if !group.process.path.isEmpty {
+                                Button(settings.t(.buttonShowInFinder)) { model.revealProcess(group.process) }
+                            }
                         }
-                        Spacer()
-                        ProcessRuleControl(process: group.process)
-                        if group.deniedCount > 0 {
-                            Text(settings.integer(group.deniedCount))
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Theme.deny.opacity(0.9), in: Capsule())
-                                .foregroundStyle(.white)
-                                .help(settings.t(.monitorDeniedCount, group.deniedCount))
-                        } else if group.shadowDeniedCount > 0 {
-                            Text(settings.integer(group.shadowDeniedCount))
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Theme.shadow.opacity(0.9), in: Capsule())
-                                .foregroundStyle(.white)
-                                .help(settings.t(.monitorShadowDeniedCount, group.shadowDeniedCount))
-                        }
-                        Circle()
-                            .fill(group.isActive ? Color.green : Color.clear)
-                            .frame(width: 7, height: 7)
-                            .accessibilityHidden(true)
-                    }
-                    .tag(group.id)
-                    .contextMenu {
-                        Button(settings.t(.monitorAllowProcess)) { createProcessRule(group, .allow) }
-                        Button(settings.t(.monitorDenyProcess)) { createProcessRule(group, .deny) }
-                        Divider()
-                        if !group.process.path.isEmpty {
-                            Button(settings.t(.buttonShowInFinder)) { model.revealProcess(group.process) }
-                        }
-                    }
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .overlay {
                 if model.processGroups.isEmpty {
                     ContentUnavailableView {
@@ -181,64 +153,62 @@ struct MonitorView: View {
 
     private var connectionsTable: some View {
         let records = model.visibleConnections.filter { model.monitorSelectedProcessKey == nil || $0.process.matchKey == model.monitorSelectedProcessKey }
-        return Table(records, selection: $selectedRecord) {
-            TableColumn(settings.t(.columnState)) { record in
-                if record.shadowOutcome == .denied, record.outcome != .denied {
-                    // Gölge süzme: gözlem kipinde kurallar uygulansaydı reddedilecekti.
-                    Image(systemName: "xmark.circle")
-                        .foregroundStyle(Color.orange)
-                        .help(settings.t(.stateShadowDenied))
-                        .accessibilityLabel(settings.t(.stateShadowDenied))
-                } else {
-                    Image(systemName: record.outcome == .denied ? "xmark.circle.fill" : record.outcome == .pending ? "questionmark.circle" : record.isOpen ? "circle.fill" : "circle")
-                        .foregroundStyle(record.outcome == .denied ? Color.red : record.outcome == .pending ? Color.orange : record.isOpen ? Color.green : Color.secondary)
-                        .accessibilityLabel(settings.t(record.outcome == .denied ? .stateDenied : record.outcome == .pending ? .statePending : record.isOpen ? .stateOpen : .stateClosed))
+        return VStack(spacing: 0) {
+            // Hızlı aralık çubuğu: sık kullanılan beş aralık tek tıkla.
+            HStack(spacing: 8) {
+                Picker(settings.t(.monitorTimeRange), selection: Binding(get: { settings.monitorTimeRange }, set: { settings.monitorTimeRange = $0 })) {
+                    ForEach([TimeRange.lastTwoMinutes, .lastTenMinutes, .lastHour, .lastDay, .all]) { range in
+                        Text(settings.t(range.titleKey)).tag(range)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 520)
+                Spacer()
+                if let key = model.monitorSelectedProcessKey, let group = model.processGroups.first(where: { $0.id == key }) {
+                    Chip(text: model.processName(group.process), systemImage: "line.3.horizontal.decrease", tint: Theme.outbound)
+                    Button {
+                        model.monitorSelectedProcessKey = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(settings.t(.monitorClearFilter))
+                }
+                Text(settings.t(.connectionsFormat, settings.integer(records.count))).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
+            List(records, selection: $selectedRecord) { record in
+                ConnectionRow(record: record, selected: selectedRecord == record.id)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                    .listRowBackground(Color.clear)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: ConnectionRecord.ID.self) { ids in
+                if let id = ids.first, let record = model.connections.records.first(where: { $0.id == id }) {
+                    Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }
+                    Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }
+                    Divider()
+                    Button(settings.t(.monitorCopyEndpoint)) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), forType: .string)
+                    }
+                    if !record.process.path.isEmpty {
+                        Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
+                    }
                 }
             }
-            .width(28)
-            TableColumn(settings.t(.columnProcess)) { record in
-                HStack(spacing: 6) {
-                    ProcessIcon(process: record.process, size: 16)
-                    Text(record.process.displayName).lineLimit(1)
-                }
-            }
-            .width(min: 120, ideal: 160)
-            TableColumn(settings.t(.columnRemote)) { record in
-                Text(record.remoteDisplay).lineLimit(1).truncationMode(.middle)
-            }
-            .width(min: 160, ideal: 240)
-            TableColumn(settings.t(.columnPort)) { record in
-                Text(record.remotePort.map(String.init) ?? "–").monospacedDigit()
-            }
-            .width(60)
-            TableColumn(settings.t(.columnProtocol)) { record in
-                Text(record.ipProtocol.shortName)
-            }
-            .width(60)
-            TableColumn(settings.t(.columnSent)) { record in
-                Text(settings.bytes(record.bytesOut)).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .width(80)
-            TableColumn(settings.t(.columnReceived)) { record in
-                Text(settings.bytes(record.bytesIn)).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .width(80)
-            TableColumn(settings.t(.columnTime)) { record in
-                Text(settings.date(record.startedAt)).foregroundStyle(.secondary)
-            }
-            .width(min: 120, ideal: 150)
-        }
-        .contextMenu(forSelectionType: ConnectionRecord.ID.self) { ids in
-            if let id = ids.first, let record = model.connections.records.first(where: { $0.id == id }) {
-                Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }
-                Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }
-                Divider()
-                Button(settings.t(.monitorCopyEndpoint)) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), forType: .string)
-                }
-                if !record.process.path.isEmpty {
-                    Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
+            .overlay {
+                if records.isEmpty {
+                    ContentUnavailableView {
+                        Label(settings.t(.monitorEmptyTitle), systemImage: "point.3.connected.trianglepath.dotted")
+                    } description: {
+                        Text(settings.t(.monitorEmptyMessage))
+                    }
                 }
             }
         }
@@ -277,7 +247,6 @@ struct MonitorSummaryView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color(nsColor: .controlBackgroundColor))
     }
 
     @ViewBuilder
@@ -301,16 +270,25 @@ struct MonitorSummaryView: View {
                 StatTile(title: settings.t(.tileProcesses), value: settings.integer(summary.processCount), systemImage: "app.badge", tint: Theme.outbound)
             }
         }
-        GroupBox(settings.t(.summaryTopProcesses)) {
-            topList(summary.topProcesses)
+        PanelCard(tint: Theme.outbound) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t(.summaryTopProcesses)).font(.headline)
+                TopEntriesList(entries: summary.topProcesses, emptyText: settings.t(.summaryNone))
+            }
         }
-        GroupBox(settings.t(.summaryTopDomains)) {
-            topList(summary.topDomains)
+        PanelCard(tint: Theme.inbound) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t(.summaryTopDomains)).font(.headline)
+                TopEntriesList(entries: summary.topDomains, emptyText: settings.t(.summaryNone))
+            }
         }
-        GroupBox(settings.t(.summaryTopCountries)) {
-            topList(summary.topCountries.map { entry in
-                TrafficSummary.Entry(key: entry.key, title: Countries.flag(entry.key) + " " + model.countryName(entry.key), bytesIn: entry.bytesIn, bytesOut: entry.bytesOut, connectionCount: entry.connectionCount)
-            })
+        PanelCard(tint: .secondary) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t(.summaryTopCountries)).font(.headline)
+                TopEntriesList(entries: summary.topCountries.map { entry in
+                    TrafficSummary.Entry(key: entry.key, title: Countries.flag(entry.key) + " " + model.countryName(entry.key), bytesIn: entry.bytesIn, bytesOut: entry.bytesOut, connectionCount: entry.connectionCount)
+                }, emptyText: settings.t(.summaryNone))
+            }
         }
     }
 
@@ -475,5 +453,102 @@ struct ProcessRuleControl: View {
         model.rules.append(rule)
         model.documentChanged()
         model.showToast(settings.t(.toastRuleCreated, process.displayName))
+    }
+}
+
+/// İzleyicinin sol sütunundaki süreç kartı: simge, ad, bağlantı/trafik kapsülleri, izin-ret anahtarı ve etkinlik noktası.
+struct ProcessCardRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let group: AppModel.ProcessGroup
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProcessIcon(process: group.process, size: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(model.processName(group.process)).font(.callout.weight(.semibold)).lineLimit(1)
+                    Circle().fill(group.isActive ? Theme.allow : Color.clear).frame(width: 6, height: 6).accessibilityHidden(true)
+                }
+                HStack(spacing: 4) {
+                    Chip(text: settings.integer(group.records.count), systemImage: "point.3.connected.trianglepath.dotted")
+                    Chip(text: settings.bytes(group.bytesOut), systemImage: "arrow.up.right", tint: Theme.outbound)
+                    Chip(text: settings.bytes(group.bytesIn), systemImage: "arrow.down.left", tint: Theme.inbound)
+                    if group.deniedCount > 0 {
+                        Chip(text: settings.integer(group.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny)
+                    } else if group.shadowDeniedCount > 0 {
+                        Chip(text: settings.integer(group.shadowDeniedCount), systemImage: "xmark.circle", tint: Theme.shadow)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            ProcessRuleControl(process: group.process)
+        }
+        .selectableCard(selected)
+    }
+}
+
+/// Bağlantı satırı: solda karar şeridi, süreç simgesi, hedef ve ülke, bağlantı noktası, ikili bayt çubuğu, zaman.
+struct ConnectionRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let record: ConnectionRecord
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(stripe)
+                .frame(width: 4, height: 30)
+                .accessibilityLabel(stateText)
+            ProcessIcon(process: record.process, size: 20)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(record.process.displayName).font(.callout.weight(.medium)).lineLimit(1)
+                    Image(systemName: record.direction == .incoming ? "arrow.down.left" : "arrow.up.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Text(record.remoteDisplay).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                HStack(spacing: 4) {
+                    if let code = model.countryCode(for: record.remoteAddress) {
+                        Chip(text: Countries.flag(code) + " " + model.countryName(code))
+                    }
+                    if let port = record.remotePort {
+                        Chip(text: "\(record.ipProtocol.shortName) \(port)", systemImage: "number")
+                    }
+                    if record.remoteHost != nil {
+                        Chip(text: record.remoteAddress)
+                    }
+                    if record.shadowOutcome == .denied, record.outcome != .denied {
+                        Chip(text: settings.t(.tileShadowDenied), systemImage: "xmark.circle", tint: Theme.shadow)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(settings.bytes(record.bytesOut)).foregroundStyle(Theme.outbound)
+                    Text(settings.bytes(record.bytesIn)).foregroundStyle(Theme.inbound)
+                }
+                .font(.caption.monospacedDigit())
+                Text(settings.date(record.startedAt)).font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(width: 150, alignment: .trailing)
+        }
+        .selectableCard(selected)
+    }
+
+    private var stripe: Color {
+        if record.outcome == .denied { return Theme.deny }
+        if record.outcome == .pending { return Theme.caution }
+        if record.shadowOutcome == .denied { return Theme.shadow }
+        return record.isOpen ? Theme.allow : Theme.allow.opacity(0.35)
+    }
+
+    private var stateText: String {
+        if record.outcome == .denied { return settings.t(.stateDenied) }
+        if record.outcome == .pending { return settings.t(.statePending) }
+        if record.shadowOutcome == .denied { return settings.t(.stateShadowDenied) }
+        return settings.t(record.isOpen ? .stateOpen : .stateClosed)
     }
 }

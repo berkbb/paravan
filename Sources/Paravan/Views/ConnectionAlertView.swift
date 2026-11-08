@@ -128,10 +128,9 @@ struct ConnectionAlertView: View {
         }
         .padding(18)
         .frame(width: 540)
-        .background(.thickMaterial)
-        .overlay(alignment: .top) {
-            Rectangle().fill(Theme.heroGradient).frame(height: 3).accessibilityHidden(true)
-        }
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.heroGradient, lineWidth: 2))
+        .padding(6)
         .onAppear {
             lifetime = settings.alertLifetime
             remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
