@@ -165,26 +165,32 @@ struct FlowLayout: Layout {
 /// Menü çubuğu simgesi: son saniyelerin trafiğini gösteren canlı çubuklar (üst yarı gönderilen, alt yarı alınan) ya da
 /// kalkan; yanında çalışma kipi işareti; engellenen bağlantıda kısa süre kırmızı kalkan, izleme kapalıysa uyarı.
 struct StatusMenuLabel: View {
-    let state: StatusIconState
-    let rates: (inbound: Double, outbound: Double)
-    let history: TrafficHistory
+    let model: AppModel
     let settings: AppSettings
 
+    /// Mini eğrinin penceresi ve kova sayısı: 60 saniye, 2 saniyelik kovalar (her örnekte bir kova kayar).
+    static let sparkWindow: TimeInterval = 60
+    static let sparkBuckets = 30
+
     var body: some View {
-        let text = rateText
-        if let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: settings.statusRateStyle == .colored) {
-            Image(nsImage: image).accessibilityLabel(accessibilityText)
+        // Model burada okunur ki her örnekte (2 sn) etiket yeniden çizilsin; simge böylece canlı kayar.
+        let state = model.statusIconState
+        let rates = model.currentRates
+        let history = model.traffic
+        let text = rateText(rates)
+        if let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: settings.statusRateStyle == .colored, now: model.lastSampleDate ?? Date()) {
+            Image(nsImage: image).accessibilityLabel(accessibilityText(state, text))
         } else {
-            Image(systemName: "shield").accessibilityLabel(accessibilityText)
+            Image(systemName: "shield").accessibilityLabel(accessibilityText(state, text))
         }
     }
 
-    private var rateText: String? {
+    private func rateText(_ rates: (inbound: Double, outbound: Double)) -> String? {
         guard settings.statusRateStyle != .off else { return nil }
         return settings.rate(rates.outbound) + " " + settings.rate(rates.inbound)
     }
 
-    private var accessibilityText: String {
+    private func accessibilityText(_ state: StatusIconState, _ rateText: String?) -> String {
         settings.t(.appName) + ", " + settings.t(state.operationMode.titleKey) + (rateText.map { ", " + $0 } ?? "")
     }
 
@@ -193,7 +199,7 @@ struct StatusMenuLabel: View {
 
     /// Simge 18 pt yüksekliğinde çizilir: son 12 saniyenin aynalı mini eğrisi (üst gönderilen, alt alınan), yanında kip
     /// noktası ve isteğe bağlı hızlar. Tek renkli biçimler şablon resimdir (menü çubuğunun rengini alır).
-    @MainActor static func render(state: StatusIconState, style: StatusIconStyle, showsMode: Bool, history: TrafficHistory, text: String?, colored: Bool) -> NSImage? {
+    @MainActor static func render(state: StatusIconState, style: StatusIconStyle, showsMode: Bool, history: TrafficHistory, text: String?, colored: Bool, now: Date = Date()) -> NSImage? {
         let height: CGFloat = 18
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         let textSize = text.map { ($0 as NSString).size(withAttributes: [.font: font]) } ?? .zero
@@ -216,22 +222,24 @@ struct StatusMenuLabel: View {
                 x += glyphWidth + 4
             }
             if sparkWidth > 0 {
-                let buckets = history.buckets(count: 12, window: 12)
+                // Karekök ölçek: küçük trafik de görünür, tepeler simgeyi doldurmaz.
+                let buckets = history.buckets(count: sparkBuckets, window: sparkWindow, now: now)
                 let peak = max(1, buckets.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
+                func scaled(_ value: Int64) -> CGFloat { CGFloat((Double(value) / Double(peak)).squareRoot()) }
                 let mid = height / 2
                 let step = sparkWidth / CGFloat(buckets.count - 1)
                 func path(_ values: [CGFloat], sign: CGFloat) -> NSBezierPath {
                     let shape = NSBezierPath()
                     shape.move(to: NSPoint(x: x, y: mid))
                     for (index, value) in values.enumerated() {
-                        shape.line(to: NSPoint(x: x + CGFloat(index) * step, y: mid + sign * max(0.8, value * (mid - 1.5))))
+                        shape.line(to: NSPoint(x: x + CGFloat(index) * step, y: mid + sign * max(value > 0 ? 1.2 : 0.6, value * (mid - 1.5))))
                     }
                     shape.line(to: NSPoint(x: x + sparkWidth, y: mid))
                     shape.close()
                     return shape
                 }
-                let outs = buckets.map { CGFloat($0.bytesOut) / CGFloat(peak) }
-                let ins = buckets.map { CGFloat($0.bytesIn) / CGFloat(peak) }
+                let outs = buckets.map { scaled($0.bytesOut) }
+                let ins = buckets.map { scaled($0.bytesIn) }
                 (isTemplate ? ink : outboundColor).setFill()
                 path(outs, sign: 1).fill()
                 (isTemplate ? ink.withAlphaComponent(0.55) : inboundColor).setFill()

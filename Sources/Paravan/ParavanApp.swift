@@ -68,7 +68,7 @@ struct ParavanApp: App {
                 .environment(settings)
                 .task { await model.launch() }
         } label: {
-            StatusMenuLabel(state: model.statusIconState, rates: model.currentRates, history: model.traffic, settings: settings)
+            StatusMenuLabel(model: model, settings: settings)
         }
         .menuBarExtraStyle(.window)
     }
