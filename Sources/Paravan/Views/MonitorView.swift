@@ -48,10 +48,17 @@ struct MonitorView: View {
                 .help(settings.t(.monitorViewMode))
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Picker(settings.t(.monitorTimeRange), selection: Binding(get: { settings.monitorTimeRange }, set: { settings.monitorTimeRange = $0 })) {
-                    ForEach(TimeRange.allCases) { range in Text(settings.t(range.titleKey)).tag(range) }
+                // Araç çubuğunda seçili aralık okunabilsin diye etiketli menü (düz Picker başlığı boş kalıyordu).
+                Menu {
+                    Picker(settings.t(.monitorTimeRange), selection: Binding(get: { settings.monitorTimeRange }, set: { settings.monitorTimeRange = $0 })) {
+                        ForEach(TimeRange.allCases) { range in Text(settings.t(range.titleKey)).tag(range) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(settings.t(settings.monitorTimeRange.titleKey), systemImage: "clock")
                 }
                 .help(settings.t(.monitorTimeRange))
+                .accessibilityLabel(settings.t(.monitorTimeRange))
                 Button {
                     model.exportConnections()
                 } label: {
@@ -116,7 +123,7 @@ struct MonitorView: View {
                                 .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(Color.red.opacity(0.8), in: Capsule())
+                                .background(Theme.deny.opacity(0.9), in: Capsule())
                                 .foregroundStyle(.white)
                                 .help(settings.t(.monitorDeniedCount, group.deniedCount))
                         } else if group.shadowDeniedCount > 0 {
@@ -124,7 +131,7 @@ struct MonitorView: View {
                                 .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(Color.orange.opacity(0.8), in: Capsule())
+                                .background(Theme.shadow.opacity(0.9), in: Capsule())
                                 .foregroundStyle(.white)
                                 .help(settings.t(.monitorShadowDeniedCount, group.shadowDeniedCount))
                         }
@@ -283,19 +290,16 @@ struct MonitorSummaryView: View {
             totalPill(settings.bytes(summary.bytesOut), outbound: true)
             totalPill(settings.bytes(summary.bytesIn), outbound: false)
         }
-        GroupBox(settings.t(.summaryConnections)) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(settings.t(.summaryDenied, summary.deniedCount), systemImage: "xmark.circle")
-                Label(settings.t(.summaryUnconfirmed, summary.unconfirmedCount), systemImage: "questionmark.circle")
-                Label(settings.t(.summaryIncoming, summary.incomingCount), systemImage: "arrow.down.left.circle")
-                if model.monitorMode == .sampling {
-                    Label(settings.t(.summaryShadowDenied, summary.shadowDeniedCount), systemImage: "xmark.circle")
-                        .foregroundStyle(.orange)
-                        .help(settings.t(.shadowHelp))
-                }
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            StatTile(title: settings.t(.tileDenied), value: settings.integer(summary.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny)
+            StatTile(title: settings.t(.summaryUnconfirmedTitle), value: settings.integer(summary.unconfirmedCount), systemImage: "questionmark.circle", tint: Theme.caution)
+            StatTile(title: settings.t(.summaryIncomingTitle), value: settings.integer(summary.incomingCount), systemImage: "arrow.down.left.circle", tint: Theme.inbound)
+            if model.monitorMode == .sampling {
+                StatTile(title: settings.t(.tileShadowDenied), value: settings.integer(summary.shadowDeniedCount), systemImage: "xmark.circle", tint: Theme.shadow)
+                    .help(settings.t(.shadowHelp))
+            } else {
+                StatTile(title: settings.t(.tileProcesses), value: settings.integer(summary.processCount), systemImage: "app.badge", tint: Theme.outbound)
             }
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         GroupBox(settings.t(.summaryTopProcesses)) {
             topList(summary.topProcesses)
@@ -318,7 +322,7 @@ struct MonitorSummaryView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
-        .background((outbound ? TrafficGraphView.outboundColor : TrafficGraphView.inboundColor).opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+        .background((outbound ? Theme.outbound : Theme.inbound).opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityLabel(settings.t(outbound ? .graphSent : .graphReceived) + " " + text)
     }
 

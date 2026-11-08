@@ -21,49 +21,57 @@ struct ConnectionAlertView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
-                ProcessIcon(process: flow.process, size: 48)
+                ProcessIcon(process: flow.process, size: 52)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
-                        .font(.title3.weight(.semibold))
+                        .font(.system(.title3, design: .rounded).weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(subline)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if flow.process.signingIdentifier == nil {
-                        Label(settings.t(.alertUnsignedWarning), systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                    HStack(spacing: 6) {
+                        if flow.process.signingIdentifier == nil {
+                            Chip(text: settings.t(.alertUnsignedWarning), systemImage: "exclamationmark.triangle.fill", tint: Theme.caution)
+                        }
+                        if model.pendingFlows.count > 1 {
+                            Chip(text: settings.t(.alertQueued, model.pendingFlows.count - 1), systemImage: "tray.full")
+                        }
                     }
                 }
                 Spacer(minLength: 0)
-                if model.pendingFlows.count > 1 {
-                    Text(settings.t(.alertQueued, model.pendingFlows.count - 1))
-                        .font(.caption2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.2), in: Capsule())
+                if let remaining, !countdownCancelled {
+                    Button {
+                        countdownCancelled = true
+                    } label: {
+                        CountdownRing(remaining: remaining, total: settings.alertAutoConfirmSeconds, tint: settings.alertAutoConfirmAction == .allow ? Theme.allow : Theme.deny)
+                    }
+                    .buttonStyle(.plain)
+                    .help(settings.t(settings.alertAutoConfirmAction == .allow ? .alertAutoAllow : .alertAutoDeny, remaining))
+                    .accessibilityLabel(settings.t(settings.alertAutoConfirmAction == .allow ? .alertAutoAllow : .alertAutoDeny, remaining))
                 }
             }
 
-            GlassEffectContainer(spacing: 8) {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Picker(settings.t(.inspectorLifetime), selection: $lifetime) {
-                            ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
-                        }
-                        .labelsHidden()
-                        .disabled(once)
-                        Picker(settings.t(.inspectorRemote), selection: $remoteScope) {
-                            Text(settings.t(.remoteDomain, DomainName.registrableDomain(flow.remoteHost ?? flow.remoteAddress))).tag(RuleTemplate.RemoteScope.domain)
-                            if let host = flow.remoteHost { Text(settings.t(.remoteHost, host)).tag(RuleTemplate.RemoteScope.host) }
-                            Text(settings.t(.remoteAddress, flow.remoteAddress)).tag(RuleTemplate.RemoteScope.address)
-                            if IPAddress.isLocal(flow.remoteAddress) { Text(settings.t(.remoteLocalNetwork)).tag(RuleTemplate.RemoteScope.localNetwork) }
-                            Text(settings.t(.remoteAny)).tag(RuleTemplate.RemoteScope.any)
-                        }
-                        .labelsHidden()
-                        .disabled(once)
+            // Kapsam: bölümlü denetim (açılır menü değil)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t(.alertScopeLabel)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Picker(settings.t(.alertScopeLabel), selection: $remoteScope) {
+                    Text(DomainName.registrableDomain(flow.remoteHost ?? flow.remoteAddress)).tag(RuleTemplate.RemoteScope.domain)
+                    if let host = flow.remoteHost { Text(host).tag(RuleTemplate.RemoteScope.host) }
+                    Text(flow.remoteAddress).tag(RuleTemplate.RemoteScope.address)
+                    if IPAddress.isLocal(flow.remoteAddress) { Text(settings.t(.remoteLocalNetwork)).tag(RuleTemplate.RemoteScope.localNetwork) }
+                    Text(settings.t(.remoteAny)).tag(RuleTemplate.RemoteScope.any)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .disabled(once)
+                HStack(spacing: 10) {
+                    Picker(settings.t(.inspectorLifetime), selection: $lifetime) {
+                        ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
                     }
+                    .labelsHidden()
+                    .frame(maxWidth: 190)
+                    .disabled(once)
                     if showDetails || settings.alertDetailLevel != .standard {
                         Picker(settings.t(.inspectorPorts), selection: $portScope) {
                             Text(settings.t(.portAnyAndProtocol)).tag(RuleTemplate.PortScope.any)
@@ -75,12 +83,14 @@ struct ConnectionAlertView: View {
                         .labelsHidden()
                         .disabled(once)
                     }
+                    Spacer()
                     Toggle(settings.t(.alertOnce), isOn: $once)
                         .toggleStyle(.checkbox)
                         .font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .padding(12)
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
 
             if showDetails {
                 details
@@ -95,25 +105,33 @@ struct ConnectionAlertView: View {
                 .buttonStyle(.glass)
                 .keyboardShortcut("d", modifiers: [])
                 Spacer()
-                if let remaining, !countdownCancelled {
-                    Button(settings.t(settings.alertAutoConfirmAction == .allow ? .alertAutoAllow : .alertAutoDeny, remaining)) {
-                        countdownCancelled = true
-                    }
-                    .buttonStyle(.glass)
-                    .font(.caption)
+                Button {
+                    deny()
+                } label: {
+                    Label(settings.t(.ruleDeny).capitalized(with: settings.locale), systemImage: "xmark")
+                        .frame(minWidth: 110)
                 }
-                Button(settings.t(.ruleDeny)) { deny() }
-                    .buttonStyle(.glass)
-                    .tint(.red)
-                    .keyboardShortcut(settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command))
-                Button(settings.t(.ruleAllow)) { allow() }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
+                .buttonStyle(.glassProminent)
+                .tint(Theme.deny)
+                .keyboardShortcut(settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command))
+                Button {
+                    allow()
+                } label: {
+                    Label(settings.t(.ruleAllow).capitalized(with: settings.locale), systemImage: "checkmark")
+                        .frame(minWidth: 110)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.allow)
+                .keyboardShortcut(settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
             }
+            .controlSize(.large)
         }
         .padding(18)
-        .frame(width: 520)
+        .frame(width: 540)
         .background(.thickMaterial)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.heroGradient).frame(height: 3).accessibilityHidden(true)
+        }
         .onAppear {
             lifetime = settings.alertLifetime
             remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope

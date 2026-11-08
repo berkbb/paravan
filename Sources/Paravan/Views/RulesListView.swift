@@ -32,6 +32,7 @@ struct RulesListView: View {
             }
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
         .overlay {
             if groups.isEmpty {
                 ContentUnavailableView {
@@ -88,7 +89,7 @@ struct RulesListView: View {
     }
 }
 
-/// Bölüm başlığı: süreç simgesi, adı ve kural sayısı.
+/// Bölüm başlığı: süreç simgesi, adı, imza durumu ve kural sayısı; kart görünümlü.
 struct ProcessHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -96,91 +97,92 @@ struct ProcessHeader: View {
     let count: Int
 
     var body: some View {
-        HStack(spacing: 8) {
-            ProcessIcon(process: process, size: 20)
-            Text(model.processName(process))
-                .font(.headline)
-            if process.isAppleSystem, !process.isAnyAppleProcess {
-                Image(systemName: "apple.logo")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help(settings.t(.processAppleHelp))
-                    .accessibilityLabel(settings.t(.processAppleHelp))
+        HStack(spacing: 10) {
+            ProcessIcon(process: process, size: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.processName(process))
+                    .font(.system(.headline, design: .rounded))
+                if !process.isAnyProcess, !process.isAnyAppleProcess {
+                    Text(process.teamIdentifier.map { settings.t(.alertSignedBy, $0) } ?? (process.isAppleSystem ? settings.t(.alertSignedByApple) : settings.t(.alertUnsignedWarning)))
+                        .font(.caption2)
+                        .foregroundStyle(process.signingIdentifier == nil && !process.isAppleSystem ? Theme.caution : .secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer()
-            Text(settings.t(.ruleCount, count))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Chip(text: settings.t(.ruleCount, count), tint: .secondary)
         }
         .textCase(nil)
+        .padding(.vertical, 4)
     }
 }
 
-/// Tek kural satırı: onay noktası, etkin kutusu, karar simgesi, özet ve etiketler.
+/// Tek kural satırı: solda karar şeridi, etkin kutusu, kapsüllerle yön/hedef/bağlantı noktası/süre ve etiketler.
 struct RuleRow: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     let rule: Rule
 
     var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(rule.isApproved ? Color.clear : Color.accentColor)
-                .frame(width: 8, height: 8)
-                .help(rule.isApproved ? "" : settings.t(.ruleUnapprovedHelp))
-                .accessibilityHidden(rule.isApproved)
-                .accessibilityLabel(settings.t(.ruleUnapprovedHelp))
+        HStack(spacing: 10) {
+            VerdictStripe(action: rule.action, isEnabled: rule.isEnabled)
             Toggle(isOn: Binding(get: { rule.isEnabled }, set: { model.setEnabled($0, for: [rule.id]) })) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .accessibilityLabel(settings.t(.ruleEnable))
-            Image(systemName: rule.action == .allow ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(rule.action == .allow ? Color.green : Color.red)
-                .accessibilityLabel(settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny))
-            if rule.direction == .incoming {
-                Image(systemName: "arrow.down.left.circle")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(settings.t(.ruleIncoming))
+            Text(settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny).capitalized(with: settings.locale))
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Theme.tint(for: rule.action).opacity(rule.isEnabled ? 1 : 0.5))
+                .frame(width: 70, alignment: .leading)
+            Image(systemName: rule.direction == .incoming ? "arrow.down.left" : rule.direction == .any ? "arrow.left.arrow.right" : "arrow.up.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(settings.t(rule.direction == .incoming ? .directionIncoming : rule.direction == .any ? .directionAny : .directionOutgoing))
+            Chip(text: model.remoteDescription(rule.remote), systemImage: remoteSymbol, tint: rule.isEnabled ? Theme.inbound : .secondary)
+            if rule.ports != .any {
+                Chip(text: settings.t(.rulePort, rule.ports.text), systemImage: "number")
             }
-            Text(model.ruleSummary(rule))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(rule.isEnabled ? .primary : .secondary)
+            if rule.ipProtocol != .any {
+                Chip(text: rule.ipProtocol.shortName)
+            }
             Spacer()
+            if !rule.isApproved {
+                Chip(text: settings.t(.scopeUnapproved), systemImage: "circle.inset.filled", tint: .accentColor)
+                    .help(settings.t(.ruleUnapprovedHelp))
+            }
             if rule.isPriority {
-                Image(systemName: "arrow.up.circle")
-                    .foregroundStyle(.orange)
+                Image(systemName: "arrow.up.circle.fill")
+                    .foregroundStyle(Theme.caution)
                     .help(settings.t(.ruleMakePriority))
                     .accessibilityLabel(settings.t(.ruleMakePriority))
             }
+            if rule.lifetime.isTemporary {
+                Chip(text: model.lifetimeTitle(rule.lifetime), systemImage: "hourglass", tint: Theme.caution)
+            }
+            if let profile = model.profiles.first(where: { $0.id == rule.profileID }) {
+                Chip(text: profile.name, systemImage: "person.crop.circle", tint: Theme.outbound)
+            }
+            if let blocklist = model.blocklists.first(where: { $0.id == rule.groupID }) {
+                Chip(text: blocklist.name, systemImage: "shield.lefthalf.filled")
+            }
             if rule.isLocked {
                 Image(systemName: "lock.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
                     .help(settings.t(.ruleLockedHelp))
                     .accessibilityLabel(settings.t(.ruleLockedHelp))
             }
-            if rule.lifetime.isTemporary {
-                Label(model.lifetimeTitle(rule.lifetime), systemImage: "hourglass")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .labelStyle(.titleAndIcon)
-            }
-            if let profile = model.profiles.first(where: { $0.id == rule.profileID }) {
-                Text(profile.name)
-                    .font(.caption)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-            }
-            if let blocklist = model.blocklists.first(where: { $0.id == rule.groupID }) {
-                Text(blocklist.name)
-                    .font(.caption)
-                    .lineLimit(1)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.15), in: Capsule())
-            }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
+        .opacity(rule.isEnabled ? 1 : 0.7)
+    }
+
+    private var remoteSymbol: String {
+        switch rule.remote {
+        case .any: "globe"
+        case .localNetwork: "house"
+        case .broadcastMulticast: "dot.radiowaves.left.and.right"
+        case .domain, .host: "network"
+        case .address, .addressRange: "number.square"
+        }
     }
 }
 

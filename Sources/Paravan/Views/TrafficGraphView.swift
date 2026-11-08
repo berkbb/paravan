@@ -2,7 +2,8 @@
 import ParavanCore
 import SwiftUI
 
-/// Gönderilen (yukarı, mor) ve alınan (aşağı, mavi) trafiğin çubuk grafiği; tek renkli biçim de desteklenir.
+/// Aynalı alan grafiği: gönderilen trafik eksenin üstünde menekşe, alınan trafik altında turkuaz, yumuşak eğrilerle.
+/// Tek renkli biçimde iki yüzey gri tonlarıdır.
 struct TrafficGraphView: View {
     let history: TrafficHistory
     var window: TimeInterval = 300
@@ -11,31 +12,28 @@ struct TrafficGraphView: View {
     var showsLabels = true
     @Environment(AppSettings.self) private var settings
 
-    static let outboundColor = Color(red: 0.78, green: 0.35, blue: 0.95)
-    static let inboundColor = Color(red: 0.25, green: 0.55, blue: 1.0)
+    static let outboundColor = Theme.outbound
+    static let inboundColor = Theme.inbound
 
     var body: some View {
         let samples = history.buckets(count: buckets, window: window)
         let peak = max(1, samples.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
         VStack(alignment: .leading, spacing: 4) {
             GeometryReader { proxy in
-                let width = proxy.size.width / CGFloat(buckets)
                 let half = proxy.size.height / 2
-                Canvas { context, size in
-                    let midline = Path(CGRect(x: 0, y: half - 0.5, width: size.width, height: 1))
-                    context.fill(midline, with: .color(.secondary.opacity(0.3)))
-                    for (index, sample) in samples.enumerated() {
-                        let x = CGFloat(index) * width + width * 0.2
-                        let barWidth = max(1, width * 0.6)
-                        let up = CGFloat(sample.bytesOut) / CGFloat(peak) * (half - 2)
-                        let down = CGFloat(sample.bytesIn) / CGFloat(peak) * (half - 2)
-                        if up > 0 {
-                            context.fill(Path(roundedRect: CGRect(x: x, y: half - up, width: barWidth, height: up), cornerRadius: 1), with: .color(colored ? Self.outboundColor : .secondary))
-                        }
-                        if down > 0 {
-                            context.fill(Path(roundedRect: CGRect(x: x, y: half, width: barWidth, height: down), cornerRadius: 1), with: .color(colored ? Self.inboundColor : .secondary.opacity(0.7)))
-                        }
+                let width = proxy.size.width
+                let upper = Self.area(values: samples.map { Double($0.bytesOut) / Double(peak) }, width: width, baseline: half, amplitude: -(half - 2))
+                let lower = Self.area(values: samples.map { Double($0.bytesIn) / Double(peak) }, width: width, baseline: half, amplitude: half - 2)
+                ZStack {
+                    upper.fill(LinearGradient(colors: [(colored ? Self.outboundColor : Color.secondary).opacity(0.75), (colored ? Self.outboundColor : Color.secondary).opacity(0.15)], startPoint: .top, endPoint: .bottom))
+                    upper.stroke(colored ? Self.outboundColor : Color.secondary, lineWidth: 1.5)
+                    lower.fill(LinearGradient(colors: [(colored ? Self.inboundColor : Color.secondary).opacity(0.15), (colored ? Self.inboundColor : Color.secondary).opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    lower.stroke(colored ? Self.inboundColor : Color.secondary.opacity(0.7), lineWidth: 1.5)
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: half))
+                        path.addLine(to: CGPoint(x: width, y: half))
                     }
+                    .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -60,9 +58,26 @@ struct TrafficGraphView: View {
             }
         }
     }
-}
 
-extension TrafficGraphView {
+    /// Değerleri (0…1) yumuşak bir eğriyle çizip eksene kapatır; `amplitude` negatifse eğri eksenin üstüne çıkar.
+    static func area(values: [Double], width: CGFloat, baseline: CGFloat, amplitude: CGFloat) -> Path {
+        var path = Path()
+        guard values.count > 1, width > 0 else { return path }
+        let step = width / CGFloat(values.count - 1)
+        let points = values.enumerated().map { CGPoint(x: CGFloat($0.offset) * step, y: baseline + CGFloat($0.element) * amplitude) }
+        path.move(to: CGPoint(x: 0, y: baseline))
+        path.addLine(to: points[0])
+        for index in 1..<points.count {
+            let previous = points[index - 1], current = points[index]
+            let control1 = CGPoint(x: (previous.x + current.x) / 2, y: previous.y)
+            let control2 = CGPoint(x: (previous.x + current.x) / 2, y: current.y)
+            path.addCurve(to: current, control1: control1, control2: control2)
+        }
+        path.addLine(to: CGPoint(x: width, y: baseline))
+        path.closeSubpath()
+        return path
+    }
+
     /// Grafiğin köşesindeki tepe değer etiketi (en yüksek kovanın toplamı).
     func peakLabel(_ text: String, color: Color) -> some View {
         Text(text)
@@ -83,13 +98,13 @@ struct RatePill: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: outbound ? "arrow.up" : "arrow.down").font(.caption.weight(.bold))
+            Image(systemName: outbound ? "arrow.up.right" : "arrow.down.left").font(.caption.weight(.bold))
             Text(settings.rate(rate)).font(.callout.monospacedDigit().weight(.semibold))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
-        .background((outbound ? TrafficGraphView.outboundColor : TrafficGraphView.inboundColor).opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+        .background((outbound ? Theme.outbound : Theme.inbound).opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityLabel(settings.t(outbound ? .graphSent : .graphReceived) + " " + settings.rate(rate))
     }
 }

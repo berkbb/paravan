@@ -30,11 +30,11 @@ struct MapMonitorView: View {
             Map(position: $position, selection: $selectedCountry) {
                 ForEach(nodes) { node in
                     MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
-                        .stroke(node.active ? TrafficGraphView.outboundColor.opacity(0.9) : Color.white.opacity(0.45), style: StrokeStyle(lineWidth: node.active ? 3 : 1.5, lineCap: .round))
+                        .stroke(node.active ? Theme.outbound.opacity(0.95) : Theme.inbound.opacity(0.55), style: StrokeStyle(lineWidth: node.active ? 3 : 1.5, lineCap: .round))
                     Annotation(model.countryName(node.code), coordinate: node.coordinate) {
                         ZStack {
                             Circle()
-                                .fill(node.denied > 0 ? Color.red.opacity(0.85) : Color.white.opacity(0.9))
+                                .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
                                 .frame(width: size(for: node.bytes, peak: peak), height: size(for: node.bytes, peak: peak))
                                 .shadow(radius: 3)
                             Text(Countries.flag(node.code)).font(.system(size: 11))
