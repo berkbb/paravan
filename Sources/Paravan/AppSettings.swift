@@ -247,6 +247,8 @@ final class AppSettings {
         static let monitorAutoLocation = "monitorAutoLocation"
         static let geoAutoUpdate = "geoAutoUpdate"
         static let geoLastChecked = "geoLastChecked"
+        static let geoCityEnabled = "geoCityEnabled"
+        static let geoCityLastChecked = "geoCityLastChecked"
         // Güvenlik
         static let securityLockEditing = "securityLockEditing"
         static let securityDenyUnsigned = "securityDenyUnsigned"
@@ -272,7 +274,7 @@ final class AppSettings {
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode,
-            monitorAutoLocation, geoAutoUpdate, geoLastChecked,
+            monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -340,6 +342,9 @@ final class AppSettings {
     /// Coğrafi konum verisi (RIR istatistikleri) ayda bir kendiliğinden yenilensin.
     var geoAutoUpdate: Bool { didSet { defaults.set(geoAutoUpdate, forKey: Key.geoAutoUpdate) } }
     var geoLastChecked: Date? { didSet { defaults.set(geoLastChecked, forKey: Key.geoLastChecked) } }
+    /// Şehir düzeyinde konum (isteğe bağlı, ~85 MB indirme); varsayılan kapalıdır.
+    var geoCityEnabled: Bool { didSet { defaults.set(geoCityEnabled, forKey: Key.geoCityEnabled) } }
+    var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
 
     // MARK: Güvenlik
     /// Kural ve ayar düzenlemesi kilitli; açmak için yönetici doğrulaması (Touch ID / parola) gerekir.
@@ -408,6 +413,8 @@ final class AppSettings {
         monitorAutoLocation = defaults.object(forKey: Key.monitorAutoLocation) as? Bool ?? false
         geoAutoUpdate = defaults.object(forKey: Key.geoAutoUpdate) as? Bool ?? false
         geoLastChecked = defaults.object(forKey: Key.geoLastChecked) as? Date
+        geoCityEnabled = defaults.object(forKey: Key.geoCityEnabled) as? Bool ?? false
+        geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
         securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
         securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
@@ -463,6 +470,8 @@ final class AppSettings {
         monitorAutoLocation = false
         geoAutoUpdate = false
         geoLastChecked = nil
+        geoCityEnabled = false
+        geoCityLastChecked = nil
         securityLockEditing = false
         securityDenyUnsigned = true
         securityVerifyServerNames = true
@@ -565,6 +574,11 @@ final class AppSettings {
     func date(_ value: Date?) -> String {
         guard let value else { return "" }
         return value.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+
+    /// Yalnızca saat (süzgeç çubuğundaki "14:32 sonrası").
+    func time(_ value: Date) -> String {
+        value.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
     }
 
     func relative(_ value: Date?, now: Date = Date()) -> String {

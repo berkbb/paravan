@@ -343,6 +343,51 @@ private struct MonitorSettingsView: View {
                     Text(settings.t(.settingsGeoSection))
                 }
                 Section {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Toggle(settings.t(.settingsCityEnable), isOn: $settings.geoCityEnabled)
+                            .onChange(of: settings.geoCityEnabled) { _, enabled in
+                                if enabled { model.updateCityDatabaseIfDue() }
+                            }
+                        Text(settings.t(.settingsCityNote, CityDatabase.approximateDownloadMegabytes)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 10) {
+                        Button(settings.t(model.cityDatabase == nil ? .settingsCityDownload : .settingsGeoCheck)) { Task { await model.downloadCityDatabase() } }
+                            .disabled(model.cityUpdating || !settings.geoCityEnabled)
+                        if model.cityDatabase != nil {
+                            Button(settings.t(.settingsCityRemove), role: .destructive) { model.removeCityDatabase() }
+                                .disabled(model.cityUpdating)
+                        }
+                        if model.cityUpdating {
+                            if let progress = model.cityProgress {
+                                ProgressView(value: progress).frame(width: 120)
+                                Text(settings.t(.settingsCityBuilding, settings.percent(progress))).font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                ProgressView().controlSize(.small)
+                                Text(settings.t(.settingsCityDownloading)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } else if let error = model.cityUpdateError {
+                            Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.caution).lineLimit(2)
+                        }
+                    }
+                    LabeledContent(settings.t(.settingsCityVersion)) {
+                        if let database = model.cityDatabase {
+                            Text(settings.t(.settingsCityPlaces, settings.integer(database.places.count)) + " · " + (database.builtAt.map { settings.date($0) } ?? settings.t(.unknown)))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(settings.t(.settingsCityUnavailable)).foregroundStyle(.secondary)
+                        }
+                    }
+                    // CC BY 4.0: veri sağlayıcısına atıf ve lisans bağlantısı.
+                    HStack(spacing: 6) {
+                        Link(CityDatabase.attributionText, destination: CityDatabase.attributionURL)
+                        Text("·").foregroundStyle(.tertiary)
+                        Link(settings.t(.settingsCityLicense), destination: CityDatabase.licenseURL)
+                    }
+                    .font(.footnote)
+                } header: {
+                    Text(settings.t(.settingsCitySection))
+                }
+                Section {
                     Picker(settings.t(.settingsSamplingInterval), selection: $settings.monitorSamplingInterval) {
                         ForEach([1, 2, 5, 10], id: \.self) { Text(settings.t(.secondsFormat, $0)).tag($0) }
                     }

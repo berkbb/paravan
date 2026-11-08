@@ -3,62 +3,51 @@ import MapKit
 import ParavanCore
 import SwiftUI
 
-/// Harita görünümü: konumumdan bağlantıların gittiği ülkelere kavisli hatlar; her ülke düğümünün boyutu trafiğine göre.
-/// Veri ülke düzeyindedir (RIR kayıtları); şehir gösterilmez.
+/// Harita görünümü: konumumdan bağlantıların gittiği yerlere kavisli hatlar. Yer, isteğe bağlı şehir veritabanı açıksa
+/// şehir, yoksa ülke merkezidir. Açık bağlantıların hattı boyunca ışık noktaları akar (giden: bana doğru değil, hedefe;
+/// gelen: hedeften bana), yeni görülen düğümler halkayla dalgalanır. Düğüm boyutu trafiğine göredir.
 struct MapMonitorView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var position: MapCameraPosition = .automatic
-    @State private var selectedCountry: String?
+    @State private var selectedNode: String?
 
-    /// Ülke düğümü: kod, toplam baytlar, bağlantı sayısı, reddedilen sayısı.
+    /// Harita düğümü: yer, toplam baytlar, bağlantı sayısı, reddedilen sayısı, açık/yeni durumu.
     struct Node: Identifiable {
-        let code: String
-        let coordinate: CLLocationCoordinate2D
-        var bytes: Int64
-        var connections: Int
-        var denied: Int
-        var active: Bool
-        var id: String { code }
+        let id: String
+        let location: MapLocation
+        var bytes: Int64 = 0
+        var connections = 0
+        var denied = 0
+        var active = false
+        var incoming = false
+        var recent = false
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) }
     }
 
+    /// Hat boyunca akan ışık noktası.
+    struct Pulse: Identifiable {
+        let id: String
+        let coordinate: CLLocationCoordinate2D
+        let incoming: Bool
+    }
+
+    static let pulsePeriod: TimeInterval = 2.6
+    static let maxPulses = 40
+    static let recentWindow: TimeInterval = 12
+
     var body: some View {
-        let nodes = nodes()
         let home = CLLocationCoordinate2D(latitude: model.homeCoordinate.latitude, longitude: model.homeCoordinate.longitude)
-        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
-        ZStack(alignment: .bottomLeading) {
-            Map(position: $position, selection: $selectedCountry) {
-                ForEach(nodes) { node in
-                    MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
-                        .stroke(node.active ? Theme.outbound.opacity(0.95) : Theme.inbound.opacity(0.55), style: StrokeStyle(lineWidth: node.active ? 3 : 1.5, lineCap: .round))
-                    Annotation(model.countryName(node.code), coordinate: node.coordinate) {
-                        ZStack {
-                            Circle()
-                                .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
-                                .frame(width: size(for: node.bytes, peak: peak), height: size(for: node.bytes, peak: peak))
-                                .shadow(radius: 3)
-                            Text(Countries.flag(node.code)).font(.system(size: 11))
-                        }
-                        .accessibilityLabel(model.countryName(node.code))
-                    }
-                    .tag(node.code)
-                }
-                Annotation(settings.t(.mapMyLocation), coordinate: home) {
-                    Image(systemName: "laptopcomputer")
-                        .font(.system(size: 14, weight: .semibold))
-                        .padding(7)
-                        .background(Color.white.opacity(0.95), in: Circle())
-                        .foregroundStyle(.black)
-                        .shadow(radius: 3)
-                        .accessibilityLabel(settings.t(.mapMyLocation))
+        // Düğümler saniyede bir yeniden hesaplanır; ışık noktaları yalnızca açık bağlantı varken akar (12 kare/sn).
+        TimelineView(.periodic(from: .now, by: 1)) { tick in
+            let nodes = nodes(now: tick.date)
+            let hasActive = nodes.contains(where: \.active)
+            TimelineView(.animation(minimumInterval: 1 / 12, paused: !hasActive)) { frame in
+                ZStack(alignment: .bottomLeading) {
+                    map(nodes: nodes, home: home, pulses: pulses(nodes: nodes, home: home, date: frame.date))
+                    legend(nodes: nodes)
                 }
             }
-            .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
-            .mapControls {
-                MapZoomStepper()
-                MapCompass()
-            }
-            legend(nodes: nodes)
         }
         .overlay {
             if model.geoDatabase?.isEmpty ?? true {
@@ -78,18 +67,77 @@ struct MapMonitorView: View {
         .accessibilityIdentifier("paravan.monitor.map")
     }
 
-    private func nodes() -> [Node] {
+    private func map(nodes: [Node], home: CLLocationCoordinate2D, pulses: [Pulse]) -> some View {
+        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
+        return Map(position: $position, selection: $selectedNode) {
+            ForEach(nodes) { node in
+                let tint = node.incoming ? Theme.inbound : Theme.outbound
+                MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
+                    .stroke(tint.opacity(node.active ? 0.95 : 0.4), style: StrokeStyle(lineWidth: node.active ? 2.5 : 1.2, lineCap: .round))
+                Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
+                    NodeMarker(node: node, size: size(for: node.bytes, peak: peak))
+                        .accessibilityLabel(model.mapTitle(node.location))
+                }
+                .tag(node.id)
+            }
+            ForEach(pulses) { pulse in
+                Annotation(coordinate: pulse.coordinate) {
+                    Circle()
+                        .fill(pulse.incoming ? Theme.inbound : Theme.outbound)
+                        .frame(width: 7, height: 7)
+                        .shadow(color: (pulse.incoming ? Theme.inbound : Theme.outbound).opacity(0.9), radius: 4)
+                        .accessibilityHidden(true)
+                } label: {
+                    EmptyView()
+                }
+                .annotationTitles(.hidden)
+            }
+            Annotation(settings.t(.mapMyLocation), coordinate: home) {
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(7)
+                    .background(Color.white.opacity(0.95), in: Circle())
+                    .foregroundStyle(.black)
+                    .shadow(radius: 3)
+                    .accessibilityLabel(settings.t(.mapMyLocation))
+            }
+        }
+        .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .mapControls {
+            MapZoomStepper()
+            MapCompass()
+        }
+    }
+
+    /// Görünen bağlantılar yere göre toplanır.
+    private func nodes(now: Date) -> [Node] {
         var table: [String: Node] = [:]
+        let recentCutoff = now.addingTimeInterval(-Self.recentWindow)
         for record in model.visibleConnections {
-            guard let code = model.countryCode(for: record.remoteAddress), let center = Countries.coordinate(for: code) else { continue }
-            var node = table[code] ?? Node(code: code, coordinate: CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude), bytes: 0, connections: 0, denied: 0, active: false)
+            guard let location = model.mapLocation(for: record.remoteAddress) else { continue }
+            var node = table[location.key] ?? Node(id: location.key, location: location)
             node.bytes += record.totalBytes
             node.connections += 1
             if record.outcome == .denied { node.denied += 1 }
             if record.isOpen { node.active = true }
-            table[code] = node
+            if record.direction == .incoming { node.incoming = true }
+            if record.startedAt >= recentCutoff { node.recent = true }
+            table[location.key] = node
         }
         return table.values.sorted { $0.bytes > $1.bytes }
+    }
+
+    /// Açık bağlantısı olan en yoğun düğümler için hat üzerindeki anlık nokta; her düğüm farklı evrede başlar.
+    private func pulses(nodes: [Node], home: CLLocationCoordinate2D, date: Date) -> [Pulse] {
+        let time = date.timeIntervalSinceReferenceDate
+        return nodes.lazy.filter(\.active).prefix(Self.maxPulses).map { node in
+            let offset = Double(abs(node.id.hashValue % 1000)) / 1000
+            let phase = ((time / Self.pulsePeriod) + offset).truncatingRemainder(dividingBy: 1)
+            let points = Self.arc(from: home, to: node.coordinate)
+            let index = Int(phase * Double(points.count - 1))
+            let point = node.incoming ? points[points.count - 1 - index] : points[index]
+            return Pulse(id: "pulse-" + node.id, coordinate: point, incoming: node.incoming)
+        }
     }
 
     private func size(for bytes: Int64, peak: Int64) -> CGFloat {
@@ -116,21 +164,65 @@ struct MapMonitorView: View {
     }
 
     private func legend(nodes: [Node]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(settings.t(.mapLegendTitle, nodes.count)).font(.caption.weight(.semibold))
-            if let selected = selectedCountry, let node = nodes.first(where: { $0.code == selected }) {
-                Text("\(Countries.flag(node.code)) \(model.countryName(node.code))").font(.caption)
+        let cities = model.usesCityData
+        let activeCount = nodes.filter(\.active).count
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(settings.t(cities ? .mapLegendCities : .mapLegendTitle, nodes.count)).font(.caption.weight(.semibold))
+                if activeCount > 0 {
+                    Chip(text: settings.t(.mapLegendActive, activeCount), systemImage: "dot.radiowaves.left.and.right", tint: Theme.allow)
+                }
+            }
+            if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
+                Text("\(Countries.flag(node.location.country)) \(model.mapTitle(node.location))").font(.caption)
                 Text(settings.t(.mapNodeDetail, node.connections, settings.bytes(node.bytes), node.denied)).font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text(settings.t(.mapLegendHint)).font(.caption2).foregroundStyle(.secondary)
+                Text(settings.t(cities ? .mapLegendHintCity : .mapLegendHint)).font(.caption2).foregroundStyle(.secondary)
             }
-            if let date = model.geoDatabase?.downloadedAt {
+            if cities {
+                // CC BY 4.0: veri sağlayıcısına atıf.
+                Link(destination: CityDatabase.attributionURL) {
+                    Text(CityDatabase.attributionText).font(.caption2).underline()
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(CityDatabase.attributionText)
+            } else if let date = model.geoDatabase?.downloadedAt {
                 Text(settings.t(.mapDataDate, settings.date(date))).font(.caption2).foregroundStyle(.tertiary)
             }
         }
+        .frame(maxWidth: 300, alignment: .leading)
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .padding(12)
+    }
+}
+
+/// Düğüm işareti: trafiğe göre daire, bayrak; reddedilen varsa gül rengi; yeni düğümde dışa doğru dalgalanan halka,
+/// açık bağlantıda yeşim kenar.
+private struct NodeMarker: View {
+    let node: MapMonitorView.Node
+    let size: CGFloat
+    @State private var ripple = false
+
+    var body: some View {
+        ZStack {
+            if node.recent {
+                Circle()
+                    .stroke((node.incoming ? Theme.inbound : Theme.outbound).opacity(ripple ? 0 : 0.8), lineWidth: 2)
+                    .frame(width: size, height: size)
+                    .scaleEffect(ripple ? 2.4 : 1)
+                    .onAppear {
+                        withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { ripple = true }
+                    }
+            }
+            Circle()
+                .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
+                .frame(width: size, height: size)
+                .overlay(Circle().strokeBorder(node.active ? Theme.allow : Color.clear, lineWidth: 2))
+                .shadow(radius: 3)
+            Text(Countries.flag(node.location.country)).font(.system(size: 11))
+        }
+        .accessibilityHidden(true)
     }
 }
 

@@ -60,5 +60,29 @@ import Testing
         #expect(footer.fitting.width <= 320)
         #expect(sidebar.colors > 3 && sidebar.fitting.width <= 320)
         #expect(content.colors > 6 && content.fitting.width.isFinite && content.fitting.height.isFinite)
+
+        // Süzgeç çubuğu tek satıra sığmalı ve kapsülleri çizmeli; harita görünümü boş kalmamalı.
+        model.monitorMode = .sampling
+        model.toggleMonitorFilter(.denied)
+        model.toggleMonitorSinceNow()
+        let filterBar = Self.render(MonitorFilterBar().environment(model).environment(settings), size: NSSize(width: 880, height: 44))
+        // Akış düzeni genişliğe göre sarar: 880 pt önerildiğinde tek satır (≤ 44 pt) olmalı.
+        let barHost = NSHostingView(rootView: MonitorFilterBar().environment(model).environment(settings).frame(width: 880))
+        let barHeight = barHost.fittingSize.height
+        print("RENDER filterBar=\(filterBar) height@880=\(barHeight)")
+        #expect(filterBar.colors > 4 && barHeight <= 44)
+        let map = Self.render(MapMonitorView().environment(model).environment(settings), size: NSSize(width: 800, height: 500))
+        #expect(map.fitting.width.isFinite && map.fitting.height.isFinite)
+
+        // Menü çubuğu simgesi: 60 saniyelik pencere, örnek varken eğri çizilir ve resim şablon değildir (renkli biçim).
+        var history = TrafficHistory()
+        let now = Date()
+        for second in stride(from: 58, through: 0, by: -2) {
+            history.append(TrafficSample(date: now.addingTimeInterval(-Double(second)), bytesIn: Int64(second * 100), bytesOut: Int64((60 - second) * 50)))
+        }
+        let image = try #require(StatusMenuLabel.render(state: model.statusIconState, style: .coloredBars, showsMode: true, history: history, text: nil, colored: true, now: now))
+        #expect(image.size.height == 18 && image.size.width >= 26 && !image.isTemplate)
+        let later = try #require(StatusMenuLabel.render(state: model.statusIconState, style: .coloredBars, showsMode: true, history: history, text: nil, colored: true, now: now.addingTimeInterval(10)))
+        #expect(later.tiffRepresentation != image.tiffRepresentation)
     }
 }

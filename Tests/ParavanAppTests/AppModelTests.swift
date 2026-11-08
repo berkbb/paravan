@@ -268,6 +268,40 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
         #expect(model.connections.records.isEmpty)
     }
 
+    @Test func monitorFiltersAndSinceNow() throws {
+        let (model, defaults, folder) = try makeModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let a = FlowDescriptor(process: identityFor("Chrome"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "a.com", remoteAddress: "1.1.1.1", remotePort: 443)
+        let b = FlowDescriptor(process: identityFor("Mail"), pid: 2, direction: .incoming, ipProtocol: .tcp, remoteHost: "b.com", remoteAddress: "2.2.2.2", remotePort: 993)
+        model.handle([.connection(ConnectionRecord(flow: a, outcome: .allowed)), .connection(ConnectionRecord(flow: b, outcome: .denied))])
+        #expect(model.visibleConnections.count == 2 && model.rangeConnectionCount == 2)
+        #expect(!model.hasMonitorFilters)
+        model.toggleMonitorFilter(.denied)
+        #expect(model.visibleConnections.map(\.remoteAddress) == ["2.2.2.2"])
+        // Yön süzgeçleri birbirini dışlar.
+        model.toggleMonitorFilter(.incoming)
+        model.toggleMonitorFilter(.outgoing)
+        #expect(model.monitorFilters == [.denied, .outgoing])
+        #expect(model.visibleConnections.isEmpty && model.rangeConnectionCount == 2)
+        model.resetMonitorFilters()
+        #expect(model.visibleConnections.count == 2 && !model.hasMonitorFilters)
+        // "Şimdiden itibaren": önceki bağlantılar gizlenir, sonrakiler görünür.
+        model.toggleMonitorSinceNow()
+        #expect(model.monitorSince != nil && model.visibleConnections.isEmpty)
+        var late = ConnectionRecord(flow: FlowDescriptor(process: identityFor("Chrome"), pid: 1, direction: .outgoing, ipProtocol: .udp, remoteHost: "c.com", remoteAddress: "3.3.3.3", remotePort: 53), outcome: .allowed)
+        late.startedAt = Date().addingTimeInterval(1)
+        model.handle([.connection(late)])
+        #expect(model.visibleConnections.map(\.remoteAddress) == ["3.3.3.3"])
+        model.toggleMonitorSinceNow()
+        #expect(model.monitorSince == nil && model.visibleConnections.count == 3)
+        // Şehir verisi kapalıyken yer yok, ülke merkezi var (veritabanı yüklüyse).
+        #expect(model.place(for: "8.8.8.8") == nil)
+        #expect(!model.usesCityData)
+    }
+
     @Test func viewsRender() throws {
         let (model, defaults, folder) = try makeModel()
         defer {

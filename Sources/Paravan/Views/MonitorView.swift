@@ -16,19 +16,23 @@ struct MonitorView: View {
             processList
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 400)
         } detail: {
-            HStack(spacing: 0) {
-                Group {
-                    switch settings.monitorViewMode {
-                    case .list: connectionsTable
-                    case .chart: ChartMonitorView()
-                    case .map: MapMonitorView()
+            VStack(spacing: 0) {
+                MonitorFilterBar()
+                Divider()
+                HStack(spacing: 0) {
+                    Group {
+                        switch settings.monitorViewMode {
+                        case .list: connectionsTable
+                        case .chart: ChartMonitorView()
+                        case .map: MapMonitorView()
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if showSummary {
-                    Divider()
-                    MonitorSummaryView(selectedRecord: selectedRecord.flatMap { id in model.connections.records.first { $0.id == id } })
-                        .frame(width: 300)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if showSummary {
+                        Divider()
+                        MonitorSummaryView(selectedRecord: selectedRecord.flatMap { id in model.connections.records.first { $0.id == id } })
+                            .frame(width: 300)
+                    }
                 }
             }
         }
@@ -333,6 +337,9 @@ struct MonitorSummaryView: View {
                 if let host = record.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), record.remoteAddress)
                 if let code = model.countryCode(for: record.remoteAddress) { row(settings.t(.inspectorCountry), Countries.flag(code) + " " + model.countryName(code)) }
+                if let place = model.place(for: record.remoteAddress), !place.city.isEmpty {
+                    row(settings.t(.inspectorCity), place.region.isEmpty ? place.city : place.city + ", " + place.region)
+                }
                 row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
@@ -510,8 +517,8 @@ struct ConnectionRow: View {
                     Text(record.remoteDisplay).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 HStack(spacing: 4) {
-                    if let code = model.countryCode(for: record.remoteAddress) {
-                        Chip(text: Countries.flag(code) + " " + model.countryName(code))
+                    if let location = model.mapLocation(for: record.remoteAddress) {
+                        Chip(text: Countries.flag(location.country) + " " + model.mapTitle(location))
                     }
                     if let port = record.remotePort {
                         Chip(text: "\(record.ipProtocol.shortName) \(port)", systemImage: "number")
@@ -550,5 +557,66 @@ struct ConnectionRow: View {
         if record.outcome == .pending { return settings.t(.statePending) }
         if record.shadowOutcome == .denied { return settings.t(.stateShadowDenied) }
         return settings.t(record.isOpen ? .stateOpen : .stateClosed)
+    }
+}
+
+/// Süzgeç çubuğu: reddedilen / gölge ret / onaysız / gelen / giden / açık / "şimdiden itibaren" kapsülleri, sıfırlama ve
+/// "görünen / aralıktaki" sayısı. Süzgeçler liste, grafik ve haritaya birlikte uygulanır.
+struct MonitorFilterBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let visible = model.visibleConnections.count
+        let total = model.rangeConnectionCount
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .foregroundStyle(model.hasMonitorFilters ? Theme.outbound : Color.secondary)
+                .accessibilityHidden(true)
+            FlowLayout(spacing: 6) {
+                chip(.denied, key: .filterDenied, symbol: "xmark.octagon", tint: Theme.deny)
+                if model.monitorMode == .sampling {
+                    chip(.shadowDenied, key: .filterShadowDenied, symbol: "xmark.circle", tint: Theme.shadow)
+                }
+                chip(.unconfirmed, key: .filterUnconfirmed, symbol: "questionmark.circle", tint: Theme.caution)
+                chip(.incoming, key: .filterIncoming, symbol: "arrow.down.left", tint: Theme.inbound)
+                chip(.outgoing, key: .filterOutgoing, symbol: "arrow.up.right", tint: Theme.outbound)
+                chip(.active, key: .filterActive, symbol: "dot.radiowaves.left.and.right", tint: Theme.allow)
+                ToggleChip(
+                    title: model.monitorSince.map { settings.t(.filterSinceTime, settings.time($0)) } ?? settings.t(.filterSinceNow),
+                    systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90", tint: .secondary, isOn: model.monitorSince != nil
+                ) {
+                    model.toggleMonitorSinceNow()
+                }
+                .help(settings.t(.filterSinceNow))
+            }
+            Spacer(minLength: 8)
+            if model.hasMonitorFilters {
+                Button {
+                    model.resetMonitorFilters()
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(settings.t(.filterReset))
+                .accessibilityLabel(settings.t(.filterReset))
+            }
+            Text(settings.t(.filterCount, settings.integer(visible), settings.integer(total)))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(settings.t(.filterBarLabel))
+        .accessibilityIdentifier("paravan.monitor.filters")
+    }
+
+    private func chip(_ filter: ConnectionFilter, key: LKey, symbol: String, tint: Color) -> some View {
+        ToggleChip(title: settings.t(key), systemImage: symbol, tint: tint, isOn: model.monitorFilters.contains(filter)) {
+            model.toggleMonitorFilter(filter)
+        }
+        .accessibilityIdentifier("paravan.monitor.filter." + filter.rawValue)
     }
 }

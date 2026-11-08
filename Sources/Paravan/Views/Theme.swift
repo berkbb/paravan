@@ -253,3 +253,28 @@ struct SelectableCard: ViewModifier {
 extension View {
     func selectableCard(_ selected: Bool) -> some View { modifier(SelectableCard(selected: selected)) }
 }
+
+/// Açılıp kapanan süzgeç kapsülü: açıkken dolu renkli, kapalıyken ince kenarlı. İzleyicinin süzgeç çubuğu bunu kullanır.
+struct ToggleChip: View {
+    let title: String
+    var systemImage: String?
+    var tint: Color = Theme.outbound
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let systemImage { Image(systemName: systemImage).font(.caption2.weight(.bold)) }
+                Text(title).font(.caption.weight(isOn ? .semibold : .regular)).lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(isOn ? tint.opacity(0.9) : tint.opacity(0.10), in: Capsule())
+            .overlay(Capsule().strokeBorder(tint.opacity(isOn ? 0 : 0.35), lineWidth: 1))
+            .foregroundStyle(isOn ? Color.white : tint)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}

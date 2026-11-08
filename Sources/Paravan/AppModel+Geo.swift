@@ -150,3 +150,154 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         AppLog.shared.info(.monitor, "Location lookup failed", detail: error.localizedDescription)
     }
 }
+
+// MARK: - Şehir düzeyi (isteğe bağlı)
+
+/// Haritadaki bir düğümün yeri: şehir (varsa) ya da ülke merkezi.
+struct MapLocation: Equatable {
+    let key: String
+    let country: String
+    /// Şehir adı; ülke düzeyinde nil.
+    let city: String?
+    let region: String
+    let coordinate: Countries.Coordinate
+}
+
+extension AppModel {
+    /// Şehir veritabanının yeri (`~/Library/Application Support/Paravan/GeoCity/city.bin`).
+    static var cityDirectory: URL { RuleStore.defaultDirectory.appendingPathComponent("GeoCity", isDirectory: true) }
+    static var cityFileURL: URL { cityDirectory.appendingPathComponent("city.bin") }
+
+    /// Şehir verisi kullanılıyor mu? (ayar açık ve dosya yüklü)
+    var usesCityData: Bool { settings.geoCityEnabled && !(cityDatabase?.isEmpty ?? true) }
+
+    func loadCityDatabase() {
+        guard !cityLoading else { return }
+        let url = Self.cityFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            cityDatabase = nil
+            return
+        }
+        cityLoading = true
+        Task.detached(priority: .utility) {
+            let loaded = try? CityDatabase(contentsOf: url)
+            await MainActor.run {
+                self.cityDatabase = loaded
+                self.geoPlaceCache.removeAll()
+                self.geoPlaceMisses.removeAll()
+                self.cityLoading = false
+                if let loaded {
+                    self.log.info(.monitor, "City database loaded: \(loaded.ipv4Count) IPv4 and \(loaded.ipv6Count) IPv6 ranges, \(loaded.places.count) places")
+                } else {
+                    self.log.warning(.monitor, "City database could not be read", detail: url.path)
+                }
+            }
+        }
+    }
+
+    /// Adresin şehri (önbellekli); şehir verisi kapalıysa nil.
+    func place(for address: String) -> CityDatabase.Place? {
+        guard usesCityData, let database = cityDatabase else { return nil }
+        if let cached = geoPlaceCache[address] { return cached }
+        if geoPlaceMisses.contains(address) { return nil }
+        if geoPlaceCache.count + geoPlaceMisses.count > 20_000 {
+            geoPlaceCache.removeAll()
+            geoPlaceMisses.removeAll()
+        }
+        if let place = database.place(for: address) {
+            geoPlaceCache[address] = place
+            return place
+        }
+        geoPlaceMisses.insert(address)
+        return nil
+    }
+
+    /// Harita düğümü: şehir varsa şehir, yoksa ülke merkezi.
+    func mapLocation(for address: String) -> MapLocation? {
+        if let place = place(for: address) {
+            let city = place.city.isEmpty ? nil : place.city
+            return MapLocation(key: place.key, country: place.country, city: city, region: place.region, coordinate: Countries.Coordinate(latitude: place.latitude, longitude: place.longitude))
+        }
+        guard let code = countryCode(for: address), let center = Countries.coordinate(for: code) else { return nil }
+        return MapLocation(key: code, country: code, city: nil, region: "", coordinate: center)
+    }
+
+    /// Düğüm başlığı: "Şehir, Ülke" ya da ülke adı.
+    func mapTitle(_ location: MapLocation) -> String {
+        let country = countryName(location.country)
+        guard let city = location.city else { return country }
+        return city + ", " + country
+    }
+
+    /// Aylık DB-IP City Lite dosyasını indirir, akış halinde ikili veritabanına çevirir ve yükler.
+    func downloadCityDatabase(session: URLSession = .shared) async {
+        guard !cityUpdating else { return }
+        cityUpdating = true
+        cityProgress = nil
+        cityUpdateError = nil
+        defer {
+            cityUpdating = false
+            cityProgress = nil
+        }
+        do {
+            var lastError: any Error = URLError(.fileDoesNotExist)
+            var downloaded: URL?
+            // Ayın dosyası henüz yayımlanmamışsa bir-iki ay geriye bakılır.
+            for monthsBack in 0..<3 {
+                let source = CityDatabase.sourceURL(for: Date(), monthsBack: monthsBack)
+                do {
+                    let (temp, response) = try await session.download(for: URLRequest(url: source, timeoutInterval: 900))
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(status) else {
+                        try? FileManager.default.removeItem(at: temp)
+                        throw URLError(.badServerResponse)
+                    }
+                    downloaded = temp
+                    log.info(.monitor, "City database downloaded", detail: source.absoluteString)
+                    break
+                } catch {
+                    lastError = error
+                }
+            }
+            guard let temp = downloaded else { throw lastError }
+            defer { try? FileManager.default.removeItem(at: temp) }
+            try FileManager.default.createDirectory(at: Self.cityDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let destination = Self.cityFileURL
+            cityProgress = 0
+            let builder = try await Task.detached(priority: .userInitiated) { () throws -> CityDatabaseBuilder in
+                var reported = 0.0
+                return try CityDatabaseBuilder.build(fromGzipCSV: temp, to: destination) { value in
+                    guard value - reported >= 0.02 || value >= 1 else { return }
+                    reported = value
+                    Task { @MainActor in self.cityProgress = value }
+                }
+            }.value
+            settings.geoCityLastChecked = Date()
+            log.info(.monitor, "City database built: \(builder.ipv4Count) IPv4 and \(builder.ipv6Count) IPv6 ranges, \(builder.placeCount) places, \(builder.skippedLines) lines skipped")
+            loadCityDatabase()
+        } catch {
+            cityUpdateError = error.localizedDescription
+            settings.geoCityLastChecked = Date()
+            log.warning(.monitor, "City database download failed", detail: error.localizedDescription)
+        }
+    }
+
+    /// Şehir verisini siler ve ayarı kapatır.
+    func removeCityDatabase() {
+        cityDatabase = nil
+        geoPlaceCache.removeAll()
+        geoPlaceMisses.removeAll()
+        settings.geoCityEnabled = false
+        settings.geoCityLastChecked = nil
+        try? FileManager.default.removeItem(at: Self.cityDirectory)
+        log.info(.monitor, "City database removed")
+    }
+
+    /// Ayar açık, veri yok ya da otomatik güncelleme açıkken 30 günden eskiyse indirir.
+    func updateCityDatabaseIfDue() {
+        guard settings.geoCityEnabled else { return }
+        let missing = !FileManager.default.fileExists(atPath: Self.cityFileURL.path)
+        let stale = settings.geoAutoUpdate && (settings.geoCityLastChecked.map { Date().timeIntervalSince($0) > 30 * 24 * 3600 } ?? true)
+        if missing || stale { Task { await downloadCityDatabase() } }
+    }
+}

@@ -28,6 +28,8 @@ final class AppModel {
     @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
     @ObservationIgnored var geoCountryCache: [String: String] = [:]
+    @ObservationIgnored var geoPlaceCache: [String: CityDatabase.Place] = [:]
+    @ObservationIgnored var geoPlaceMisses: Set<String> = []
     @ObservationIgnored var locationProvider: LocationProvider?
     @ObservationIgnored var toastTask: Task<Void, Never>?
 
@@ -58,6 +60,9 @@ final class AppModel {
     var selectedRuleIDs: Set<UUID> = []
     var searchText = ""
     var monitorSearchText = ""
+    var monitorFilters: Set<ConnectionFilter> = []
+    /// "Şimdiden itibaren": bu andan önce başlayan bağlantılar gizlenir.
+    var monitorSince: Date?
     var monitorSelectedProcessKey: String?
     var showInspector = true
     var editingRule: Rule?
@@ -79,6 +84,12 @@ final class AppModel {
     var geoUpdating = false
     var geoUpdateError: String?
     var locatedCoordinate: Countries.Coordinate?
+    var cityDatabase: CityDatabase?
+    var cityLoading = false
+    var cityUpdating = false
+    /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.
+    var cityProgress: Double?
+    var cityUpdateError: String?
 
     init(
         settings: AppSettings, store: RuleStore = RuleStore(fileURL: RuleStore.defaultURL),
@@ -111,6 +122,8 @@ final class AppModel {
         startNetworkObserver()
         loadGeoDatabase()
         updateGeoDatabaseIfDue()
+        loadCityDatabase()
+        updateCityDatabaseIfDue()
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()

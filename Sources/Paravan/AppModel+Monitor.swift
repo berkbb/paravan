@@ -124,13 +124,41 @@ extension AppModel {
 
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
     var visibleConnections: [ConnectionRecord] {
-        let now = Date()
         let query = monitorSearchText.trimmingCharacters(in: .whitespaces)
-        return connections.records.reversed().filter { record in
-            settings.monitorTimeRange.contains(record.startedAt, now: now)
-                && (query.isEmpty || record.process.displayName.localizedCaseInsensitiveContains(query)
-                    || record.remoteDisplay.localizedCaseInsensitiveContains(query) || record.domain.localizedCaseInsensitiveContains(query))
+        let filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: connections.records.reversed())
+        guard !query.isEmpty else { return filtered }
+        return filtered.filter { record in
+            record.process.displayName.localizedCaseInsensitiveContains(query)
+                || record.remoteDisplay.localizedCaseInsensitiveContains(query) || record.domain.localizedCaseInsensitiveContains(query)
         }
+    }
+
+    /// Zaman aralığındaki tüm kayıtların sayısı (süzgeç çubuğundaki "x / y").
+    var rangeConnectionCount: Int {
+        let now = Date()
+        return connections.records.reduce(0) { $0 + (settings.monitorTimeRange.contains($1.startedAt, now: now) ? 1 : 0) }
+    }
+
+    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil }
+
+    /// Süzgeci aç/kapat; yön süzgeçleri birbirini dışlar.
+    func toggleMonitorFilter(_ filter: ConnectionFilter) {
+        if monitorFilters.contains(filter) {
+            monitorFilters.remove(filter)
+        } else {
+            monitorFilters.insert(filter)
+            if let other = filter.exclusiveWith { monitorFilters.remove(other) }
+        }
+    }
+
+    /// "Şimdiden itibaren": açıkken kesim anı şimdi olur, kapatınca kalkar.
+    func toggleMonitorSinceNow() {
+        monitorSince = monitorSince == nil ? Date() : nil
+    }
+
+    func resetMonitorFilters() {
+        monitorFilters = []
+        monitorSince = nil
     }
 
     /// Sürece göre gruplanmış bağlantılar (izleyicinin sol listesi).
