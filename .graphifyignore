@@ -1,0 +1,34 @@
+# Build & packaging outputs
+.build/
+.swiftpm/
+build/
+dist/
+*.dmg
+*.pkg
+*.sig
+*.dSYM/
+
+# Graphify output and agent worktrees
+graphify-out/
+.claude/
+
+# Reference application copies at the repository root (not part of the project)
+*.app/
+
+# Secrets, credentials, and private data
+.secrets/
+.env
+.env.*
+*.pem
+*.p12
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.csv
+*.sql
+*.xlsx
+
+# OS & editor metadata
+.DS_Store
+.git/
