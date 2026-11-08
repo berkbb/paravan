@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "Paravan";
+"CFBundleName" = "Paravan";
+"NSHumanReadableCopyright" = "Babadogan Tech and Edu. GPL-3.0-only.";
+"NSLocationUsageDescription" = "Paravan detectează rețeaua Wi-Fi curentă pentru a comuta automat profilurile de reguli.";
+"NSSystemExtensionUsageDescription" = "Această extensie este necesară pentru ca Paravan să monitorizeze și să filtreze conexiunile de rețea.";
