@@ -38,6 +38,16 @@ struct TrafficGraphView: View {
                     }
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if showsLabels, let top = samples.map(\.bytesOut).max(), top > 0 {
+                    peakLabel(settings.bytes(top), color: colored ? Self.outboundColor : .secondary)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if showsLabels, let bottom = samples.map(\.bytesIn).max(), bottom > 0 {
+                    peakLabel(settings.bytes(bottom), color: colored ? Self.inboundColor : .secondary)
+                }
+            }
             .accessibilityLabel(settings.t(.graphAccessibility, settings.bytes(samples.reduce(0) { $0 + $1.bytesOut }), settings.bytes(samples.reduce(0) { $0 + $1.bytesIn })))
             if showsLabels {
                 HStack {
@@ -49,6 +59,19 @@ struct TrafficGraphView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+extension TrafficGraphView {
+    /// Grafiğin köşesindeki tepe değer etiketi (en yüksek kovanın toplamı).
+    func peakLabel(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption2.monospacedDigit().weight(.semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.35), in: RoundedRectangle(cornerRadius: 5))
+            .padding(4)
+            .accessibilityHidden(true)
     }
 }
 
