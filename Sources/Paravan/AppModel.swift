@@ -24,6 +24,7 @@ final class AppModel {
     @ObservationIgnored var networkObserver: NetworkObserver?
     @ObservationIgnored var windowOpener: ((String) -> Void)?
     @ObservationIgnored var samplingState = SamplingState()
+    @ObservationIgnored var nettopStream: NettopStream?
     @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
     @ObservationIgnored var geoCountryCache: [String: String] = [:]
@@ -253,6 +254,7 @@ final class AppModel {
     func terminate() {
         saveNow()
         samplingTask?.cancel()
+        nettopStream?.stop()
         blocklistTask?.cancel()
         pruneTask?.cancel()
     }

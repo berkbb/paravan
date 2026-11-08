@@ -30,5 +30,5 @@
 - **Correction:** `Rule.init` rounds `createdAt`/`lastUsedAt` to milliseconds (`PreciseDate.rounded`); documents and XPC payloads encode dates as integer Unix milliseconds and decode ISO strings and legacy second values too. `RuleDocumentTests.roundTrip` and `ipcRoundTrip` guard it.
 
 ## Episode 7 — 2026-11-08 — `nettop` CSV layout
-- **Observation:** `nettop -P -L 1 -x -J bytes_in,bytes_out -c -s 1` prints the header `,bytes_in,bytes_out,`: the process column has an empty header and the row ends with a trailing comma.
+- **Observation:** `nettop -P -L 0 -x -d -s 2 -J bytes_in,bytes_out` prints the header `,bytes_in,bytes_out,`: the process column has an empty header and the row ends with a trailing comma.
 - **Correction:** `SamplingParsers.parseNettop` locates the process column by its empty header (falling back to the second column) instead of assuming the first field.

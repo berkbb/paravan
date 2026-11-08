@@ -13,7 +13,8 @@ extension AppModel {
         }
         guard samplingTask == nil else { return }
         monitorMode = .sampling
-        log.info(.monitor, "Observation mode: sampling lsof and nettop every \(settings.monitorSamplingInterval) s")
+        log.info(.monitor, "Observation mode: sampling lsof every \(settings.monitorSamplingInterval) s and streaming nettop deltas")
+        startNettopStream()
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.sampleOnce()
@@ -26,18 +27,22 @@ extension AppModel {
     func stopSampling() {
         samplingTask?.cancel()
         samplingTask = nil
+        nettopStream?.stop()
+        nettopStream = nil
         if monitorMode == .sampling { monitorMode = .off }
     }
 
     func sampleOnce() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        let nettop = CommandRunner(path: "/usr/bin/nettop")
-        async let socketsResult = try? lsof.run(["-i", "-n", "-P", "-F", "pcPn"], timeout: 15)
-        // -c -s 1 (bu sırayla, -J listesinden sonra): süreç başlangıcından bu yana toplam sayaçlar anında döner; öteki
-        // bayrak düzenleri nettop'u 5 saniye bekletiyor (2026-11-08 ölçümü).
-        async let bytesResult = try? nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out", "-c", "-s", "1"], timeout: 15)
-        let sockets = await socketsResult.map { SamplingParsers.parseLsof($0.stdout) } ?? []
-        let bytes = await bytesResult.map { SamplingParsers.parseNettop($0.stdout) } ?? []
+        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPn"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+        // Baytlar `nettop` akışından gelir (`applyProcessDeltas`); akış yoksa tek seferlik toplam sayaçlar okunur.
+        let bytes: [SamplingParsers.ProcessBytes]
+        if nettopStream?.isRunning == true {
+            bytes = []
+        } else {
+            let nettop = CommandRunner(path: "/usr/bin/nettop")
+            bytes = (try? await nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out"], timeout: 15)).map { SamplingParsers.parseNettop($0.stdout) } ?? []
+        }
         let includeLocal = settings.monitorIncludeLocal
         var cache = identityCache
         let update = samplingState.apply(sockets: sockets, bytes: bytes, identities: { pid, command in
@@ -67,13 +72,46 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
-        traffic.append(update.sample)
+        if !bytes.isEmpty { traffic.append(update.sample) }
         lastSampleDate = now
-        if bytes.isEmpty || sockets.isEmpty {
-            log.warning(.monitor, "Sampling returned \(sockets.count) sockets and \(bytes.count) process counters")
-        } else if update.sample.bytesIn + update.sample.bytesOut > 0 {
-            log.info(.monitor, "Sampled \(sockets.count) sockets, \(bytes.count) processes, +\(update.sample.bytesOut) B out, +\(update.sample.bytesIn) B in")
+        if sockets.isEmpty {
+            log.warning(.monitor, "lsof returned no sockets")
         }
+        trimConnections()
+    }
+
+    /// `nettop` akışı: her aralıkta süreç başına bayt farkları; toplam örneğe ve açık bağlantılara dağıtılır.
+    func startNettopStream() {
+        guard nettopStream == nil else { return }
+        let stream = NettopStream(interval: max(1, settings.monitorSamplingInterval)) { [weak self] rows in
+            Task { @MainActor in self?.applyProcessDeltas(rows) }
+        }
+        do {
+            try stream.start()
+            nettopStream = stream
+        } catch {
+            log.warning(.monitor, "nettop stream could not start; falling back to one-shot sampling", detail: error.localizedDescription)
+        }
+    }
+
+    func applyProcessDeltas(_ rows: [SamplingParsers.ProcessBytes]) {
+        let update = samplingState.applyBytes(rows, deltas: true)
+        for (pid, delta) in update.processBytes {
+            let open = connections.records.filter { $0.pid == pid && $0.isOpen }
+            if !open.isEmpty {
+                let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
+                for record in open { connections.update(id: record.id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
+            }
+            if let identity = identityCache[pid] {
+                let current = processBytes[identity.matchKey] ?? (0, 0)
+                processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
+            }
+        }
+        traffic.append(update.sample)
+        lastSampleDate = update.sample.date
+    }
+
+    private func trimConnections() {
         // Kapasite: kayıtlar sınırı aşarsa en eskiler düşer.
         if connections.records.count > settings.monitorCapacity {
             var trimmed = ConnectionLog(capacity: settings.monitorCapacity)

@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rules window:** sidebar scopes, profiles, blocklists, process cards with verdict-striped rule rows, inspector with details and notes, rule editor sheet with validation.
 - **Network monitor:** process list with allow/deny switches, connection table, traffic chart view, **map view** (arcs from your location to destination countries, country nodes sized by traffic), summary with top processes, domains and countries, time ranges, rule creation from connections.
 - **Geolocation (offline):** IP-to-country database compacted from the public RIR delegated statistics (`Scripts/update-geoip.sh`, in-app update in Settings › Monitor, optional monthly refresh); country names from macOS, centroid table in `Countries`. Tests: `GeoIPTests`.
-- **Observation mode:** `lsof` and `nettop` sampling when the extension is unavailable. Tests: `SamplingParserTests`.
+- **Observation mode:** `lsof` sampling plus a long-lived `nettop` delta stream (`NettopStream`) when the extension is unavailable; one-shot `nettop` as fallback. Tests: `SamplingParserTests`, `NettopStreamTests`.
 - **Shadow filtering:** observed connections carry the verdict the rules *would* have given (`ConnectionRecord.shadowOutcome`), shown in the monitor, the summary and the status menu. Tests: `InsightsTests`.
 - **Suggestions section:** processes seen in the last 24 hours without a rule, with observed domains and one-click allow/deny actions (`Insights.suggestions`).
 - **CSV export** of the monitor's visible connections (`Insights.csv`).

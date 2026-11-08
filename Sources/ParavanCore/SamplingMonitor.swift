@@ -138,6 +138,30 @@ public struct SamplingState: Sendable {
         public var processBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)]
     }
 
+    /// Yalnızca süreç bayt sayaçlarını uygular (soketlere dokunmaz). `deltas` true ise değerler fark, false ise toplamdır.
+    public mutating func applyBytes(_ bytes: [SamplingParsers.ProcessBytes], deltas: Bool, now: Date = Date()) -> Update {
+        var totalIn: Int64 = 0, totalOut: Int64 = 0
+        var perProcess: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
+        var nextBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
+        for entry in bytes {
+            nextBytes[entry.pid] = entry
+            let deltaIn: Int64, deltaOut: Int64
+            if deltas {
+                deltaIn = max(0, entry.bytesIn)
+                deltaOut = max(0, entry.bytesOut)
+            } else {
+                guard let previous = previousBytes[entry.pid] else { continue }
+                deltaIn = max(0, entry.bytesIn - previous.bytesIn)
+                deltaOut = max(0, entry.bytesOut - previous.bytesOut)
+            }
+            totalIn += deltaIn
+            totalOut += deltaOut
+            if deltaIn > 0 || deltaOut > 0 { perProcess[entry.pid] = (deltaIn, deltaOut) }
+        }
+        previousBytes = nextBytes
+        return Update(records: [], closedIDs: [], sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut), processBytes: perProcess)
+    }
+
     public mutating func apply(
         sockets: [SamplingParsers.OpenSocket], bytes: [SamplingParsers.ProcessBytes], identities: (Int32, String) -> ProcessIdentity,
         includeLocal: Bool, now: Date = Date()
@@ -167,19 +191,82 @@ public struct SamplingState: Sendable {
         }
         let closed = socketIDs.filter { nextSocketIDs[$0.key] == nil }.map(\.value)
         socketIDs = nextSocketIDs
+        let bytesUpdate = applyBytes(bytes, deltas: false, now: now)
+        return Update(records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes)
+    }
+}
 
-        var totalIn: Int64 = 0, totalOut: Int64 = 0
-        var perProcess: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
-        var nextBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
-        for entry in bytes {
-            nextBytes[entry.pid] = entry
-            guard let previous = previousBytes[entry.pid] else { continue }
-            let deltaIn = max(0, entry.bytesIn - previous.bytesIn), deltaOut = max(0, entry.bytesOut - previous.bytesOut)
-            totalIn += deltaIn
-            totalOut += deltaOut
-            if deltaIn > 0 || deltaOut > 0 { perProcess[entry.pid] = (deltaIn, deltaOut) }
+/// Uzun ömürlü `nettop` akışı: `-L 0 -d -s <aralık>` ile her aralıkta süreç başına bayt farklarını yazar. Tek süreç,
+/// tekrar eden başlatma gecikmesi yok; her blok (başlıktan başlığa) bir örnektir.
+public final class NettopStream: @unchecked Sendable {
+    public static let executable = URL(fileURLWithPath: "/usr/bin/nettop")
+
+    private let process = Process()
+    private let pipe = Pipe()
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var currentBlock: [String] = []
+    private var sawHeader = false
+    private let onSample: @Sendable ([SamplingParsers.ProcessBytes]) -> Void
+    public private(set) var isRunning = false
+
+    /// - Parameter interval: saniye; her aralıkta bir örnek gelir (ilk örnek birkaç saniye gecikebilir).
+    public init(interval: Int = 2, onSample: @escaping @Sendable ([SamplingParsers.ProcessBytes]) -> Void) {
+        self.onSample = onSample
+        process.executableURL = Self.executable
+        process.arguments = ["-P", "-L", "0", "-x", "-d", "-s", String(max(1, interval)), "-J", "bytes_in,bytes_out"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.environment = ["LANG": "C", "LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+    }
+
+    public func start() throws {
+        guard !isRunning, FileManager.default.isExecutableFile(atPath: Self.executable.path) else { return }
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard let self else { return }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            self.consume(data)
         }
-        previousBytes = nextBytes
-        return Update(records: records, closedIDs: closed, sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut), processBytes: perProcess)
+        try process.run()
+        isRunning = true
+        AppLog.shared.info(.monitor, "nettop stream started (pid \(process.processIdentifier))")
+    }
+
+    public func stop() {
+        guard isRunning else { return }
+        pipe.fileHandleForReading.readabilityHandler = nil
+        if process.isRunning { process.terminate() }
+        isRunning = false
+        AppLog.shared.info(.monitor, "nettop stream stopped")
+    }
+
+    deinit { stop() }
+
+    /// Gelen baytları satırlara böler; her başlık satırı önceki bloğu kapatır ve örnek olarak bildirir.
+    func consume(_ data: Data) {
+        var completed: [[String]] = []
+        lock.withLock {
+            buffer.append(data)
+            while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+                buffer.removeSubrange(buffer.startIndex...newline)
+                if line.contains("bytes_in") {
+                    if sawHeader, !currentBlock.isEmpty { completed.append(currentBlock) }
+                    currentBlock = [line]
+                    sawHeader = true
+                } else if sawHeader, !line.isEmpty {
+                    currentBlock.append(line)
+                }
+            }
+        }
+        for block in completed {
+            let rows = SamplingParsers.parseNettop(block.joined(separator: "\n"))
+            if !rows.isEmpty { onSample(rows) }
+        }
     }
 }

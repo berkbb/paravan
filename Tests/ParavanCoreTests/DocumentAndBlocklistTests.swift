@@ -182,3 +182,29 @@ import Testing
         #expect(!TimeRange.lastTwoMinutes.contains(now.addingTimeInterval(-500), now: now))
     }
 }
+
+@Suite struct NettopStreamTests {
+    @Test func blocksAreSplitAtHeaders() {
+        final class Sink: @unchecked Sendable {
+            let lock = NSLock()
+            var samples: [[SamplingParsers.ProcessBytes]] = []
+        }
+        let sink = Sink()
+        let stream = NettopStream(interval: 1) { rows in sink.lock.withLock { sink.samples.append(rows) } }
+        let text = ",bytes_in,bytes_out,\nlaunchd.1,0,0,\nMail.42,100,20,\n,bytes_in,bytes_out,\nMail.42,5,6,\ncurl.7,1,2,\n,bytes_in,bytes_out,\n"
+        // Parça parça gelir; satır ve blok sınırları korunmalı.
+        for chunk in [text.prefix(17), text.dropFirst(17).prefix(30), text.dropFirst(47)] { stream.consume(Data(String(chunk).utf8)) }
+        let samples = sink.lock.withLock { sink.samples }
+        #expect(samples.count == 2)
+        #expect(samples[0].count == 2 && samples[0][1].name == "Mail" && samples[0][1].bytesIn == 100)
+        #expect(samples[1].count == 2 && samples[1][1].pid == 7 && samples[1][1].bytesOut == 2)
+    }
+
+    @Test func deltaModeUsesValuesDirectly() {
+        var state = SamplingState()
+        let first = state.applyBytes([.init(pid: 1, name: "x", bytesIn: 10, bytesOut: 5)], deltas: true)
+        #expect(first.sample.bytesIn == 10 && first.sample.bytesOut == 5 && first.processBytes[1]?.bytesIn == 10)
+        let cumulative = state.applyBytes([.init(pid: 1, name: "x", bytesIn: 40, bytesOut: 9)], deltas: false)
+        #expect(cumulative.sample.bytesIn == 30 && cumulative.sample.bytesOut == 4)
+    }
+}

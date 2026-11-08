@@ -16,6 +16,6 @@
 ## Core Requirements
 
 1. **Observe Before Changing:** Before editing `RuleEngine`, `FilterDataProvider`, `ExtensionManager`, or `SamplingParsers`, gather observations first (`graphify explain`, reading the source, running the relevant Swift Testing suite) and base the edit on them, not on memory.
-2. **Check External Contracts by Acting:** NetworkExtension API behavior (`NEFilterSocketFlow`, `NEFilterReport`, `NEFilterManager`, `NEDNSSettingsManager`) and the `lsof -F pcPn` and `nettop -P -L 1 -x -J bytes_in,bytes_out -c -s 1` output formats are checked against Apple's documentation or a read-only command run, never assumed.
+2. **Check External Contracts by Acting:** NetworkExtension API behavior (`NEFilterSocketFlow`, `NEFilterReport`, `NEFilterManager`, `NEDNSSettingsManager`) and the `lsof -F pcPn` and `nettop -P -L 0 -x -d -s 2 -J bytes_in,bytes_out` output formats are checked against Apple's documentation or a read-only command run, never assumed.
 3. **Replan on Contradiction:** When an observation contradicts the plan (a failing test, unexpected command output), state the contradiction and change the plan before the next action. After three failures in a row on the same issue, stop, revert unstable edits, and ask the user (3-Strike Rule).
 4. **Record Failed Trajectories:** Lessons from a failed or corrected trajectory go into `.agents/context/reflexion_memory_log.md`.
