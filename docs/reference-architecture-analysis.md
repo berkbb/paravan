@@ -72,6 +72,53 @@ Method: the installed bundle was inspected read-only (`plutil -p` on the English
 
 **Paravan mapping (2026-11-09).** Signature changes are tracked per executable path (signing identifier + team, plus CDHash for ad-hoc programs). By default the response follows the operation mode: Alert mode asks inside the connection alert when the extension runs (Accept Modification / Deny Connections), otherwise in a floating panel; both silent modes create a precautionary deny rule (origin *Identity check*, priority) that "Revoke Connection Denial…" removes while moving the program's rules to the new signature. Rules for any process are skipped for processes with a missing or invalid signature (factory rules excepted), and the alert names the skipped rule. Not yet implemented: revoked-certificate, unsigned-library and developer-build detection, per-rule identity levels, and a separate extra-high priority level (Paravan uses its normal priority flag on a process-specific rule).
 
+## 7b. Public online help survey (version 6, all 65 pages, 2026-11-09)
+
+Method: every page of the vendor's public help for version 6 was read (introduction, concepts, status menu, network monitor, connection alert, configuration, settings, command line, advanced topics, glossary) and compared with Paravan. Findings are paraphrased.
+
+**Gaps that work without the network extension (observation mode too):**
+- Monitor rows carry a rule-state button (allow / deny / partially covered / overridden by a stronger opposite rule / undecided in silent mode / pending alert / identity-check override); one click creates or removes the rule that covers exactly that row.
+- From a connection: jump to the rules that cover it, and to the rules that decided it during the last ten minutes.
+- Dragging across the traffic chart selects a time range; totals, the connection list and the map follow the selection. Chart navigation (back, forward, now, day/week/month, zoom).
+- Rules window: sort by evaluation precedence; "focus on rules affecting this process"; edit several rules at once; combinable filters (action, destination type, process type); search scopes and exact process match.
+- Maintenance: unused rules with how long they have been unused; templates kept from expired temporary rules, alert timeouts and denials during login or full-screen use, turnable into permanent rules.
+- Blocklists: turn off single entries (false positives) across all lists; per-entry and per-list block statistics; curated catalogue with categories and entry counts.
+- Rule model: several hosts / addresses per rule, start–end address ranges, protocol number ranges; destination kinds Bonjour, DNS servers and multicast; an "ask" action; "hide from monitor" as a rule action; lifetime "until logout".
+- Profiles can switch the operation mode when activated; the alert chooses whether a new rule goes into the current profile or all profiles.
+- Alert: notes field; keyboard shortcuts for lifetimes, scopes and sections; "keep minimized"; IDN homograph hint with Punycode; hint for apps running from App Translocation.
+- Map: lines red when every connection to a place was denied; marker clustering; selecting places filters the list; "set my location here".
+- Inspector: per-connection counts (connects, denied attempts, last allowed, last denied); clickable fields and category counts that filter the list; address-range owner.
+- Monitor list: multi-level grouping (process > domain > host, domain > process, country > …); a summary row for hidden connections; "remove from list"; red flash on denied rows.
+
+**Gaps that need the extension, extra system access or a larger architecture:** parent / responsible process and "process via helper" rules; deep packet inspection to read the host name when several names share an address, and per-process DNS mapping; process owner (user / system / anyone) and global versus per-user rules; packet-capture access control (Endpoint Security) and per-process traffic capture to PCAP; own DNS proxy with DNS over QUIC; a command-line tool (gated by an "allow Terminal access" setting); separate lock switches (rule editing, profile switching, settings, global rules); mass deployment (first-install configuration file, MDM profile); remote rule-group subscriptions; developer-declared internet access policies; code identities for unsigned (executable hash) and self-signed (public-key hash) code, code requirements with alternatives.
+
+**Not applicable to Paravan:** demo mode and registration, vendor-specific file formats.
+
+## 7c. Full-text survey verified against the code (2026-11-09)
+
+Section 7b was based on model summaries of the pages. All 65 pages were then downloaded as raw HTML, converted to text and read line by line, and every finding was checked against Paravan's source with file and line references. Corrections and additions:
+
+**Defects in Paravan found by the comparison (all confirmed in code; all 13 fixed on 2026-11-09, see CHANGELOG "Fixed"):**
+1. A rule for a signed program also matches an unsigned binary at the same path or with the same bundle identifier (`ProcessIdentity.matches` compares signatures only when both sides have one; `RuleEngineTests.signatureMismatchDoesNotMatchByPath` asserts the weak behaviour).
+2. Apple platform status is guessed from a `com.apple.` identifier on any valid signature without a team, so an ad-hoc look-alike counts as an Apple process (`CodeSignature.info`).
+3. Ad-hoc rules match by identifier only; the CDHash is stripped from rule identities.
+4. Extension log entries never reach the log file or the unified log (`AppLog.shared` checks the app's bundle identifier only).
+5. "Verify server names" is not read anywhere outside its settings toggle.
+6. DNS encryption exceptions are stored but never applied (`matchDomains = []`, `onDemandRules = nil`).
+7. "Until quit" rules expire only in observation mode; "until restart" rules also expire when Paravan relaunches; there is no logout trigger.
+8. Blocklist refreshes and the list toggle reset per-entry state (disabled entries return, use counts reset), so single false positives cannot be switched off permanently.
+9. Hosts-format lists become domain rules that also block subdomains; IP lines in lists become domain rules that never match.
+10. Subnet broadcast addresses (x.x.x.255) are not recognised, although the comment says so.
+11. With the extension running, a rule created in the monitor does not answer a waiting connection (pending flows are not re-evaluated when a configuration arrives).
+12. While the editing lock is on, connection alerts still create permanent rules; settings panes are not locked.
+13. Paravan's own `InternetAccessPolicy.plist` is English only (no `.strings` per language) and does not declare the geolocation and DNS hosts.
+
+**Precedence differences (design):** the reference compares rules step by step (priority, then destination type and narrowness, then ports, protocol, process, helper, owner, direction, deny over allow over ask). Paravan adds weights, and a specific process (+100) outweighs every destination, so an app-wide allow rule beats a blocklist entry, which the reference would let the blocklist win. Paravan also has no tie-breaks for narrower ranges, fewer domain labels or shorter port ranges, and two port fields can outrank the destination type.
+
+**Items section 7b listed as missing that Paravan already has:** disabled rules, use count and last use per rule, byte counts per connection, port ranges, one-minute and until-restart lifetimes, capacity setting up to 200 000, unnecessary-priority check, hiding the menu bar icon, customisable shortcuts, unified logging for the app, export of selected rules (function exists, no menu item).
+
+**Confirmed gaps (beyond 7b):** 16 of the 21 alert keyboard shortcuts; a minimize button and ⌘M in the full alert; profile choice in the alert; notes in the alert; a "decision pending" marker per connection in silent modes; chart tied to the list selection with hover, drag-to-select, paging and zoom (Paravan's chart covers about ten minutes); history up to a year (Paravan: 3–30 days); cause-specific suspicious-signature warnings; code identities for unsigned (executable hash) and self-signed (key hash) code; blocklists of IP ranges and exact hosts; automatic daily backups and a backup before restore; an encrypted rule store; pre-release update channel.
+
 ## 8. Localization
 
 The reference ships English and German (`Base`, `en`, `de`); 57 string tables in the main app with about 1,500 keys. Paravan ships Turkish, English and Romanian with one table of 556 keys and parity tests.
