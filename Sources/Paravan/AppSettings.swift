@@ -323,6 +323,7 @@ final class AppSettings {
         static let monitorIncludeLocal = "monitorIncludeLocal"
         static let monitorCapacity = "monitorCapacity"
         static let monitorColoredGraph = "monitorColoredGraph"
+        static let controlCenterWidgets = "controlCenterWidgets"
         static let monitorSamplingInterval = "monitorSamplingInterval"
         static let monitorTimeRange = "monitorTimeRange"
         static let monitorViewMode = "monitorViewMode"
@@ -376,7 +377,7 @@ final class AppSettings {
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
             alertMinimized, monitorHiddenProcesses, monitorShowHidden, monitorPersistHistory, monitorHistoryDays,
-            signatureChangeResponse, setupCompleted, notifySignatureChanges, notifyRuleMatches,
+            signatureChangeResponse, setupCompleted, notifySignatureChanges, notifyRuleMatches, controlCenterWidgets,
         ]
     }
 
@@ -434,6 +435,8 @@ final class AppSettings {
     var monitorIncludeLocal: Bool { didSet { defaults.set(monitorIncludeLocal, forKey: Key.monitorIncludeLocal) } }
     var monitorCapacity: Int { didSet { defaults.set(monitorCapacity, forKey: Key.monitorCapacity) } }
     var monitorColoredGraph: Bool { didSet { defaults.set(monitorColoredGraph, forKey: Key.monitorColoredGraph) } }
+    /// Control Center sayaç kutuları (sırayla, `ControlCenterWidget` ham değerleri).
+    var controlCenterWidgets: [String] { didSet { defaults.set(controlCenterWidgets, forKey: Key.controlCenterWidgets) } }
     /// Örnekleme kipinde `lsof`/`nettop` aralığı (saniye).
     var monitorSamplingInterval: Int { didSet { defaults.set(monitorSamplingInterval, forKey: Key.monitorSamplingInterval) } }
     var monitorTimeRange: TimeRange { didSet { defaults.set(monitorTimeRange.rawValue, forKey: Key.monitorTimeRange) } }
@@ -535,6 +538,7 @@ final class AppSettings {
         monitorIncludeLocal = defaults.object(forKey: Key.monitorIncludeLocal) as? Bool ?? false
         monitorCapacity = defaults.object(forKey: Key.monitorCapacity) as? Int ?? 50_000
         monitorColoredGraph = defaults.object(forKey: Key.monitorColoredGraph) as? Bool ?? true
+        controlCenterWidgets = defaults.stringArray(forKey: Key.controlCenterWidgets) ?? ControlCenterWidget.defaults.map(\.rawValue)
         monitorSamplingInterval = defaults.object(forKey: Key.monitorSamplingInterval) as? Int ?? 2
         monitorTimeRange = TimeRange(rawValue: defaults.string(forKey: Key.monitorTimeRange) ?? "") ?? .lastTenMinutes
         monitorViewMode = MonitorViewMode(rawValue: defaults.string(forKey: Key.monitorViewMode) ?? "") ?? .list
@@ -612,6 +616,7 @@ final class AppSettings {
         monitorIncludeLocal = false
         monitorCapacity = 50_000
         monitorColoredGraph = true
+        controlCenterWidgets = ControlCenterWidget.defaults.map(\.rawValue)
         monitorSamplingInterval = 2
         monitorTimeRange = .lastTenMinutes
         monitorViewMode = .list

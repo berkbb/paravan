@@ -255,6 +255,7 @@ enum WindowID {
     static let monitor = "monitor"
     static let about = "about"
     static let log = "log"
+    static let controlCenter = "controlCenter"
 }
 
 enum AppLinks {
@@ -282,4 +283,13 @@ enum AppInfo {
     }
     /// Uygulamayı imzalayan takım; ad-hoc imzada nil. Uzantının mach hizmet adı ve XPC bağlantısı buna bağlıdır.
     static var teamIdentifier: String? { CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier }
+}
+
+/// Control Center'daki sayaç kutuları; kullanıcı seçer ve sıralar.
+enum ControlCenterWidget: String, CaseIterable, Identifiable {
+    case openConnections, denied24h, blocked24h, traffic24h, sent24h, received24h, trafficRate, suggestions, unapprovedRules
+
+    var id: String { rawValue }
+
+    static let defaults: [ControlCenterWidget] = [.openConnections, .denied24h, .suggestions]
 }

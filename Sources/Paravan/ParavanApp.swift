@@ -46,6 +46,20 @@ struct ParavanApp: App {
         .defaultLaunchBehavior(.suppressed)
         .commandsRemoved()
 
+        // Menüden ayrılmış Control Center: ayrı pencerede açık kalır.
+        Window(settings.t(.ccWindowTitle), id: WindowID.controlCenter) {
+            ScrollView {
+                StatusMenuView(detached: true)
+                    .environment(model)
+                    .environment(settings)
+            }
+            .frame(width: 340)
+            .frame(minHeight: 420)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
+
         // Konsol benzeri günlük; Pencere menüsündeki "Günlüğü Göster" (⌥⌘L) ile açılır.
         Window(settings.t(.logTitle), id: WindowID.log) {
             LogView(store: LogStore.shared)

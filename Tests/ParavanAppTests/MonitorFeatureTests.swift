@@ -462,6 +462,42 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rules.last?.isApproved == false)
     }
 
+    @Test func controlCenterWidgetsAndFocus() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        #expect(model.controlCenterWidgets == ControlCenterWidget.defaults)
+        model.toggleWidget(.sent24h)
+        model.moveWidget(.sent24h, by: -1)
+        #expect(model.controlCenterWidgets == [.openConnections, .denied24h, .sent24h, .suggestions])
+        model.toggleWidget(.openConnections)
+        #expect(model.settings.controlCenterWidgets == ["denied24h", "sent24h", "suggestions"])
+
+        let now = Date()
+        var old = sampleRecord("Old", signing: "test.old", started: now.addingTimeInterval(-2 * 24 * 3600))
+        old.outcome = .denied
+        old.endedAt = old.startedAt.addingTimeInterval(1)
+        var recent = sampleRecord("Recent", signing: "test.recent", started: now.addingTimeInterval(-60))
+        recent.outcome = .denied
+        var busy = sampleRecord("Busy", signing: "test.busy", started: now.addingTimeInterval(-200))
+        busy.endedAt = now.addingTimeInterval(-150)
+        busy.bytesIn = 5_000
+        for record in [old, recent, busy] { model.connections.upsert(record) }
+        #expect(model.deniedRecords(since: now.addingTimeInterval(-AppModel.widgetWindow)).map(\.process.displayName) == ["Recent"])
+        model.trafficMinutes.append(TrafficSample(date: now.addingTimeInterval(-120), bytesIn: 100, bytesOut: 40))
+        model.trafficMinutes.append(TrafficSample(date: now.addingTimeInterval(-3 * 24 * 3600), bytesIn: 9_999, bytesOut: 9_999))
+        #expect(model.traffic(since: now.addingTimeInterval(-AppModel.widgetWindow)) == (40, 100))
+        #expect(model.topProcesses(in: now.addingTimeInterval(-190)...now.addingTimeInterval(-160)).map(\.process.displayName) == ["Busy"])
+        #expect(model.topProcesses(in: now.addingTimeInterval(-100)...now.addingTimeInterval(-90)).map(\.process.displayName).contains("Busy") == false)
+
+        model.openWidget(.denied24h, now: now)
+        #expect(model.monitorFilters.count == 1 && model.monitorChartRange?.lowerBound == now.addingTimeInterval(-AppModel.widgetWindow))
+        model.analyze(now.addingTimeInterval(-30)...now)
+        #expect(model.monitorFilters.isEmpty && model.monitorChartRange == now.addingTimeInterval(-30)...now)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

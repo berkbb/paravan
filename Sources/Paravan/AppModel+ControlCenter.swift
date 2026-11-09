@@ -109,3 +109,134 @@ extension AppModel {
         NSPasteboard.general.setString(text, forType: .string)
     }
 }
+
+extension AppModel {
+    // MARK: - Control Center sayaç kutuları ve odak
+
+    static let widgetWindow: TimeInterval = 24 * 3600
+
+    /// Son 24 saatte reddedilen bağlantılar (gözlem kipinde: kurallar uygulansaydı reddedilecek olanlar).
+    func deniedRecords(since cutoff: Date) -> [ConnectionRecord] {
+        monitoredRecords.filter { record in
+            record.startedAt >= cutoff && (record.outcome == .denied || (monitorMode == .sampling && record.shadowOutcome == .denied))
+        }
+    }
+
+    /// Engel listesi kuralının reddettiği bağlantılar (gözlemde kural motoruyla bulunur).
+    func blockedCount(since cutoff: Date) -> Int {
+        let blocklistRules = Set(rules.filter { $0.origin == .blocklist }.map(\.id))
+        guard !blocklistRules.isEmpty else { return 0 }
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        return deniedRecords(since: cutoff).reduce(0) { count, record in
+            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), rules: rules, activeProfile: activeProfileID).ruleID
+            return count + (ruleID.map(blocklistRules.contains) == true ? 1 : 0)
+        }
+    }
+
+    /// Dakikalık geçmişten son 24 saatin trafiği.
+    func traffic(since cutoff: Date) -> (sent: Int64, received: Int64) {
+        trafficMinutes.samples.reduce((Int64(0), Int64(0))) { total, sample in
+            sample.date >= cutoff ? (total.0 + sample.bytesOut, total.1 + sample.bytesIn) : total
+        }
+    }
+
+    func widgetValue(_ widget: ControlCenterWidget, now: Date = Date()) -> String {
+        let cutoff = now.addingTimeInterval(-Self.widgetWindow)
+        switch widget {
+        case .openConnections: return settings.integer(connections.records.filter(\.isOpen).count)
+        case .denied24h: return settings.integer(deniedRecords(since: cutoff).count)
+        case .blocked24h: return settings.integer(blockedCount(since: cutoff))
+        case .traffic24h:
+            let total = traffic(since: cutoff)
+            return settings.bytes(total.sent + total.received)
+        case .sent24h: return settings.bytes(traffic(since: cutoff).sent)
+        case .received24h: return settings.bytes(traffic(since: cutoff).received)
+        case .trafficRate: return settings.rate(currentRates.inbound + currentRates.outbound)
+        case .suggestions: return settings.integer(suggestions.count)
+        case .unapprovedRules: return settings.integer(rules.filter { !$0.isApproved }.count)
+        }
+    }
+
+    func widgetTitle(_ widget: ControlCenterWidget) -> String {
+        switch widget {
+        case .openConnections: t(.tileOpenConnections)
+        case .denied24h: t(monitorMode == .sampling ? .widgetShadowDenied24h : .widgetDenied24h)
+        case .blocked24h: t(.widgetBlocked24h)
+        case .traffic24h: t(.widgetTraffic24h)
+        case .sent24h: t(.widgetSent24h)
+        case .received24h: t(.widgetReceived24h)
+        case .trafficRate: t(.widgetRate)
+        case .suggestions: t(.tileSuggestions)
+        case .unapprovedRules: t(.widgetUnapproved)
+        }
+    }
+
+    func widgetSymbol(_ widget: ControlCenterWidget) -> String {
+        switch widget {
+        case .openConnections: "point.3.connected.trianglepath.dotted"
+        case .denied24h: "xmark.octagon"
+        case .blocked24h: "hand.raised"
+        case .traffic24h: "arrow.up.arrow.down"
+        case .sent24h: "arrow.up"
+        case .received24h: "arrow.down"
+        case .trafficRate: "speedometer"
+        case .suggestions: "lightbulb"
+        case .unapprovedRules: "circle.inset.filled"
+        }
+    }
+
+    /// Kutuya tıklanınca ilgili bağlantılar ya da kurallar açılır.
+    func openWidget(_ widget: ControlCenterWidget, now: Date = Date()) {
+        switch widget {
+        case .suggestions: presentMainWindow(section: .suggestions)
+        case .unapprovedRules: presentMainWindow(section: .unapproved)
+        case .openConnections, .denied24h, .blocked24h, .traffic24h, .sent24h, .received24h, .trafficRate:
+            resetMonitorFilters()
+            switch widget {
+            case .openConnections: monitorFilters = [.active]
+            case .denied24h, .blocked24h: monitorFilters = [monitorMode == .sampling ? .shadowDenied : .denied]
+            default: break
+            }
+            if widget != .openConnections, widget != .trafficRate {
+                monitorChartRange = now.addingTimeInterval(-Self.widgetWindow)...now
+            }
+            openWindow(WindowID.monitor)
+        }
+    }
+
+    var controlCenterWidgets: [ControlCenterWidget] {
+        get { settings.controlCenterWidgets.compactMap(ControlCenterWidget.init(rawValue:)) }
+        set { settings.controlCenterWidgets = newValue.map(\.rawValue) }
+    }
+
+    func toggleWidget(_ widget: ControlCenterWidget) {
+        var list = controlCenterWidgets
+        if let index = list.firstIndex(of: widget) { list.remove(at: index) } else { list.append(widget) }
+        controlCenterWidgets = list
+    }
+
+    func moveWidget(_ widget: ControlCenterWidget, by offset: Int) {
+        var list = controlCenterWidgets
+        guard let index = list.firstIndex(of: widget) else { return }
+        let target = min(max(0, index + offset), list.count - 1)
+        list.swapAt(index, target)
+        controlCenterWidgets = list
+    }
+
+    /// Bir zaman aralığında trafiği olan süreçler (odak çerçevesi).
+    func topProcesses(in interval: ClosedRange<Date>, limit: Int = 5, now: Date = Date()) -> [(process: ProcessIdentity, bytes: Int64)] {
+        var table: [String: (process: ProcessIdentity, bytes: Int64)] = [:]
+        for record in monitoredRecords where record.startedAt <= interval.upperBound && (record.endedAt ?? now) >= interval.lowerBound {
+            let current = table[record.process.matchKey] ?? (record.process, 0)
+            table[record.process.matchKey] = (current.process, current.bytes + record.totalBytes)
+        }
+        return table.values.sorted { $0.bytes > $1.bytes }.prefix(limit).map { $0 }
+    }
+
+    /// Odak aralığı izleyicide zaman süzgeci olarak açılır.
+    func analyze(_ interval: ClosedRange<Date>) {
+        resetMonitorFilters()
+        monitorChartRange = interval
+        openWindow(WindowID.monitor)
+    }
+}

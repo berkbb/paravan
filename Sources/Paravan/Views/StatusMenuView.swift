@@ -8,9 +8,11 @@ struct StatusMenuView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.openSettings) private var openSettings
+    @State private var focus: ClosedRange<Date>?
+    /// Ayrı pencerede (menüden ayrılmış) gösteriliyor mu?
+    var detached = false
 
     var body: some View {
-        let summary = model.summary
         VStack(alignment: .leading, spacing: 10) {
             // Başlık: durum ve süzgeç anahtarı
             HStack(spacing: 10) {
@@ -36,22 +38,18 @@ struct StatusMenuView: View {
                     RatePill(rate: model.currentRates.outbound, outbound: true)
                     RatePill(rate: model.currentRates.inbound, outbound: false)
                 }
-                TrafficGraphView(history: model.traffic, colored: settings.monitorColoredGraph)
+                FocusableTrafficGraph(focus: $focus)
                     .frame(height: 84)
             }
             .padding(10)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
 
-            // Karolar
-            HStack(spacing: 8) {
-                StatTile(title: settings.t(.tileOpenConnections), value: settings.integer(model.connections.records.filter(\.isOpen).count), systemImage: "point.3.connected.trianglepath.dotted", tint: Theme.inbound)
-                StatTile(title: settings.t(model.monitorMode == .sampling ? .tileShadowDenied : .tileDenied), value: settings.integer(model.monitorMode == .sampling ? summary.shadowDeniedCount : summary.deniedCount), systemImage: "xmark.octagon", tint: model.monitorMode == .sampling ? Theme.shadow : Theme.deny)
-                StatTile(title: settings.t(.tileSuggestions), value: settings.integer(model.suggestions.count), systemImage: "lightbulb", tint: Theme.caution)
-            }
+            // Sayaç kutuları (seçilebilir)
+            ControlCenterWidgets()
 
-            // Son 5 dakikanın en etkin süreçleri: menüden geçici ret, izleyici ve kurallar.
-            Text(settings.t(.ccTopProcesses)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            let top = model.topProcesses()
+            // Son 5 dakikanın (ya da odak aralığının) en etkin süreçleri: menüden geçici ret, izleyici ve kurallar.
+            Text(settings.t(focus == nil ? .ccTopProcesses : .ccFocusTitle)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            let top = focus.map { model.topProcesses(in: $0) } ?? model.topProcesses()
             if top.isEmpty {
                 Text(settings.t(.statusNoActivity)).font(.caption).foregroundStyle(.tertiary)
             } else {
@@ -73,6 +71,15 @@ struct StatusMenuView: View {
                 Button(settings.t(.navOverview), systemImage: "square.grid.2x2") { model.presentMainWindow(section: .overview) }
                 Button(settings.t(.menuShowMonitor), systemImage: "waveform.path.ecg") { model.openWindow(WindowID.monitor) }
                 Spacer()
+                if !detached {
+                    Button {
+                        model.openWindow(WindowID.controlCenter)
+                    } label: {
+                        Image(systemName: "macwindow.on.rectangle")
+                    }
+                    .help(settings.t(.ccDetach))
+                    .accessibilityLabel(settings.t(.ccDetach))
+                }
                 Button {
                     NSApp.activate(ignoringOtherApps: true)
                     openSettings()
