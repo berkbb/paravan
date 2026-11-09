@@ -17,6 +17,7 @@ extension AppModel {
     }
 
     func renameProfile(_ id: UUID, to name: String) {
+        guard requireEditing() else { return }
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
@@ -45,6 +46,8 @@ extension AppModel {
     }
 
     func activateProfile(_ id: UUID?, automatic: Bool = false) {
+        // Elle geçiş kilitliyken yapılamaz; ağa göre kendiliğinden geçiş sürer.
+        if !automatic, !requireEditing() { return }
         guard activeProfileID != id else { return }
         activeProfileID = id
         documentChanged()
@@ -85,6 +88,7 @@ extension AppModel {
 
     /// Bilinmeyen ağ için kullanıcının kararı: profil (ya da nil: profilsiz) atanır ve uygulanır.
     func assignNetwork(_ id: String, name: String, to profileID: UUID?) {
+        guard requireEditing() else { return }
         profileSwitching.assignments.removeAll { $0.id == id }
         profileSwitching.assignments.append(NetworkAssignment(id: id, displayName: name, profileID: profileID))
         pendingNetworkDecision = nil
@@ -93,17 +97,20 @@ extension AppModel {
     }
 
     func removeNetworkAssignment(_ id: String) {
+        guard requireEditing() else { return }
         profileSwitching.assignments.removeAll { $0.id == id }
         documentChanged()
     }
 
     func setProfileSwitchingEnabled(_ enabled: Bool) {
+        guard requireEditing() else { return }
         profileSwitching.isEnabled = enabled
         documentChanged()
         if enabled, let id = currentNetworkID, let name = currentNetworkName { networkChanged(id: id, name: name) }
     }
 
     func setUnknownNetworkPolicy(_ policy: UnknownNetworkPolicy) {
+        guard requireEditing() else { return }
         profileSwitching.unknownNetworkPolicy = policy
         documentChanged()
     }

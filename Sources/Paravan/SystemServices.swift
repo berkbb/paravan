@@ -63,9 +63,11 @@ extension AppModel {
 
 // MARK: - Yerel kimlik doğrulama
 
-/// Düzenleme kilidini açmak için Touch ID ya da yönetici parolası.
+/// Düzenleme kilidini açmak için yönetici doğrulaması. Oturumdaki kullanıcı yöneticiyse Touch ID ya da kendi parolası
+/// yeter; standart kullanıcıda macOS bir yöneticinin adını ve parolasını sorar (`system.privilege.admin`).
 enum LocalAuthenticator {
     static func authenticate(reason: String) async -> Bool {
+        guard isCurrentUserAdmin() else { return await authenticateAdministrator(reason: reason) }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
@@ -78,6 +80,33 @@ enum LocalAuthenticator {
             AppLog.shared.info(.app, "Local authentication cancelled or failed", detail: error.localizedDescription)
             return false
         }
+    }
+
+    /// Oturumdaki kullanıcı "admin" grubunda mı?
+    static func isCurrentUserAdmin() -> Bool {
+        guard let admin = getgrnam("admin")?.pointee.gr_gid else { return false }
+        var count: Int32 = 64
+        var groups = [Int32](repeating: 0, count: Int(count))
+        guard getgrouplist(NSUserName(), Int32(getgid()), &groups, &count) != -1 else { return false }
+        return groups.prefix(Int(count)).contains(Int32(bitPattern: admin))
+    }
+
+    /// Standart kullanıcı: yönetici adı ve parolası (Yetkilendirme Hizmetleri).
+    private static func authenticateAdministrator(reason: String) async -> Bool {
+        await Task.detached {
+            var authorization: AuthorizationRef?
+            guard AuthorizationCreate(nil, nil, [], &authorization) == errAuthorizationSuccess, let authorization else { return false }
+            defer { AuthorizationFree(authorization, []) }
+            let status = "system.privilege.admin".withCString { name -> OSStatus in
+                var item = AuthorizationItem(name: name, valueLength: 0, value: nil, flags: 0)
+                return withUnsafeMutablePointer(to: &item) { pointer in
+                    var rights = AuthorizationRights(count: 1, items: pointer)
+                    return AuthorizationCopyRights(authorization, &rights, nil, [.interactionAllowed, .extendRights, .destroyRights], nil)
+                }
+            }
+            if status != errAuthorizationSuccess { AppLog.shared.info(.app, "Administrator authentication cancelled or failed (\(status))") }
+            return status == errAuthorizationSuccess
+        }.value
     }
 }
 

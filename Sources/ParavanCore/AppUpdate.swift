@@ -8,11 +8,17 @@ public struct AppRelease: Sendable, Equatable {
     public let pageURL: URL
     /// .dmg varsa onun, yoksa .zip'in doğrudan indirme adresi.
     public let downloadURL: URL?
+    /// `SHA256SUMS.txt` (indirilen dosya bununla doğrulanır).
+    public let checksumsURL: URL?
+    /// İsteğe bağlı Ed25519 imzası (`<dosya>.sig`).
+    public let signatureURL: URL?
 
-    public init(version: String, pageURL: URL, downloadURL: URL?) {
+    public init(version: String, pageURL: URL, downloadURL: URL?, checksumsURL: URL? = nil, signatureURL: URL? = nil) {
         self.version = version
         self.pageURL = pageURL
         self.downloadURL = downloadURL
+        self.checksumsURL = checksumsURL
+        self.signatureURL = signatureURL
     }
 }
 
@@ -57,10 +63,14 @@ public enum AppUpdateChecker {
             }
             return url
         }
+        let download = asset(withSuffix: ".dmg") ?? asset(withSuffix: ".zip")
+        let signatureName = download.map { $0.lastPathComponent.lowercased() + ".sig" }
         return AppRelease(
             version: normalizedVersion(tag),
             pageURL: page,
-            downloadURL: asset(withSuffix: ".dmg") ?? asset(withSuffix: ".zip")
+            downloadURL: download,
+            checksumsURL: asset(withSuffix: "sha256sums.txt"),
+            signatureURL: signatureName.flatMap { asset(withSuffix: $0) }
         )
     }
 
@@ -133,6 +143,12 @@ public enum UpdateSignature {
 // MARK: - SHA-256 Checksums
 
 public enum UpdateChecksums {
+    /// İndirilen dosya listedeki SHA-256 değerine uyuyor mu? Listede yoksa false.
+    public static func verify(fileURL: URL, name: String, checksumsText: String) throws -> Bool {
+        guard let expected = parse(checksumsText)[name] else { return false }
+        return try sha256(of: fileURL) == expected.lowercased()
+    }
+
     /// Parses `shasum -a 256` output into a file name → lowercase hex digest map.
     public static func parse(_ text: String) -> [String: String] {
         var result: [String: String] = [:]

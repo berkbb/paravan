@@ -150,3 +150,22 @@ final class Counter: @unchecked Sendable {
     var value: Int { lock.withLock { count } }
     func increment() { lock.withLock { count += 1 } }
 }
+
+@Suite struct UpdateVerificationTests {
+    @Test func releaseCarriesChecksumAndSignatureAssets() throws {
+        let json = #"{"tag_name":"v1.2.0","html_url":"https://github.com/o/r/releases/tag/v1.2.0","assets":[{"name":"Paravan-1.2.0.dmg","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg"},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/SHA256SUMS.txt"},{"name":"Paravan-1.2.0.dmg.sig","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg.sig"}]}"#
+        let release = try AppUpdateChecker.parse(Data(json.utf8), repository: "o/r")
+        #expect(release.checksumsURL?.lastPathComponent == "SHA256SUMS.txt")
+        #expect(release.signatureURL?.lastPathComponent == "Paravan-1.2.0.dmg.sig")
+    }
+
+    @Test func checksumVerification() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-update-\(UUID().uuidString).dmg")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("payload".utf8).write(to: file)
+        let digest = try UpdateChecksums.sha256(of: file)
+        #expect(try UpdateChecksums.verify(fileURL: file, name: "Paravan.dmg", checksumsText: "\(digest)  Paravan.dmg\n"))
+        #expect(try !UpdateChecksums.verify(fileURL: file, name: "Paravan.dmg", checksumsText: "\(String(repeating: "0", count: 64))  Paravan.dmg\n"))
+        #expect(try !UpdateChecksums.verify(fileURL: file, name: "Other.dmg", checksumsText: "\(digest)  Paravan.dmg\n"))
+    }
+}

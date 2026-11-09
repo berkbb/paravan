@@ -164,3 +164,22 @@ private final class ResolveCounter: @unchecked Sendable {
         #expect(!IPAddress.isBroadcastOrMulticast("192.168.1.20"))
     }
 }
+
+@Suite struct UntrustedCodeBlocklistTests {
+    @Test func denyRulesAndBlocklistsStillApplyToUntrustedCode() {
+        let engine = RuleEngine()
+        let unsigned = ProcessIdentity(path: "/tmp/evil", displayName: "evil", hasSignatureIssue: true)
+        let blocklist = Rule(process: .anyProcess, action: .deny, remote: .domain("malware.example"), origin: .blocklist)
+        let wildcardDeny = Rule(process: .anyProcess, action: .deny, remote: .address("203.0.113.9"))
+        #expect(engine.evaluate(flow(unsigned, host: "c2.malware.example", address: "198.51.100.1"), rules: [blocklist]) == .deny(ruleID: blocklist.id))
+        #expect(engine.evaluate(flow(unsigned, host: nil, address: "203.0.113.9"), rules: [wildcardDeny]) == .deny(ruleID: wildcardDeny.id))
+    }
+
+    @Test func identityDenyForUnsignedBinaryDoesNotBlockSignedReinstall() {
+        let engine = RuleEngine()
+        let deny = Rule(process: ProcessIdentity(path: "/Applications/A.app/Contents/MacOS/A", bundleIdentifier: "a.app", displayName: "A"), action: .deny, direction: .any, isPriority: true, origin: .identityCheck)
+        let reinstalled = ProcessIdentity(path: "/Applications/A.app/Contents/MacOS/A", bundleIdentifier: "a.app", signingIdentifier: "a.app", teamIdentifier: "T", displayName: "A")
+        #expect(engine.evaluate(flow(reinstalled), rules: [deny]) == .ask)
+        #expect(engine.evaluate(flow(ProcessIdentity(path: "/Applications/A.app/Contents/MacOS/A", bundleIdentifier: "a.app", displayName: "A")), rules: [deny]) == .deny(ruleID: deny.id))
+    }
+}

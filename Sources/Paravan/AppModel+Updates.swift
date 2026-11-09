@@ -35,9 +35,46 @@ extension AppModel {
         }
     }
 
+    /// Güncellemeyi indirir ve yayındaki SHA256SUMS.txt (imza varsa Ed25519 imzası) ile doğrular. Doğrulanan dosya
+    /// İndirilenler'e konup Finder'da gösterilir; doğrulanamayan dosya silinir. Doğrulama dosyası olmayan eski
+    /// sürümlerde yalnızca sürüm sayfası açılır.
     func openAppDownload() {
         guard case .available(let release) = appUpdateState else { return }
-        NSWorkspace.shared.open(release.downloadURL ?? release.pageURL)
+        guard let download = release.downloadURL, let checksums = release.checksumsURL else {
+            NSWorkspace.shared.open(release.pageURL)
+            return
+        }
+        showToast(t(.appUpdateDownloading), systemImage: "arrow.down.circle")
+        Task {
+            do {
+                let (temporary, _) = try await URLSession.shared.download(from: download)
+                let (sums, _) = try await URLSession.shared.data(from: checksums)
+                let name = download.lastPathComponent
+                var verified = try UpdateChecksums.verify(fileURL: temporary, name: name, checksumsText: String(decoding: sums, as: UTF8.self))
+                if verified, let signatureURL = release.signatureURL, let key = UpdateSignature.bundledPublicKey {
+                    let (signature, _) = try await URLSession.shared.data(from: signatureURL)
+                    verified = try UpdateSignature.isValid(fileURL: temporary, signatureBase64: String(decoding: signature, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), publicKeyBase64: key)
+                }
+                guard verified else {
+                    try? FileManager.default.removeItem(at: temporary)
+                    log.error(.update, "Downloaded update failed verification and was deleted", detail: name)
+                    showError(t(.appUpdateVerifyFailed))
+                    return
+                }
+                let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+                var target = folder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    target = folder.appendingPathComponent(UUID().uuidString.prefix(8) + "-" + name)
+                }
+                try FileManager.default.moveItem(at: temporary, to: target)
+                log.info(.update, "Update downloaded and verified", detail: target.path)
+                showToast(t(.appUpdateVerified))
+                NSWorkspace.shared.activateFileViewerSelecting([target])
+            } catch {
+                log.error(.update, "Update download failed", detail: error.localizedDescription)
+                showError(t(.updateFailed), detail: error.localizedDescription)
+            }
+        }
     }
 
     func openManual() {

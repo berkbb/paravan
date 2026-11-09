@@ -106,14 +106,19 @@ public struct RuleEngine: Sendable {
     /// Uyan tüm kurallar (denetleyici için: "bu bağlantıya hangi kurallar uyuyor?").
     public func matchingRules(for flow: FlowDescriptor, in rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> [Rule] {
         rules.filter { $0.isActive(at: now, profileID: activeProfile) && matches($0, flow) }
-            .sorted { specificity(of: $0) > specificity(of: $1) }
+            .sorted { lhs, rhs in
+                let (a, b) = (specificity(of: lhs), specificity(of: rhs))
+                return a != b ? a > b : (lhs.action == .deny && rhs.action == .allow)
+            }
     }
 
     public func matches(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
         guard rule.process.matches(flow.process) else { return false }
-        // "Herhangi bir süreç" kuralları imzası olmayan ya da geçersiz süreçlere uygulanmaz: bağlantı kuralsız sayılır
-        // (uyarı kipinde sorulur). Fabrika kuralları macOS'un çalışması için yine uygulanır.
-        if rule.process.isAnyProcess, flow.process.hasSignatureIssue == true, rule.origin != .factory { return false }
+        // "Herhangi bir süreç" İZİN kuralları imzası olmayan ya da geçersiz süreçlere uygulanmaz (bağlantı kuralsız sayılır,
+        // uyarı kipinde sorulur). Reddetme kuralları ve engel listeleri herkese uygulanır; fabrika kuralları da öyle.
+        if rule.process.isAnyProcess, rule.action == .allow, flow.process.hasSignatureIssue == true, rule.origin != .factory { return false }
+        // Kimlik denetimi reddi imzasız (değiştirilmiş) ikili içindir; aynı yere yeniden kurulan imzalı programa uymaz.
+        if rule.origin == .identityCheck, (rule.process.signingIdentifier ?? "").isEmpty, !(flow.process.signingIdentifier ?? "").isEmpty { return false }
         guard rule.direction == .any || rule.direction == flow.direction else { return false }
         guard rule.ipProtocol == .any || rule.ipProtocol == flow.ipProtocol else { return false }
         guard rule.ports.matches(flow.remotePort) else { return false }
