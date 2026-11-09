@@ -44,17 +44,40 @@ struct RuleInspectorView: View {
                 .font(.caption)
                 .foregroundStyle(Color.accentColor)
         }
+        if rule.origin == .identityCheck {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(settings.t(.ruleIdentityDenialHelp), systemImage: "exclamationmark.shield.fill")
+                    .font(.caption)
+                    .foregroundStyle(Theme.deny)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(settings.t(.ruleRevokeDenial)) { model.requestRevokeDenial(rule) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
+        }
+        if model.selectedSection == .redundant, let findings = model.redundancyFindings[rule.id] {
+            ForEach(findings, id: \.self) { finding in
+                Label(model.findingText(finding), systemImage: "square.on.square.dashed")
+                    .font(.caption)
+                    .foregroundStyle(Theme.caution)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
         GroupBox {
             VStack(alignment: .leading, spacing: 6) {
                 detailRow(settings.t(.inspectorAction), settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny))
                 detailRow(settings.t(.inspectorDirection), settings.t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny))
                 detailRow(settings.t(.inspectorRemote), model.remoteDescription(rule.remote))
                 detailRow(settings.t(.inspectorPorts), rule.ports == .any ? settings.t(.portAny) : rule.ports.text)
+                if rule.localPorts != .any { detailRow(settings.t(.inspectorLocalPorts), rule.localPorts.text) }
                 detailRow(settings.t(.inspectorProtocol), rule.ipProtocol == .any ? settings.t(.protocolAny) : rule.ipProtocol.shortName)
                 detailRow(settings.t(.inspectorLifetime), model.lifetimeTitle(rule.lifetime))
                 if let expires = rule.expiresAt { detailRow(settings.t(.inspectorExpires), settings.date(expires)) }
                 detailRow(settings.t(.inspectorProfile), model.profiles.first { $0.id == rule.profileID }?.name ?? settings.t(.profileAll))
                 detailRow(settings.t(.inspectorOrigin), model.originTitle(rule.origin))
+                if rule.notifiesOnMatch || rule.playsSoundOnMatch {
+                    detailRow(settings.t(.inspectorOnMatch), [rule.notifiesOnMatch ? settings.t(.onMatchNotification) : nil, rule.playsSoundOnMatch ? settings.t(.onMatchSound) : nil].compactMap { $0 }.joined(separator: ", "))
+                }
                 detailRow(settings.t(.inspectorCreated), settings.date(rule.createdAt))
                 detailRow(settings.t(.inspectorLastUsed), rule.lastUsedAt.map { settings.date($0) } ?? settings.t(.inspectorNeverUsed))
                 detailRow(settings.t(.inspectorUseCount), settings.integer(rule.useCount))
@@ -140,6 +163,7 @@ struct RuleInspectorView: View {
         case .recentlyUsed: .scopeRecentlyUsedDescription
         case .temporary: .scopeTemporaryDescription
         case .unapproved: .scopeUnapprovedDescription
+        case .redundant: .scopeRedundantDescription
         case .factory: .scopeFactoryDescription
         case .monitor: .navMonitor
         case .suggestions: .scopeSuggestionsDescription

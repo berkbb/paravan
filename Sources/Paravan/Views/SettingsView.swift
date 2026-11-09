@@ -276,6 +276,11 @@ private struct AlertSettingsView: View {
                     Text(settings.t(.settingsAutoConfirmNote)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
+                    Toggle(settings.t(.settingsAlertMinimized), isOn: $settings.alertMinimized)
+                } footer: {
+                    Text(settings.t(.settingsAlertMinimizedNote)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
                     Toggle(settings.t(.settingsConfirmReturn), isOn: $settings.alertConfirmWithReturn)
                 } footer: {
                     Text(settings.t(.settingsConfirmReturnNote)).font(.footnote).foregroundStyle(.secondary)
@@ -388,6 +393,35 @@ private struct MonitorSettingsView: View {
                     Text(settings.t(.settingsCitySection))
                 }
                 Section {
+                    Toggle(settings.t(.settingsHistoryPersist), isOn: Binding(get: { settings.monitorPersistHistory }, set: { model.setHistoryPersistence($0) }))
+                    Picker(settings.t(.settingsHistoryDays), selection: $settings.monitorHistoryDays) {
+                        ForEach([3, 7, 14, 30], id: \.self) { Text(settings.t(.historyDaysFormat, $0)).tag($0) }
+                    }
+                    .disabled(!settings.monitorPersistHistory)
+                    Button(settings.t(.settingsHistoryClear), role: .destructive) { model.eraseSavedHistory() }
+                } header: {
+                    Text(settings.t(.settingsHistorySection))
+                } footer: {
+                    Text(settings.t(.settingsHistoryNote)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    if settings.monitorHiddenProcesses.isEmpty {
+                        Text(settings.t(.settingsHiddenEmpty)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(settings.monitorHiddenProcesses) { hidden in
+                        HStack {
+                            Label(hidden.name, systemImage: "eye.slash")
+                            Spacer()
+                            Button(settings.t(.buttonUnhide)) { model.unhideInMonitor(hidden.key) }
+                                .controlSize(.small)
+                        }
+                    }
+                } header: {
+                    Text(settings.t(.settingsHiddenSection))
+                } footer: {
+                    Text(settings.t(.settingsHiddenNote)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
                     Picker(settings.t(.settingsSamplingInterval), selection: $settings.monitorSamplingInterval) {
                         ForEach([1, 2, 5, 10], id: \.self) { Text(settings.t(.secondsFormat, $0)).tag($0) }
                     }
@@ -496,7 +530,44 @@ private struct SecuritySettingsView: View {
                         Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)
                         Text(settings.t(.securityVerifyNamesNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker(settings.t(.securitySignatureResponse), selection: $settings.signatureChangeResponse) {
+                            ForEach(SignatureChangeResponse.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                        }
+                        Text(settings.t(.securitySignatureResponseNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Section {
+                    if model.signatureChanges.isEmpty {
+                        Text(settings.t(.signatureChangesEmpty)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(model.signatureChanges.reversed()) { change in
+                        HStack(alignment: .top) {
+                            Image(systemName: "exclamationmark.shield.fill").foregroundStyle(Theme.caution).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(change.displayName).font(.callout.weight(.medium))
+                                Text(settings.t(.signatureChangeDetail, model.seenSummary(change.previous), model.signatureSummary(change.current), settings.date(change.date)))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                Text(change.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Button(settings.t(.signatureTrust)) { model.trustSignatureChange(change) }
+                                Button(settings.t(.signatureDenyAction)) { model.denySignatureChange(change) }
+                                Button(settings.t(.signatureDismiss)) { model.dismissSignatureChange(change.id) }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    if !model.signatureChanges.isEmpty {
+                        Button(settings.t(.signatureClearAll)) { model.clearSignatureChanges() }
+                    }
+                } header: {
+                    Text(settings.t(.settingsSignatureSection))
+                }
+                PacketFilterSection()
                 Section(settings.t(.settingsBackupSection)) {
                     HStack {
                         Button(settings.t(.menuExportBackup)) { model.exportBackup() }
@@ -607,6 +678,8 @@ private struct NotificationSettingsView: View {
                 Section(settings.t(.settingsNotificationsConnections)) {
                     row(settings.t(.notifySilentOption), settings.t(.notifySilentOptionNote), $settings.notifySilentModeConnections)
                     row(settings.t(.notifyTimeoutOption), settings.t(.notifyTimeoutOptionNote), $settings.notifyAlertTimeout)
+                    row(settings.t(.notifyRuleOption), settings.t(.notifyRuleOptionNote), $settings.notifyRuleMatches)
+                    row(settings.t(.notifySignatureOption), settings.t(.notifySignatureOptionNote), $settings.notifySignatureChanges)
                 }
                 Section(settings.t(.settingsNotificationsOther)) {
                     row(settings.t(.notifyProfileOption), settings.t(.notifyProfileOptionNote), $settings.notifyProfileSwitch)
@@ -803,5 +876,85 @@ private struct AdvancedSettingsView: View {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recordingAction = nil
+    }
+}
+
+/// Ayarlar › Güvenlik: pf ile hedef bazında engelleme (durum, önizleme, uygula / kaldır, üretilen kurallar).
+private struct PacketFilterSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    @State private var working = false
+    @State private var showRules = false
+
+    var body: some View {
+        let state = model.packetFilterState
+        let preview = model.packetFilterPreview
+        Section {
+            Label(statusText(state), systemImage: statusSymbol(state))
+                .foregroundStyle(statusTint(state))
+            Text(settings.t(.pfPreview, preview.eligible, preview.processRules)).font(.callout).foregroundStyle(.secondary)
+            if let plan = model.lastPacketFilterPlan {
+                Text(settings.t(.pfSummary, plan.appliedRuleIDs.count, plan.addressCount)).font(.callout).foregroundStyle(.secondary)
+                if !plan.unresolvedNames.isEmpty {
+                    Label(settings.t(.pfUnresolved, plan.unresolvedNames.joined(separator: ", ")), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.caution)
+                }
+                DisclosureGroup(settings.t(.pfShowRules), isExpanded: $showRules) {
+                    ScrollView {
+                        Text(plan.ruleText)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 180)
+                }
+            }
+            HStack {
+                Button(settings.t(.pfApply)) { run { await model.applyPacketFilter() } }
+                if state != .off {
+                    Button(settings.t(.pfRemove), role: .destructive) { run { await model.removePacketFilter() } }
+                }
+                if working { ProgressView().controlSize(.small) }
+            }
+            .disabled(working)
+        } header: {
+            Text(settings.t(.pfSection))
+        } footer: {
+            Text(settings.t(.pfNote)).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func run(_ action: @escaping () async -> Void) {
+        working = true
+        Task {
+            await action()
+            working = false
+        }
+    }
+
+    private func statusText(_ state: PacketFilterState) -> String {
+        switch state {
+        case .off: settings.t(.pfStatusOff)
+        case .active(let since): settings.t(.pfStatusActive, settings.date(since))
+        case .outdated(let since): settings.t(.pfStatusOutdated, settings.date(since))
+        case .clearedByRestart: settings.t(.pfStatusRestart)
+        }
+    }
+
+    private func statusSymbol(_ state: PacketFilterState) -> String {
+        switch state {
+        case .off: "shield.slash"
+        case .active: "shield.lefthalf.filled"
+        case .outdated, .clearedByRestart: "exclamationmark.shield"
+        }
+    }
+
+    private func statusTint(_ state: PacketFilterState) -> Color {
+        switch state {
+        case .off: .secondary
+        case .active: Theme.allow
+        case .outdated, .clearedByRestart: Theme.caution
+        }
     }
 }

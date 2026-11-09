@@ -26,6 +26,9 @@ struct OverviewView: View {
                                 StatTile(title: settings.t(.tileDenied), value: settings.integer(summary.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny, footnote: settings.t(.summaryUnconfirmed, summary.unconfirmedCount))
                             }
                             StatTile(title: settings.t(.tileSuggestions), value: settings.integer(model.suggestions.count), systemImage: "lightbulb", tint: Theme.caution, footnote: settings.t(.tileUnapproved, model.unapprovedCount))
+                            if !model.signatureChanges.isEmpty {
+                                StatTile(title: settings.t(.tileSignatureChanges), value: settings.integer(model.signatureChanges.count), systemImage: "exclamationmark.shield", tint: Theme.deny, footnote: model.signatureChanges.last?.displayName)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)

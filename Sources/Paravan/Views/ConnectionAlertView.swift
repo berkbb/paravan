@@ -17,9 +17,158 @@ struct ConnectionAlertView: View {
     @State private var remaining: Int?
     @State private var countdownCancelled = false
     @State private var confirmDeny = false
+    /// Küçültülmüş uyarı genişletildi mi (ayar kapalıysa baştan geniş)?
+    @State private var expanded = true
 
     var body: some View {
+        content
+            .onAppear {
+                lifetime = settings.alertLifetime
+                remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
+                portScope = settings.alertPortScope
+                // İmza değişikliği küçük uyarıda yanıtlanamaz; uyarı geniş açılır.
+                expanded = !settings.alertMinimized || model.pendingSignatureChange(for: flow) != nil
+                if settings.alertAutoConfirm { remaining = settings.alertAutoConfirmSeconds }
+            }
+            .task {
+                guard settings.alertAutoConfirm else { return }
+                while let left = remaining, left > 0, !countdownCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    if !countdownCancelled { remaining = left - 1 }
+                }
+                if remaining == 0, !countdownCancelled { model.alertTimedOut(flow) }
+            }
+            .confirmationDialog(settings.t(.alertDenyConsequencesTitle), isPresented: $confirmDeny, titleVisibility: .visible) {
+                Button(settings.t(.alertDenyAnyway), role: .destructive) { commit(.deny) }
+                Button(settings.t(.alertDenyDontWarn)) {
+                    model.dismissDenyWarnings(for: flow.process)
+                    commit(.deny)
+                }
+                Button(settings.t(.buttonCancel), role: .cancel) {}
+            } message: {
+                Text(settings.t(.alertDenyConsequencesMessage, flow.process.displayName))
+            }
+            .accessibilityIdentifier("paravan.alert")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if expanded { fullAlert } else { minimizedAlert }
+    }
+
+    /// Küçük uyarı: süreç, karşı uç, İzin Ver / Reddet (ön seçili kapsam ve süreyle) ve genişletme.
+    private var minimizedAlert: some View {
+        HStack(spacing: 10) {
+            ProcessIcon(process: flow.process, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline).font(.callout.weight(.semibold)).lineLimit(2)
+                HStack(spacing: 6) {
+                    if flow.process.signingIdentifier == nil {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution).help(settings.t(.alertUnsignedWarning))
+                    }
+                    if model.pendingFlows.count > 1 {
+                        Text(settings.t(.alertQueued, model.pendingFlows.count - 1)).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if let remaining, !countdownCancelled {
+                        Text(settings.t(settings.alertAutoConfirmAction == .allow ? .alertAutoAllow : .alertAutoDeny, remaining)).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+            Button {
+                countdownCancelled = true
+                expanded = true
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.glass)
+            .help(settings.t(.alertExpand))
+            .accessibilityLabel(settings.t(.alertExpand))
+            Button {
+                deny()
+            } label: {
+                Label(settings.t(.ruleDeny).capitalized(with: settings.locale), systemImage: "xmark")
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Theme.deny)
+            .keyboardShortcut(settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command))
+            Button {
+                allow()
+            } label: {
+                Label(settings.t(.ruleAllow).capitalized(with: settings.locale), systemImage: "checkmark")
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Theme.allow)
+            .keyboardShortcut(settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
+        }
+        .padding(12)
+        .frame(width: 540)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.heroGradient, lineWidth: 1.5))
+        .padding(6)
+    }
+
+    /// Bekleyen öteki uyarılar için "Diğerlerini İncele" ve "Tümünü İptal Et".
+    @ViewBuilder
+    private var queueControls: some View {
+        if model.pendingFlows.count > 1 {
+            HStack(spacing: 8) {
+                @Bindable var model = model
+                Button(settings.t(.alertReviewOthers)) { model.showAlertQueue = true }
+                    .popover(isPresented: $model.showAlertQueue, arrowEdge: .bottom) { AlertQueueView(current: flow.id) }
+                Button(settings.t(.alertCancelAll), role: .destructive) { model.cancelAllAlerts() }
+                    .help(settings.t(.alertCancelAllHelp, settings.t(settings.alertAutoConfirmAction == .allow ? .ruleAllow : .ruleDeny)))
+                Spacer()
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+    }
+
+    /// Programın kod imzası değiştiyse uyarının başında açıklama ve kabul / reddet.
+    @ViewBuilder
+    private var modificationBanner: some View {
+        if let change = model.pendingSignatureChange(for: flow) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(settings.t(.alertModifiedHeadline, change.displayName), systemImage: "exclamationmark.shield.fill")
+                    .font(.headline)
+                    .foregroundStyle(Theme.deny)
+                Text(settings.t(.signatureAlertMessage, model.seenSummary(change.previous), model.signatureSummary(change.current)))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                HStack {
+                    Spacer()
+                    Button(settings.t(.signatureDenyAction)) {
+                        countdownCancelled = true
+                        model.denyModification(for: flow)
+                    }
+                    .tint(Theme.deny)
+                    Button(settings.t(.alertAcceptModification)) {
+                        countdownCancelled = true
+                        model.acceptModification(for: flow)
+                    }
+                    .tint(Theme.allow)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+            }
+            .padding(12)
+            .background(Theme.deny.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .accessibilityIdentifier("paravan.alert.modified")
+        } else if let skipped = model.skippedWildcardRule(for: flow) {
+            Label(settings.t(.alertWildcardSkipped, model.ruleSummary(skipped)), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(Theme.caution)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var fullAlert: some View {
         VStack(alignment: .leading, spacing: 14) {
+            modificationBanner
             HStack(alignment: .top, spacing: 12) {
                 ProcessIcon(process: flow.process, size: 52)
                 VStack(alignment: .leading, spacing: 4) {
@@ -75,7 +224,7 @@ struct ConnectionAlertView: View {
                     if showDetails || settings.alertDetailLevel != .standard {
                         Picker(settings.t(.inspectorPorts), selection: $portScope) {
                             Text(settings.t(.portAnyAndProtocol)).tag(RuleTemplate.PortScope.any)
-                            if let port = flow.remotePort {
+                            if let port = rulePort {
                                 Text(settings.t(.portOnlyFormat, Int(port))).tag(RuleTemplate.PortScope.portOnly)
                                 Text(settings.t(.portAndProtocolFormat, Int(port), flow.ipProtocol.shortName)).tag(RuleTemplate.PortScope.portAndProtocol)
                             }
@@ -95,6 +244,8 @@ struct ConnectionAlertView: View {
             if showDetails {
                 details
             }
+
+            queueControls
 
             HStack(spacing: 10) {
                 Button {
@@ -131,33 +282,10 @@ struct ConnectionAlertView: View {
         .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.heroGradient, lineWidth: 2))
         .padding(6)
-        .onAppear {
-            lifetime = settings.alertLifetime
-            remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
-            portScope = settings.alertPortScope
-            if settings.alertAutoConfirm { remaining = settings.alertAutoConfirmSeconds }
-        }
-        .task {
-            guard settings.alertAutoConfirm else { return }
-            while let left = remaining, left > 0, !countdownCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                if !countdownCancelled { remaining = left - 1 }
-            }
-            if remaining == 0, !countdownCancelled { model.alertTimedOut(flow) }
-        }
-        .confirmationDialog(settings.t(.alertDenyConsequencesTitle), isPresented: $confirmDeny, titleVisibility: .visible) {
-            Button(settings.t(.alertDenyAnyway), role: .destructive) { commit(.deny) }
-            Button(settings.t(.alertDenyDontWarn)) {
-                model.dismissDenyWarnings(for: flow.process)
-                commit(.deny)
-            }
-            Button(settings.t(.buttonCancel), role: .cancel) {}
-        } message: {
-            Text(settings.t(.alertDenyConsequencesMessage, flow.process.displayName))
-        }
-        .accessibilityIdentifier("paravan.alert")
     }
+
+    /// Kuralın yazılacağı bağlantı noktası: gelen bağlantıda dinlenen yerel bağlantı noktası.
+    private var rulePort: UInt16? { flow.direction == .incoming ? flow.localPort : flow.remotePort }
 
     private var headline: String {
         flow.direction == .incoming
@@ -167,7 +295,7 @@ struct ConnectionAlertView: View {
 
     private var subline: String {
         var parts: [String] = []
-        if let port = flow.remotePort { parts.append(settings.t(.alertPortLine, Int(port), flow.ipProtocol.shortName)) }
+        if let port = rulePort { parts.append(settings.t(.alertPortLine, Int(port), flow.ipProtocol.shortName)) }
         if flow.remoteHost != nil { parts.append(settings.t(.alertAddressLine, flow.remoteAddress)) }
         if let team = flow.process.teamIdentifier { parts.append(settings.t(.alertSignedBy, team)) } else if flow.process.isAppleSystem { parts.append(settings.t(.alertSignedByApple)) }
         return parts.joined(separator: " · ")
@@ -183,6 +311,7 @@ struct ConnectionAlertView: View {
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
                 row(settings.t(.columnPort), flow.remotePort.map(String.init) ?? "–")
+                if let local = flow.localPort { row(settings.t(.inspectorLocalPorts), String(local)) }
                 row(settings.t(.columnProtocol), flow.ipProtocol.shortName)
                 row(settings.t(.inspectorStarted), settings.date(flow.date))
             }
@@ -214,5 +343,43 @@ struct ConnectionAlertView: View {
     private func commit(_ action: RuleAction) {
         let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: lifetime, profileID: nil)
         model.decide(flow, action: action, template: template, once: once)
+    }
+}
+
+/// "Diğerlerini İncele": bekleyen öteki bağlantılar; her biri bir kez yanıtlanabilir ya da tam uyarısı öne alınabilir.
+struct AlertQueueView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let current: UUID
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.t(.alertQueueTitle)).font(.headline)
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(model.pendingFlows.filter { $0.id != current }) { flow in
+                        HStack(spacing: 8) {
+                            ProcessIcon(process: flow.process, size: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(flow.process.displayName).font(.callout.weight(.medium)).lineLimit(1)
+                                Text(flow.remoteDisplay + (flow.remotePort.map { ":\($0)" } ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer(minLength: 6)
+                            Button(settings.t(.alertShowAlert)) { model.bringAlertToFront(flow) }
+                            Button(settings.t(.alertDenyOnce)) { model.answerQueued(flow, action: .deny) }
+                                .tint(Theme.deny)
+                            Button(settings.t(.alertAllowOnce)) { model.answerQueued(flow, action: .allow) }
+                                .tint(Theme.allow)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+        }
+        .padding(14)
+        .frame(width: 560)
+        .accessibilityIdentifier("paravan.alert.queue")
     }
 }

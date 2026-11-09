@@ -25,6 +25,7 @@ struct MonitorView: View {
                         case .list: connectionsTable
                         case .chart: ChartMonitorView()
                         case .map: MapMonitorView()
+                        case .listening: ListeningSocketsView()
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -115,6 +116,12 @@ struct MonitorView: View {
                                 if !process.path.isEmpty {
                                     Button(settings.t(.buttonShowInFinder)) { model.revealProcess(process) }
                                 }
+                                Divider()
+                                if model.isHidden(process) {
+                                    Button(settings.t(.buttonUnhide)) { model.unhideInMonitor(process.matchKey) }
+                                } else {
+                                    Button(settings.t(.monitorHideProcess)) { model.hideInMonitor(process) }
+                                }
                             }
                         }
                 }
@@ -197,6 +204,12 @@ struct MonitorView: View {
                     }
                     if !record.process.path.isEmpty {
                         Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
+                    }
+                    Divider()
+                    if model.isHidden(record.process) {
+                        Button(settings.t(.buttonUnhide)) { model.unhideInMonitor(record.process.matchKey) }
+                    } else {
+                        Button(settings.t(.monitorHideProcess)) { model.hideInMonitor(record.process) }
                     }
                 }
             }
@@ -559,6 +572,8 @@ struct MonitorSidebarHeader: View {
                 Divider()
                 Toggle(settings.t(.monitorShowLocal), systemImage: "network", isOn: $settings.monitorIncludeLocal)
                 Toggle(settings.t(.monitorFloatOnTop), systemImage: "macwindow.on.rectangle", isOn: $settings.monitorFloatOnTop)
+                Toggle(settings.t(.monitorShowHidden), systemImage: "eye", isOn: $settings.monitorShowHidden)
+                    .disabled(settings.monitorHiddenProcesses.isEmpty)
             } label: {
                 Label(settings.t(.monitorOptions), systemImage: "slider.horizontal.3")
             }
@@ -568,6 +583,10 @@ struct MonitorSidebarHeader: View {
             .accessibilityIdentifier("paravan.monitor.options")
             // Etkin gruplama ve sıralama kapsül olarak okunur.
             Chip(text: settings.t(settings.monitorGrouping.titleKey), systemImage: settings.monitorGrouping.systemImage, tint: Theme.outbound)
+            if !settings.monitorHiddenProcesses.isEmpty, !settings.monitorShowHidden {
+                Chip(text: settings.t(.monitorHiddenCount, settings.monitorHiddenProcesses.count), systemImage: "eye.slash", tint: .secondary)
+                    .help(settings.t(.settingsHiddenNote))
+            }
             Spacer(minLength: 4)
             Menu {
                 Picker(settings.t(.monitorTimeRange), selection: $settings.monitorTimeRange) {

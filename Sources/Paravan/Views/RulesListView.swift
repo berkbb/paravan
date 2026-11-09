@@ -11,9 +11,42 @@ struct RulesListView: View {
     var body: some View {
         if model.selectedSection == .suggestions {
             SuggestionsView()
+        } else if model.selectedSection == .redundant {
+            VStack(spacing: 0) {
+                redundancyBar
+                Divider()
+                rulesList
+            }
         } else {
             rulesList
         }
+    }
+
+    /// Gereksiz kurallar bölümünün toplu işlemleri.
+    private var redundancyBar: some View {
+        let findings = model.redundancyFindings
+        let covered = findings.values.filter { $0.contains { if case .coveredBy = $0 { true } else { false } } }.count
+        let priorities = findings.values.filter { $0.contains(.unnecessaryPriority) }.count
+        return HStack(spacing: 8) {
+            Button {
+                model.deleteCoveredRules()
+            } label: {
+                Label(settings.t(.redundantDeleteCovered), systemImage: "trash")
+            }
+            .disabled(covered == 0 || !model.canEdit)
+            Button {
+                model.removeUnnecessaryPriorities()
+            } label: {
+                Label(settings.t(.redundantRemovePriorities), systemImage: "exclamationmark.2")
+            }
+            .disabled(priorities == 0 || !model.canEdit)
+            Spacer()
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("paravan.rules.redundancy")
     }
 
     private var rulesList: some View {
@@ -55,6 +88,9 @@ struct RulesListView: View {
         let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
         Button(settings.t(.menuEditRule)) { model.beginEditing(rule) }
             .disabled(rule.isLocked)
+        if rule.origin == .identityCheck {
+            Button(settings.t(.ruleRevokeDenial)) { model.requestRevokeDenial(rule) }
+        }
         Button(settings.t(rule.isEnabled ? .ruleDisable : .ruleEnable)) { model.setEnabled(!rule.isEnabled, for: ids) }
         if !rule.isApproved {
             Button(settings.t(.ruleApprove)) { model.approve(ids) }

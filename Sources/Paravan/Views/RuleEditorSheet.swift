@@ -12,6 +12,7 @@ struct RuleEditorSheet: View {
     @State private var remoteKind: RemoteKind
     @State private var remoteText: String
     @State private var portText: String
+    @State private var localPortText: String
     @State private var validationKey: LKey?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
@@ -51,6 +52,7 @@ struct RuleEditorSheet: View {
         _remoteKind = State(initialValue: RemoteKind(rule.remote))
         _remoteText = State(initialValue: rule.remote.valueText ?? "")
         _portText = State(initialValue: rule.ports == .any ? "" : rule.ports.text)
+        _localPortText = State(initialValue: rule.localPorts == .any ? "" : rule.localPorts.text)
         _validationKey = State(initialValue: nil)
     }
 
@@ -99,11 +101,27 @@ struct RuleEditorSheet: View {
                     }
                     TextField(settings.t(.inspectorPorts), text: $portText, prompt: Text(settings.t(.editorPortPrompt)))
                         .textFieldStyle(.roundedBorder)
+                    if rule.direction != .outgoing || !localPortText.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            TextField(settings.t(.inspectorLocalPorts), text: $localPortText, prompt: Text(settings.t(.editorPortPrompt)))
+                                .textFieldStyle(.roundedBorder)
+                            Text(settings.t(.editorLocalPortNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     Picker(settings.t(.inspectorProtocol), selection: $rule.ipProtocol) {
                         Text(settings.t(.protocolAny)).tag(IPProtocol.any)
                         ForEach([IPProtocol.tcp, .udp, .icmp, .icmpv6], id: \.self) { proto in Text(proto.shortName).tag(proto) }
                     }
                     Toggle(settings.t(.ruleMakePriority), isOn: $rule.isPriority)
+                }
+
+                Section {
+                    Toggle(settings.t(.ruleNotifyOnMatch), isOn: $rule.notifiesOnMatch)
+                    Toggle(settings.t(.rulePlaySoundOnMatch), isOn: $rule.playsSoundOnMatch)
+                } header: {
+                    Text(settings.t(.editorOnMatchSection))
+                } footer: {
+                    Text(settings.t(.editorOnMatchNote)).font(.footnote).foregroundStyle(.secondary)
                 }
 
                 Section(settings.t(.editorScopeSection)) {
@@ -144,7 +162,7 @@ struct RuleEditorSheet: View {
             }
             .padding(14)
         }
-        .frame(width: 560, height: 620)
+        .frame(width: 560, height: 720)
         .accessibilityIdentifier("paravan.ruleEditor")
     }
 
@@ -183,8 +201,9 @@ struct RuleEditorSheet: View {
         }
         guard let remote else { return nil }
         draft.remote = remote
-        guard let ports = PortSpec.parse(portText) else { return nil }
+        guard let ports = PortSpec.parse(portText), let localPorts = PortSpec.parse(localPortText) else { return nil }
         draft.ports = ports
+        draft.localPorts = localPorts
         return draft
     }
 
@@ -193,7 +212,7 @@ struct RuleEditorSheet: View {
             validationKey = .validationRemoteRequired
             return
         }
-        guard PortSpec.parse(portText) != nil else {
+        guard PortSpec.parse(portText) != nil, PortSpec.parse(localPortText) != nil else {
             validationKey = .validationPortInvalid
             return
         }
