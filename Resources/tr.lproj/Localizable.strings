@@ -1072,3 +1072,5 @@
 "packetRate" = "%.0f paket/sn";
 "inspectorPackets" = "Paketler";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
+"ringAccessibility" = "Gönderilen payı %1$@: %2$@ gönderildi, %3$@ alındı";
+"widgetRatio" = "Gönderilen / Alınan / 24 sa";

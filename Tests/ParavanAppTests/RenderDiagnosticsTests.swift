@@ -48,6 +48,11 @@ import Testing
         let settingsView = Self.render(SettingsView().environment(model).environment(settings), size: NSSize(width: 940, height: 660))
         let statusMenu = Self.render(StatusMenuView().environment(model).environment(settings), size: NSSize(width: 340, height: 600))
         let alert = Self.render(ConnectionAlertView(flow: FlowDescriptor(process: ProcessIdentity(path: "/Applications/Test.app/Contents/MacOS/Test"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "cdn.example.com", remoteAddress: "203.0.113.5", remotePort: 443)).environment(model).environment(settings), size: NSSize(width: 540, height: 400))
+        let ring = Self.render(TrafficRing(bytesIn: 300, bytesOut: 100).environment(settings).frame(width: 60, height: 60), size: NSSize(width: 60, height: 60))
+        #expect(ring.colors > 3)
+        model.controlCenterWidgets = [.trafficRatio, .sent24h]
+        let widgets = Self.render(ControlCenterWidgets().environment(model).environment(settings).frame(width: 312), size: NSSize(width: 312, height: 140))
+        #expect(widgets.colors > 3 && widgets.fitting.width <= 312)
         print("RENDER footer=\(footer) sidebar=\(sidebar) content=\(content) overview=\(overview) settings=\(settingsView) status=\(statusMenu) alert=\(alert)")
         #expect(overview.colors > 10 && overview.fitting.width.isFinite)
         #expect(settingsView.colors > 6 && settingsView.fitting.width <= 940)

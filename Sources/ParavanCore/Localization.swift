@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case ringAccessibility, widgetRatio
     case packetRate, inspectorPackets, packetsSentReceived
     case monitorViewFlows, flowsEnable, flowsClear, flowsOff, flowsListening, flowsFailed, flowsExporters, flowsHint, flowsPackets, flowsEmpty, settingsFlowPort
     case webhookSection, webhookOption, webhookNote, webhookURL, webhookInvalid, webhookTest, webhookTestTitle, webhookTestBody, notificationHistorySection, notificationHistoryEmpty, notificationHistoryClear

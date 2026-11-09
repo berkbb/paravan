@@ -287,7 +287,7 @@ enum AppInfo {
 
 /// Control Center'daki sayaç kutuları; kullanıcı seçer ve sıralar.
 enum ControlCenterWidget: String, CaseIterable, Identifiable {
-    case openConnections, denied24h, blocked24h, traffic24h, sent24h, received24h, trafficRate, suggestions, unapprovedRules
+    case openConnections, denied24h, blocked24h, traffic24h, sent24h, received24h, trafficRate, suggestions, unapprovedRules, trafficRatio
 
     var id: String { rawValue }
 

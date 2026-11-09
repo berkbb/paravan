@@ -154,6 +154,9 @@ extension AppModel {
         case .trafficRate: return settings.rate(currentRates.inbound + currentRates.outbound)
         case .suggestions: return settings.integer(suggestions.count)
         case .unapprovedRules: return settings.integer(rules.filter { !$0.isApproved }.count)
+        case .trafficRatio:
+            let total = traffic(since: cutoff)
+            return settings.percent(total.sent + total.received > 0 ? Double(total.sent) / Double(total.sent + total.received) : 0)
         }
     }
 
@@ -168,6 +171,7 @@ extension AppModel {
         case .trafficRate: t(.widgetRate)
         case .suggestions: t(.tileSuggestions)
         case .unapprovedRules: t(.widgetUnapproved)
+        case .trafficRatio: t(.widgetRatio)
         }
     }
 
@@ -182,6 +186,7 @@ extension AppModel {
         case .trafficRate: "speedometer"
         case .suggestions: "lightbulb"
         case .unapprovedRules: "circle.inset.filled"
+        case .trafficRatio: "chart.pie"
         }
     }
 
@@ -190,7 +195,7 @@ extension AppModel {
         switch widget {
         case .suggestions: presentMainWindow(section: .suggestions)
         case .unapprovedRules: presentMainWindow(section: .unapproved)
-        case .openConnections, .denied24h, .blocked24h, .traffic24h, .sent24h, .received24h, .trafficRate:
+        case .openConnections, .denied24h, .blocked24h, .traffic24h, .sent24h, .received24h, .trafficRate, .trafficRatio:
             resetMonitorFilters()
             switch widget {
             case .openConnections: monitorFilters = [.active]

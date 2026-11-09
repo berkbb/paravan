@@ -113,3 +113,38 @@ struct RatePill: View {
         .accessibilityLabel(settings.t(outbound ? .graphSent : .graphReceived) + " " + settings.rate(rate))
     }
 }
+
+/// Gelen/giden oranı halkası: giden ve gelen baytların payı; ortada giden payı. Veri yoksa boş halka.
+struct TrafficRing: View {
+    let bytesIn: Int64
+    let bytesOut: Int64
+    var lineWidth: CGFloat = 9
+    @Environment(AppSettings.self) private var settings
+
+    var outboundShare: Double {
+        let total = bytesIn + bytesOut
+        return total > 0 ? Double(bytesOut) / Double(total) : 0
+    }
+
+    var body: some View {
+        let description = settings.t(.ringAccessibility, settings.percent(outboundShare), settings.bytes(bytesOut), settings.bytes(bytesIn))
+        ZStack {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.15), lineWidth: lineWidth)
+                if bytesIn + bytesOut > 0 {
+                    Circle().trim(from: 0, to: outboundShare).stroke(Theme.outbound, style: StrokeStyle(lineWidth: lineWidth))
+                    Circle().trim(from: outboundShare, to: 1).stroke(Theme.inbound, style: StrokeStyle(lineWidth: lineWidth))
+                }
+            }
+            .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.outbound)
+                Text(settings.percent(outboundShare)).font(.caption2.monospacedDigit().weight(.semibold))
+            }
+        }
+        .padding(lineWidth / 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(description)
+        .help(description)
+    }
+}

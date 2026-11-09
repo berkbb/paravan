@@ -1072,3 +1072,5 @@
 "packetRate" = "%.0f pkt/s";
 "inspectorPackets" = "Packets";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
+"ringAccessibility" = "Sent share %1$@: %2$@ sent, %3$@ received";
+"widgetRatio" = "Sent / Received / 24h";

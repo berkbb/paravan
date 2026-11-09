@@ -1072,3 +1072,5 @@
 "packetRate" = "%.0f pachete/s";
 "inspectorPackets" = "Pachete";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
+"ringAccessibility" = "Ponderea trimisă %1$@: %2$@ trimis, %3$@ primit";
+"widgetRatio" = "Trimis / Primit / 24 h";

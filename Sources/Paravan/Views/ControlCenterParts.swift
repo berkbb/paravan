@@ -34,7 +34,18 @@ struct ControlCenterWidgets: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(model.controlCenterWidgets) { widget in
                         Button { model.openWidget(widget) } label: {
-                            StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
+                            if widget == .trafficRatio {
+                                let total = model.traffic(since: Date().addingTimeInterval(-AppModel.widgetWindow))
+                                VStack(spacing: 4) {
+                                    TrafficRing(bytesIn: total.received, bytesOut: total.sent, lineWidth: 6).frame(width: 44, height: 44)
+                                    Text(model.widgetTitle(widget)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(8)
+                                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                            } else {
+                                StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
+                            }
                         }
                         .buttonStyle(.plain)
                         .help(model.widgetTitle(widget))

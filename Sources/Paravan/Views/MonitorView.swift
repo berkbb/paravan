@@ -289,6 +289,7 @@ struct MonitorSummaryView: View {
         HStack(spacing: 8) {
             totalPill(settings.bytes(summary.bytesOut), outbound: true)
             totalPill(settings.bytes(summary.bytesIn), outbound: false)
+            TrafficRing(bytesIn: summary.bytesIn, bytesOut: summary.bytesOut, lineWidth: 6).frame(width: 46, height: 46)
         }
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             StatTile(title: settings.t(.tileDenied), value: settings.integer(summary.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny)
