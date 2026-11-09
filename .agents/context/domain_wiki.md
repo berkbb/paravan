@@ -25,6 +25,9 @@ When the extension cannot run (ad-hoc build without a team identifier, extension
 - **Untrusted code:** `ProcessIdentity.hasSignatureIssue` (set by `CodeSignature.identity` when the signature is missing or invalid, nil when unknown) makes `RuleEngine.matches` skip `anyProcess` rules except factory rules; `skippedWildcardRule` explains it in the alert. `codeHash` (CDHash) is set for ad-hoc programs only. `Rule.init` strips both from rule identities.
 - **Precedence:** `RuleEngine.specificity` returns an ordered `Specificity` key compared step by step: tier (identity-check denial > priority > normal), destination kind (address/range > host > domain > broadcast/multicast > local network > any), narrowness (range prefix, domain label count; blocklist entries count as two-label domains), fewer remote ports, fewer local ports, specific protocol, specific process (Any macOS Process between), specific direction; full tie → deny. `PortSpec.list` holds port lists ("20-30, 80, 443").
 - **On match:** `notifiesOnMatch` / `playsSoundOnMatch` (`AppModel.ruleMatched`, rate-limited to one per rule and registrable domain per minute; notifications also need `settings.notifyRuleMatches`).
+- **Conditions:** `Rule.via` (helper process; the extension fills `FlowDescriptor.via` from `sourceProcessAuditToken` when it differs from the source app) and `Rule.user` (`AuditToken.userID` → `userName`; `lsof -F …L` in observation mode). Both rank after the process step in `Specificity`; `RuleAnalysis` requires equal or absent conditions to cover and treats different users as non-overlapping.
+- **Identity level:** `Rule.identityLevel` (`signature` default, `codeIdentifier`, `path`) selects `ProcessIdentity.matches(_:level:)`; rules with different levels never cover each other. `SignatureProblem` (unsigned, invalid, libraryInvalidated, revoked, developerBuild, unreadable) is set on observed identities by `CodeSignature`; revocation (`kSecCSEnforceRevocationChecks`, OCSP) runs only in the app, once per path and team, into `AppModel.revokedPaths`.
+- **SNI:** for outgoing TCP flows on TLS ports without a system host name the extension returns a data verdict peeking `TLSClientHello.peekBytes` outbound bytes and decides in `handleOutboundData` (`ExtensionService.Outcome` maps to new-flow or data verdicts; paused data-phase flows resume with `NEFilterDataVerdict`).
 - **Approval:** rules created outside the rules window (alert, monitor, blocklist) are unapproved until selected (setting) or approved with ⌘K.
 - **Factory rules:** local network in/out, ICMP, ICMPv6, mDNS (UDP 5353 to multicast), DHCP (UDP 67–68), DNS to the local network, apple.com and icloud.com for Apple processes. Locked.
 
@@ -45,6 +48,8 @@ When the extension cannot run (ad-hoc build without a team identifier, extension
 5. **DNS encryption:** `DNSEncryption` → `NEDNSSettingsManager` (DoH/DoT) → user enables in System Settings › Network.
 
 ## 5. Schemas
+
+- Backups: `BackupStore` writes `daily-*` and `before-restore-*` `.paravanbackup` files (JSON `RuleDocument`) to `Backups/` next to the rule file, keeping the newest 14; `paravan-cli backup` writes `cli-*`.
 
 - `RuleDocument` v1: `version`, `exportedAt`, `rules[]`, `profiles[]`, `blocklists[]`, `activeProfileID`, `profileSwitching`. Decoding supplies defaults for missing fields; a bare rule array is accepted.
 - `FilterConfiguration`: rules, operation mode, active profile, extra local ranges, alert timeout and action, deny-unsigned flag, traffic reporting, local traffic inclusion.
