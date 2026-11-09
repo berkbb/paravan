@@ -22,11 +22,15 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     /// Ad-hoc imzalı programların kod sağlaması (CDHash, onaltılık); yeniden derlenen program bununla fark edilir.
     /// Eşleştirmede kullanılmaz.
     public var codeHash: String?
+    /// Görülen süreçteki kimlik sorununun türü (uyarıda ve imza listesinde açıklanır). Kural kimliklerinde nil.
+    public var signatureProblem: SignatureProblem?
 
     public init(
         path: String, bundleIdentifier: String? = nil, signingIdentifier: String? = nil, teamIdentifier: String? = nil,
-        displayName: String? = nil, isAppleSystem: Bool = false, hasSignatureIssue: Bool? = nil, codeHash: String? = nil
+        displayName: String? = nil, isAppleSystem: Bool = false, hasSignatureIssue: Bool? = nil, codeHash: String? = nil,
+        signatureProblem: SignatureProblem? = nil
     ) {
+        self.signatureProblem = signatureProblem
         self.path = path
         self.bundleIdentifier = bundleIdentifier
         self.signingIdentifier = signingIdentifier
@@ -58,6 +62,20 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         return "path:" + path
     }
 
+    /// Kuralın kimlik düzeyine göre eşleşme: imza (varsayılan), yalnızca kod tanımlayıcısı ya da yalnızca yol.
+    public func matches(_ other: ProcessIdentity, level: IdentityLevel) -> Bool {
+        switch level {
+        case .signature:
+            return matches(other)
+        case .codeIdentifier:
+            guard let mine = signingIdentifier, !mine.isEmpty, !isAnyAppleProcess else { return matches(other) }
+            return other.signingIdentifier == mine
+        case .path:
+            guard !path.isEmpty else { return matches(other) }
+            return other.path == path
+        }
+    }
+
     /// Kuraldaki kimlik bu akışın sürecine uyuyor mu? "Herhangi bir süreç" her şeye uyar. Kuralda kod imzası varsa
     /// süreç de aynı imzayı (tanımlayıcı + takım) taşımalıdır: imzasız ya da başka imzalı bir ikili dosya, yolu ya da
     /// paket kimliği aynı olsa bile eşleşmez (yerine konmuş program). Apple kuralları yalnızca gerçek Apple koduna,
@@ -81,6 +99,45 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         }
         return !path.isEmpty && path == other.path
     }
+}
+
+/// Kuralın süreç kimliğini ne kadar sıkı denetlediği. Gevşek düzeyler, imzası değişen (ör. yeniden imzalanan
+/// geliştirici derlemesi) programın kurala uymaya devam etmesini sağlar; karşılığında taklit edilmesi kolaylaşır.
+public enum IdentityLevel: String, Codable, CaseIterable, Sendable {
+    /// Kod imzası (tanımlayıcı + takım; Apple ve ad-hoc denetimleriyle).
+    case signature
+    /// Yalnızca kod tanımlayıcısı (takım ve sağlama denetlenmez).
+    case codeIdentifier
+    /// Yalnızca yürütülebilir dosyanın yolu (imza denetlenmez).
+    case path
+
+    /// Sıkılık: büyük olan daha sıkı.
+    public var strength: Int {
+        switch self {
+        case .signature: 2
+        case .codeIdentifier: 1
+        case .path: 0
+        }
+    }
+}
+
+/// Görülen süreçteki kimlik sorunu; her biri uyarıda ve imza listesinde kendi açıklamasıyla gösterilir.
+public enum SignatureProblem: String, Codable, CaseIterable, Sendable {
+    /// Kod imzası yok.
+    case unsigned
+    /// İmza geçersiz (dosya imzadan sonra değiştirilmiş).
+    case invalid
+    /// Diskteki imza geçerli, çalışan süreç değil: sürece imzasız ya da geçersiz bir kütüphane yüklenmiş.
+    case libraryInvalidated
+    /// İmzalayan sertifika ya da onay (notarization) iptal edilmiş.
+    case revoked
+    /// Geliştirme sertifikasıyla imzalanmış derleme (dağıtım için değil).
+    case developerBuild
+    /// Yürütülebilir dosya okunamıyor (izin yok ya da silinmiş).
+    case unreadable
+
+    /// Bağlantının "imza sorunu" sayılıp sayılmadığı (geliştirici derlemesi yalnızca bilgi amaçlıdır).
+    public var isIssue: Bool { self != .developerBuild }
 }
 
 /// Kuralın kararı.
@@ -358,6 +415,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var useCount: Int
     /// Aracı süreç koşulu: kural yalnızca bağlantıyı bu yardımcı süreç açtığında uyar (nil: koşul yok).
     public var via: ProcessIdentity?
+    /// Süreç kimliğinin denetlenme düzeyi.
+    public var identityLevel: IdentityLevel
     /// Kullanıcı koşulu: kural yalnızca süreç bu kullanıcıyla çalışırken uyar (nil: her kullanıcı).
     public var user: String?
 
@@ -367,12 +426,14 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         lifetime: RuleLifetime = .forever, isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "",
         notifiesOnMatch: Bool = false, playsSoundOnMatch: Bool = false, profileID: UUID? = nil, groupID: UUID? = nil,
         origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0,
-        via: ProcessIdentity? = nil, user: String? = nil
+        via: ProcessIdentity? = nil, user: String? = nil, identityLevel: IdentityLevel = .signature
     ) {
         self.id = id
+        self.identityLevel = identityLevel
         self.via = via.map { identity in
             var copy = identity
             copy.hasSignatureIssue = nil
+            copy.signatureProblem = nil
             if !copy.isAdHocSigned { copy.codeHash = nil }
             return copy
         }
@@ -382,6 +443,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         // programlarda kalır: kural o derlemeye bağlanır (yeniden derlenen program kurala uymaz).
         var identity = process
         identity.hasSignatureIssue = nil
+        identity.signatureProblem = nil
         if !identity.isAdHocSigned { identity.codeHash = nil }
         self.process = identity
         self.action = action
@@ -437,12 +499,14 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let codeHash: String?
         public let viaKey: String?
         public let user: String?
+        public let identityLevel: IdentityLevel
     }
 
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
-            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user
+            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user,
+            identityLevel: identityLevel
         )
     }
 
@@ -451,7 +515,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
-        case via, user
+        case via, user, identityLevel
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -481,6 +545,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         useCount = try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
         via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
         user = try container.decodeIfPresent(String.self, forKey: .user)
+        identityLevel = try container.decodeIfPresent(IdentityLevel.self, forKey: .identityLevel) ?? .signature
     }
 }
 

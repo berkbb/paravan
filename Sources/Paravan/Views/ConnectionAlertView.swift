@@ -141,8 +141,10 @@ struct ConnectionAlertView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline).font(.callout.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 6) {
-                    if flow.process.signingIdentifier == nil || flow.process.hasSignatureIssue == true {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution).help(settings.t(.alertUnsignedWarning))
+                    if let problem = model.signatureProblem(of: flow.process) {
+                        Image(systemName: problem.isIssue ? "exclamationmark.triangle.fill" : "hammer.fill")
+                            .foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
+                            .help(model.problemText(problem))
                     }
                     if model.pendingFlows.count > 1 {
                         Text(settings.t(.alertQueued, model.pendingFlows.count - 1)).font(.caption2).foregroundStyle(.secondary)
@@ -257,12 +259,18 @@ struct ConnectionAlertView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        if flow.process.signingIdentifier == nil || flow.process.hasSignatureIssue == true {
+                        if let problem = model.signatureProblem(of: flow.process), problem.isIssue {
                             Chip(text: settings.t(.alertUnsignedWarning), systemImage: "exclamationmark.triangle.fill", tint: Theme.caution)
                         }
                         if model.pendingFlows.count > 1 {
                             Chip(text: settings.t(.alertQueued, model.pendingFlows.count - 1), systemImage: "tray.full")
                         }
+                    }
+                    if let problem = model.signatureProblem(of: flow.process) {
+                        Text(model.problemText(problem))
+                            .font(.caption)
+                            .foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import Security
 import Testing
 @testable import ParavanCore
 
@@ -101,5 +102,58 @@ import Testing
         #expect(AuditToken.userID(token) == 501)
         #expect(AuditToken.pid(Data([1, 2])) == 0)
         #expect(AuditToken.userName(0) == "root")
+    }
+}
+
+@Suite struct IdentityLevelAndProblemTests {
+    let path = "/Applications/Tool.app/Contents/MacOS/Tool"
+
+    @Test func levelsLoosenMatching() {
+        let engine = RuleEngine()
+        let ruleIdentity = identity("Tool", path: path, signing: "test.tool", team: "TEAM1")
+        let resigned = identity("Tool", path: path, signing: "test.tool", team: "OTHER")
+        let moved = identity("Tool", path: "/tmp/Tool", signing: "test.tool", team: "TEAM1")
+        let unsigned = identity("Tool", path: path)
+        let strict = Rule(process: ruleIdentity, action: .allow)
+        let byIdentifier = Rule(process: ruleIdentity, action: .allow, identityLevel: .codeIdentifier)
+        let byPath = Rule(process: ruleIdentity, action: .allow, identityLevel: .path)
+        #expect(!engine.matches(strict, flow(resigned)))
+        #expect(engine.matches(byIdentifier, flow(resigned)) && engine.matches(byIdentifier, flow(moved)) && !engine.matches(byIdentifier, flow(unsigned)))
+        #expect(engine.matches(byPath, flow(unsigned)) && engine.matches(byPath, flow(resigned)) && !engine.matches(byPath, flow(moved)))
+        #expect(IdentityLevel.path.strength < IdentityLevel.signature.strength)
+        // Farklı düzeyler birbirini kapsamaz ama örtüşebilir.
+        #expect(!RuleAnalysis.covers(byPath, strict, engine: engine))
+        #expect(RuleAnalysis.mayOverlap(Rule(process: resigned, action: .deny), byIdentifier, engine: engine))
+        #expect(strict.signature != byPath.signature)
+    }
+
+    @Test func levelDecodesFromOldDocuments() throws {
+        let rule = Rule(process: identity("Tool", path: path, signing: "test.tool", team: "T"), action: .allow, identityLevel: .path)
+        let data = try RuleDocument.encoder().encode(rule)
+        #expect(try RuleDocument.decoder().decode(Rule.self, from: data) == rule)
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "identityLevel")
+        #expect(try RuleDocument.decoder().decode(Rule.self, from: JSONSerialization.data(withJSONObject: object)).identityLevel == .signature)
+    }
+
+    @Test func problemsAreClassified() {
+        #expect(CodeSignature.problem(signed: false, staticValid: false, dynamicValid: false, leafCertificate: nil) == .unsigned)
+        #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: false, leafCertificate: nil) == .libraryInvalidated)
+        #expect(CodeSignature.problem(signed: true, staticValid: false, dynamicValid: false, leafCertificate: nil) == .invalid)
+        #expect(CodeSignature.problem(signed: true, staticValid: false, dynamicValid: nil, leafCertificate: nil) == .invalid)
+        #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: "Apple Development: A B (X)") == .developerBuild)
+        #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: "Developer ID Application: A (X)") == nil)
+        #expect(!SignatureProblem.developerBuild.isIssue && SignatureProblem.revoked.isIssue)
+        #expect(CodeSignature.isRevocation(errSecCSRevokedNotarization) && !CodeSignature.isRevocation(errSecCSUnsigned))
+        // Kural kimliğine gözlem durumu taşınmaz.
+        var seen = identity("Tool", path: path, signing: "test.tool", team: "T")
+        seen.signatureProblem = .developerBuild
+        #expect(Rule(process: seen, action: .allow).process.signatureProblem == nil)
+    }
+
+    @Test func unreadableExecutableIsReported() {
+        let identity = CodeSignature.identity(from: nil, fallbackPath: "/nonexistent/paravan-test-binary")
+        #expect(identity.signatureProblem == .unreadable)
+        #expect(CodeSignature.info(path: "/usr/bin/true")?.problem == nil)
     }
 }

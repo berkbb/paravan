@@ -64,7 +64,7 @@ public enum RuleAnalysis {
 
     /// `outer`, `inner`ın uyduğu her bağlantıya da uyar mı?
     public static func covers(_ outer: Rule, _ inner: Rule, engine: RuleEngine) -> Bool {
-        covers(outer.process, inner.process)
+        outer.identityLevel == inner.identityLevel && covers(outer.process, inner.process)
             && (outer.via == nil || inner.via.map { covers(outer.via!, $0) } == true)
             && (outer.user == nil || outer.user == inner.user)
             && (outer.direction == .any || outer.direction == inner.direction)
@@ -126,7 +126,9 @@ public enum RuleAnalysis {
 
     /// İki kural aynı bağlantıya uyabilir mi? Emin olunamazsa true (ihtiyatlı).
     public static func mayOverlap(_ a: Rule, _ b: Rule, engine: RuleEngine) -> Bool {
-        guard a.process.matches(b.process) || b.process.matches(a.process) || processesMayCoincide(a.process, b.process) else { return false }
+        let loose = a.identityLevel != .signature || b.identityLevel != .signature
+        let sameIdentifier = a.process.signingIdentifier.map { !$0.isEmpty && $0 == b.process.signingIdentifier } ?? false
+        guard a.process.matches(b.process) || b.process.matches(a.process) || processesMayCoincide(a.process, b.process) || (loose && sameIdentifier) else { return false }
         if let x = a.via, let y = b.via, !(x.matches(y) || y.matches(x) || processesMayCoincide(x, y)) { return false }
         if let x = a.user, let y = b.user, x != y { return false }
         guard a.direction == .any || b.direction == .any || a.direction == b.direction else { return false }

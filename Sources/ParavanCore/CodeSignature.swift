@@ -14,6 +14,8 @@ public enum CodeSignature {
         public var isValid: Bool
         /// Kod sağlaması (CDHash, onaltılık).
         public var codeHash: String? = nil
+        /// Kimlik sorunu (imzasız, geçersiz, kütüphaneyle geçersizleşmiş, geliştirici derlemesi).
+        public var problem: SignatureProblem? = nil
 
         /// Takımsız, Apple dışı, geçerli imza: ad-hoc (ya da kendinden imzalı) program.
         public var isAdHoc: Bool { isValid && teamIdentifier == nil && !isApplePlatform }
@@ -46,6 +48,36 @@ public enum CodeSignature {
         return info(staticCode: staticCode, dynamic: nil)
     }
 
+    /// İmzalayan sertifika ya da onay iptal edilmiş mi? Ağ üzerinden (OCSP) denetlenir: yavaştır, arka planda ve
+    /// program başına bir kez çağrılmalıdır. Denetlenemezse (ağ yok) false.
+    public static func isRevoked(path: String) -> Bool {
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess, let staticCode else { return false }
+        let status = SecStaticCodeCheckValidity(staticCode, Self.enforceRevocationChecks, nil)
+        return isRevocation(status)
+    }
+
+    /// `kSecCSEnforceRevocationChecks` (Swift'e aktarılmıyor).
+    static let enforceRevocationChecks = SecCSFlags(rawValue: 1 << 30)
+
+    static func isRevocation(_ status: OSStatus) -> Bool {
+        status == errSecCSRevokedNotarization || status == OSStatus(CSSMERR_TP_CERT_REVOKED)
+    }
+
+    /// Geliştirme sertifikası adları ("Apple Development: …", eski "Mac Developer: …").
+    static func isDevelopmentCertificate(_ summary: String) -> Bool {
+        summary.hasPrefix("Apple Development:") || summary.hasPrefix("Mac Developer:") || summary.hasPrefix("iPhone Developer:")
+    }
+
+    /// Sorun türü: imza bilgisi, diskteki ve çalışan kodun geçerliliği ile yaprak sertifikanın adından.
+    static func problem(signed: Bool, staticValid: Bool, dynamicValid: Bool?, leafCertificate: String?) -> SignatureProblem? {
+        if !signed { return .unsigned }
+        if let dynamicValid, !dynamicValid { return staticValid ? .libraryInvalidated : .invalid }
+        if !staticValid { return .invalid }
+        if let leafCertificate, isDevelopmentCertificate(leafCertificate) { return .developerBuild }
+        return nil
+    }
+
     static func info(staticCode: SecStaticCode, dynamic: SecCode?) -> Info? {
         var pathRef: CFURL?
         guard SecCodeCopyPath(staticCode, [], &pathRef) == errSecSuccess, let url = pathRef as URL? else { return nil }
@@ -67,7 +99,14 @@ public enum CodeSignature {
         let codeFlags = (dictionary[kSecCodeInfoFlags as String] as? UInt32) ?? 0
         let isPlatform = valid && (codeFlags & 0x0400_0000 != 0 || satisfiesAppleAnchor(staticCode: staticCode, dynamic: dynamic))
         let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
-        return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique)
+        // Çalışan süreç geçersizse diskteki imzaya da bakılır: ikisi ayrışıyorsa sürece sonradan kod yüklenmiştir.
+        let staticValid = dynamic == nil || valid ? valid : SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
+        let leaf = (dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
+            .flatMap { SecCertificateCopySubjectSummary($0) as String? }
+        let problem = isPlatform ? nil : Self.problem(
+            signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf
+        )
+        return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem)
     }
 
     nonisolated(unsafe) private static let appleAnchor: SecRequirement? = {
@@ -92,7 +131,8 @@ public enum CodeSignature {
             teamIdentifier: info?.isValid == true ? info?.teamIdentifier : nil, displayName: name, isAppleSystem: info?.isApplePlatform ?? false,
             // İmza bilgisi okunabildiyse ama geçersizse (imzasız dahil) sorunlu; okunamadıysa (süreç bitti) bilinmez.
             hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform },
-            codeHash: info?.isAdHoc == true ? info?.codeHash : nil
+            codeHash: info?.isAdHoc == true ? info?.codeHash : nil,
+            signatureProblem: info?.problem ?? (info == nil && !path.isEmpty && !FileManager.default.isReadableFile(atPath: path) ? .unreadable : nil)
         )
     }
 

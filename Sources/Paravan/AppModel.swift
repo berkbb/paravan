@@ -37,6 +37,9 @@ final class AppModel {
     @ObservationIgnored var signatureSaveTask: Task<Void, Never>?
     /// Sorulmayı bekleyen imza değişiklikleri (yüzen panelde sırayla).
     @ObservationIgnored var signatureQueue: [SignatureTracker.Change] = []
+    /// İptal denetimi yapılmış yollar (yol + takım) ve iptal edildiği görülen yürütülebilir dosyalar.
+    @ObservationIgnored var revocationChecked: Set<String> = []
+    var revokedPaths: Set<String> = []
     @ObservationIgnored let historyStore: HistoryStore
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var listeningTask: Task<Void, Never>?

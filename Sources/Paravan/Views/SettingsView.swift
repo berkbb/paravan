@@ -569,6 +569,9 @@ private struct SecuritySettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
+                                if let problem = model.signatureProblem(of: change.current) {
+                                    Text(model.problemText(problem)).font(.caption).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
+                                }
                                 Text(change.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer()

@@ -141,7 +141,7 @@ public struct RuleEngine: Sendable {
     }
 
     public func matches(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
-        guard rule.process.matches(flow.process) else { return false }
+        guard rule.process.matches(flow.process, level: rule.identityLevel) else { return false }
         // "Herhangi bir süreç" İZİN kuralları imzası olmayan ya da geçersiz süreçlere uygulanmaz (bağlantı kuralsız sayılır,
         // uyarı kipinde sorulur). Reddetme kuralları ve engel listeleri herkese uygulanır; fabrika kuralları da öyle.
         if rule.process.isAnyProcess, rule.action == .allow, flow.process.hasSignatureIssue == true, rule.origin != .factory { return false }

@@ -906,3 +906,17 @@
 "cliVerdictNoRule" = "Uyan kural yok; çalışma kipi karar verir.";
 "cliBackupWritten" = "Yedek yazıldı: %@";
 "cliExported" = "%@ dosyasına aktarıldı";
+"problemUnsigned" = "Bu programın kod imzası yok: herhangi biri yapmış ya da değiştirmiş olabilir.";
+"problemInvalid" = "Kod imzası bozuk: program imzalandıktan sonra değiştirilmiş.";
+"problemLibraryInvalidated" = "Diskteki program sağlam ama çalışan süreç değil: içine imzasız ya da geçersiz bir kütüphane yüklenmiş.";
+"problemRevoked" = "Bu programın imza sertifikası ya da onayı iptal edilmiş: geliştiricisi ya da Apple güveni geri çekmiş.";
+"problemDeveloperBuild" = "Geliştirici derlemesi: dağıtım için değil, geliştirme sertifikasıyla imzalanmış.";
+"problemUnreadable" = "Program dosyası okunamıyor: silinmiş olabilir ya da izinleri denetime engel oluyor.";
+"identityLevelTitle" = "Kimlik Denetimi";
+"identityLevelSignature" = "Kod İmzası";
+"identityLevelCodeIdentifier" = "Yalnızca Kod Tanımlayıcısı";
+"identityLevelPath" = "Yalnızca Yol (Kimlik Denetimi Yok)";
+"identityLevelNote" = "Gevşek düzeyler program yeniden imzalandığında (ör. geliştirici derlemesi) kuralın çalışmasını sürdürür; ama o zaman başka bir program da kurala uyabilir.";
+"identityWeakenTitle" = "Kimlik Denetimi Gevşetilsin mi?";
+"identityWeakenMessage" = "“%@” ile aynı yoldaki ya da aynı tanımlayıcıyı taşıyan başka bir program bu kuralı kullanabilir.";
+"identityWeakenConfirm" = "Gevşet";

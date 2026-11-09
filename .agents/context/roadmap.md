@@ -20,7 +20,6 @@
 
 ## 2. Future Milestones (Post-v1.0)
 
-- [ ] **More identity checks:** revoked signing certificates, signatures invalidated by an unsigned library loaded into the process, developer builds and unreadable executables, each with its own explanation in the alert and the signature-change list.
-- [ ] **Per-rule identity level:** choose per process between trusted code signature, code identifier, path only (no identity check) or identity check disabled, with a confirmation when weakening it; a dedicated extra-high priority level for precautionary denials.
+- [ ] **Own DNS proxy (`NEDNSProxyProvider`):** secondary resolver, a DNS dashboard with per-process queries, and DNS over QUIC. Needs a second system extension with the `dns-proxy` entitlement and its provisioning profile; it cannot be exercised on ad-hoc builds.
 
 _All post-v1.0 milestones from the original list are delivered in the Unreleased section of `CHANGELOG.md` (signature-change tracking, local-port incoming rules and listening sockets, per-rule notification and sound, hidden processes, redundancy analysis, encrypted traffic history, minimized alerts and the alert queue). Add new items here._

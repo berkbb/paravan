@@ -8,6 +8,7 @@ extension AppModel {
     /// Ağa bağlanan sürecin imzası kaydedilir; aynı yoldaki programın imzası değiştiyse bildirilir ve ayara göre
     /// kullanıcıya sorulur (varsayılan), onaylanmamış öncelikli bir reddetme kuralı oluşturulur ya da yalnızca listelenir.
     func observeSignature(of process: ProcessIdentity, at date: Date = Date()) {
+        checkRevocation(of: process)
         guard let change = signatureTracker.observe(process, at: date) else {
             scheduleSignatureSave(delay: 60)
             return
@@ -178,6 +179,51 @@ extension AppModel {
         rules.append(rule)
         documentChanged()
         log.info(.rules, "Created a deny rule for the changed signature of \(change.displayName)")
+    }
+
+    /// Takımlı imzanın sertifikası ya da onayı iptal edilmiş mi? Ağ gerektirir (OCSP): program başına bir kez, arka planda.
+    /// Paketlenmemiş çalıştırmalarda (testler) yapılmaz.
+    func checkRevocation(of process: ProcessIdentity) {
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier, let team = process.teamIdentifier, !process.path.isEmpty,
+              !process.isAppleSystem else { return }
+        let key = process.path + "|" + team
+        guard revocationChecked.insert(key).inserted else { return }
+        let path = process.path
+        Task.detached(priority: .utility) { [weak self] in
+            guard CodeSignature.isRevoked(path: path) else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.revokedPaths.insert(path)
+                self.log.warning(.filter, "The signing certificate or notarization was revoked", detail: path)
+                self.showToast(self.t(.problemRevoked), systemImage: "exclamationmark.shield.fill")
+            }
+        }
+    }
+
+    /// Sürecin kimlik sorunu: iptal denetiminin sonucu imzadan okunan sorunun önüne geçer.
+    func signatureProblem(of process: ProcessIdentity) -> SignatureProblem? {
+        if revokedPaths.contains(process.path) { return .revoked }
+        if let problem = process.signatureProblem { return problem }
+        return process.signingIdentifier == nil && !process.path.isEmpty ? .unsigned : nil
+    }
+
+    func problemText(_ problem: SignatureProblem) -> String {
+        switch problem {
+        case .unsigned: t(.problemUnsigned)
+        case .invalid: t(.problemInvalid)
+        case .libraryInvalidated: t(.problemLibraryInvalidated)
+        case .revoked: t(.problemRevoked)
+        case .developerBuild: t(.problemDeveloperBuild)
+        case .unreadable: t(.problemUnreadable)
+        }
+    }
+
+    func identityLevelTitle(_ level: IdentityLevel) -> String {
+        switch level {
+        case .signature: t(.identityLevelSignature)
+        case .codeIdentifier: t(.identityLevelCodeIdentifier)
+        case .path: t(.identityLevelPath)
+        }
     }
 
     /// "kimlik (takım)" ya da imzasız.

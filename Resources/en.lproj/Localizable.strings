@@ -906,3 +906,17 @@
 "cliVerdictNoRule" = "No rule matches; the operation mode decides.";
 "cliBackupWritten" = "Backup written: %@";
 "cliExported" = "Exported to %@";
+"problemUnsigned" = "This program has no code signature: anyone could have made or changed it.";
+"problemInvalid" = "The code signature is broken: the program was changed after it was signed.";
+"problemLibraryInvalidated" = "The program on disk is intact, but the running process is not: an unsigned or invalid library was loaded into it.";
+"problemRevoked" = "The signing certificate or notarization of this program was revoked: its developer or Apple withdrew trust.";
+"problemDeveloperBuild" = "Developer build: signed with a development certificate, not for distribution.";
+"problemUnreadable" = "The program file cannot be read: it may have been deleted or its permissions prevent checking.";
+"identityLevelTitle" = "Identity Check";
+"identityLevelSignature" = "Code Signature";
+"identityLevelCodeIdentifier" = "Code Identifier Only";
+"identityLevelPath" = "Path Only (No Identity Check)";
+"identityLevelNote" = "Looser levels keep the rule working when a program is re-signed (for example a developer build), but a different program could then match it.";
+"identityWeakenTitle" = "Weaken the Identity Check?";
+"identityWeakenMessage" = "With “%@”, another program at the same path or with the same identifier could use this rule.";
+"identityWeakenConfirm" = "Weaken";

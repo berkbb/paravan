@@ -906,3 +906,17 @@
 "cliVerdictNoRule" = "Nicio regulă nu se aplică; modul de funcționare decide.";
 "cliBackupWritten" = "Copie de rezervă scrisă: %@";
 "cliExported" = "Exportat în %@";
+"problemUnsigned" = "Acest program nu are semnătură de cod: oricine l-ar fi putut crea sau modifica.";
+"problemInvalid" = "Semnătura de cod este deteriorată: programul a fost modificat după semnare.";
+"problemLibraryInvalidated" = "Programul de pe disc este intact, dar procesul care rulează nu: în el a fost încărcată o bibliotecă nesemnată sau nevalidă.";
+"problemRevoked" = "Certificatul de semnare sau notarizarea acestui program au fost revocate: dezvoltatorul sau Apple și-au retras încrederea.";
+"problemDeveloperBuild" = "Versiune de dezvoltare: semnată cu un certificat de dezvoltare, nu pentru distribuție.";
+"problemUnreadable" = "Fișierul programului nu poate fi citit: poate a fost șters sau permisiunile împiedică verificarea.";
+"identityLevelTitle" = "Verificarea identității";
+"identityLevelSignature" = "Semnătura de cod";
+"identityLevelCodeIdentifier" = "Doar identificatorul de cod";
+"identityLevelPath" = "Doar calea (fără verificarea identității)";
+"identityLevelNote" = "Nivelurile mai permisive păstrează regula funcțională când un program este resemnat (de exemplu o versiune de dezvoltare), dar atunci și un alt program i s-ar putea potrivi.";
+"identityWeakenTitle" = "Slăbiți verificarea identității?";
+"identityWeakenMessage" = "Cu „%@”, un alt program de la aceeași cale sau cu același identificator ar putea folosi această regulă.";
+"identityWeakenConfirm" = "Slăbește";

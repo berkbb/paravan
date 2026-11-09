@@ -14,6 +14,8 @@ struct RuleEditorSheet: View {
     @State private var portText: String
     @State private var localPortText: String
     @State private var userText: String
+    @State private var confirmsWeakening = false
+    private let originalLevel: IdentityLevel
     @State private var validationKey: LKey?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
@@ -55,6 +57,7 @@ struct RuleEditorSheet: View {
         _portText = State(initialValue: rule.ports == .any ? "" : rule.ports.text)
         _localPortText = State(initialValue: rule.localPorts == .any ? "" : rule.localPorts.text)
         _userText = State(initialValue: rule.user ?? "")
+        originalLevel = rule.identityLevel
         _validationKey = State(initialValue: nil)
     }
 
@@ -90,6 +93,14 @@ struct RuleEditorSheet: View {
                                 if rule.via != nil { Button(settings.t(.editorViaClear)) { rule.via = nil } }
                             }
                             .fixedSize()
+                        }
+                    }
+                    if !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Picker(settings.t(.identityLevelTitle), selection: $rule.identityLevel) {
+                                ForEach(IdentityLevel.allCases, id: \.self) { level in Text(model.identityLevelTitle(level)).tag(level) }
+                            }
+                            Text(settings.t(.identityLevelNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
@@ -183,6 +194,12 @@ struct RuleEditorSheet: View {
             .padding(14)
         }
         .frame(width: 560, height: 720)
+        .confirmationDialog(settings.t(.identityWeakenTitle), isPresented: $confirmsWeakening) {
+            Button(settings.t(.identityWeakenConfirm), role: .destructive) { save(confirmed: true) }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        } message: {
+            Text(settings.t(.identityWeakenMessage, model.identityLevelTitle(rule.identityLevel)))
+        }
         .accessibilityIdentifier("paravan.ruleEditor")
     }
 
@@ -229,7 +246,7 @@ struct RuleEditorSheet: View {
         return draft
     }
 
-    private func save() {
+    private func save(confirmed: Bool = false) {
         if remoteKind.needsValue, remoteText.trimmingCharacters(in: .whitespaces).isEmpty {
             validationKey = .validationRemoteRequired
             return
@@ -240,6 +257,11 @@ struct RuleEditorSheet: View {
         }
         guard let draft = draft() else {
             validationKey = remoteKind == .address || remoteKind == .addressRange ? .validationAddressInvalid : .validationDomainInvalid
+            return
+        }
+        // Kimlik denetimi gevşetiliyorsa önce onay istenir.
+        if !confirmed, draft.identityLevel.strength < originalLevel.strength {
+            confirmsWeakening = true
             return
         }
         model.commitEditing(draft)
