@@ -539,6 +539,23 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(view.fittingSize.width.isFinite)
     }
 
+    @Test func setupWizardAppliesModeAndBlocklist() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        #expect(!model.settings.setupCompleted)
+        let wizard = NSHostingView(rootView: SetupWizardView().environment(model).environment(model.settings))
+        #expect(wizard.fittingSize.width <= 540)
+        // Engelleme seçeneği listeyi hemen indirir; test ağa çıkmasın diye kapalı denenir.
+        #expect(AppModel.setupAdBlocklist?.url.host == "pgl.yoyo.org")
+        model.completeSetup(mode: .silentAllow, blockAds: false)
+        #expect(model.settings.setupCompleted && model.settings.operationMode == .silentAllow)
+        #expect(model.blocklists.isEmpty)
+        model.alert = nil
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

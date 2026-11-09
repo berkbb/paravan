@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case setupTitle, setupStep, setupModeTitle, setupModeSilent, setupModeSilentNote, setupModeAlert, setupModeAlertNote, setupBlockTitle, setupBlockAds, setupBlockAdsNote, setupBlockNone, setupBlockNoneNote, setupDoneTitle, setupDoneNote, buttonNext, buttonBack, buttonFinish
     case filterAllowed, ruleDisabledFilter, ruleFiltersMenu
     case rulesSortPrecedence, rulesFocusOn, rulesFocusBanner, rulesFocusIncludeAny, rulesFocusExit, inspectorDefaultRule, ruleShowInList
     case monitorViewLog, logHeader, logJumpToNow, chartRangeSelected, chartClearRange, chartDragHint, monitorFocusProcess, monitorCopyProcessName, monitorCopyHostname

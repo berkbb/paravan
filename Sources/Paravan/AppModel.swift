@@ -81,6 +81,8 @@ final class AppModel {
     var lastPacketFilterPlan: PacketFilter.Plan?
     /// Bekleyen uyarıların listesi ("Diğerlerini İncele") açık mı?
     var showAlertQueue = false
+    /// Karşılama sihirbazı gösteriliyor mu?
+    var showSetupWizard = false
 
     // MARK: Arayüz
     var selectedSection: SidebarSection = .overview {
@@ -174,7 +176,10 @@ final class AppModel {
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()
-        if !settings.updateConsentAsked {
+        if !settings.setupCompleted {
+            // İlk açılış: önce sihirbaz; güncelleme izni sihirbaz bitince sorulur.
+            showSetupWizard = true
+        } else if !settings.updateConsentAsked {
             presentUpdateConsent()
         } else if settings.checkUpdatesAtLaunch {
             await checkForAppUpdate(interactive: false)

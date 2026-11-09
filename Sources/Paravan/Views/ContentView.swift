@@ -56,6 +56,7 @@ struct ContentView: View {
         .animation(.spring(duration: 0.35), value: model.toast)
         .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
+        .sheet(isPresented: $model.showSetupWizard) { SetupWizardView() }
         .alert(
             model.alert?.title ?? "",
             isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),

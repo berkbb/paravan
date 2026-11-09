@@ -343,6 +343,7 @@ final class AppSettings {
         static let securityDenyUnsigned = "securityDenyUnsigned"
         static let securityVerifyServerNames = "securityVerifyServerNames"
         static let signatureChangeResponse = "signatureChangeResponse"
+        static let setupCompleted = "setupCompleted"
         static let pfEnabled = "pfEnabled"
         static let pfToken = "pfToken"
         static let pfAppliedAt = "pfAppliedAt"
@@ -375,7 +376,7 @@ final class AppSettings {
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
             alertMinimized, monitorHiddenProcesses, monitorShowHidden, monitorPersistHistory, monitorHistoryDays,
-            signatureChangeResponse, notifySignatureChanges, notifyRuleMatches,
+            signatureChangeResponse, setupCompleted, notifySignatureChanges, notifyRuleMatches,
         ]
     }
 
@@ -464,6 +465,8 @@ final class AppSettings {
     var securityDenyUnsigned: Bool { didSet { defaults.set(securityDenyUnsigned, forKey: Key.securityDenyUnsigned) } }
     var securityVerifyServerNames: Bool { didSet { defaults.set(securityVerifyServerNames, forKey: Key.securityVerifyServerNames) } }
     /// Kod imzası değişen programlar için davranış (varsayılan: sor).
+    /// Karşılama sihirbazı tamamlandı mı?
+    var setupCompleted: Bool { didSet { defaults.set(setupCompleted, forKey: Key.setupCompleted) } }
     var signatureChangeResponse: SignatureChangeResponse { didSet { defaults.set(signatureChangeResponse.rawValue, forKey: Key.signatureChangeResponse) } }
     /// pf ile hedef bazında engelleme kullanıcı tarafından uygulandı mı?
     var pfEnabled: Bool { didSet { defaults.set(pfEnabled, forKey: Key.pfEnabled) } }
@@ -554,6 +557,7 @@ final class AppSettings {
         securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
         securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
         securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
+        setupCompleted = defaults.object(forKey: Key.setupCompleted) as? Bool ?? false
         signatureChangeResponse = SignatureChangeResponse(rawValue: defaults.string(forKey: Key.signatureChangeResponse) ?? "") ?? .ask
         pfEnabled = defaults.object(forKey: Key.pfEnabled) as? Bool ?? false
         pfToken = defaults.object(forKey: Key.pfToken) as? Int ?? 0
@@ -627,6 +631,7 @@ final class AppSettings {
         securityDenyUnsigned = true
         securityVerifyServerNames = true
         signatureChangeResponse = .ask
+        setupCompleted = false
         // pf durumu (belirteç, uygulama anı) sıfırlanmaz: kurallar sistemde yüklü kalır ve kaldırılabilmeleri gerekir.
         dnsEncryption = DNSEncryption()
         notifySilentModeConnections = true
