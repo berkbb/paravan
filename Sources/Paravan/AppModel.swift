@@ -158,6 +158,8 @@ final class AppModel {
     @ObservationIgnored var asnCache: [String: ASNDatabase.Organization?] = [:]
     /// Ters DNS sonuçları (adres → ad ya da yok) ve süren sorgular.
     var reverseNames: [String: String?] = [:]
+    /// Kullanıcının istediği gecikme ölçümleri (adres → durum).
+    var latencies: [String: LatencyState] = [:]
     @ObservationIgnored var reverseLookupsInFlight: Set<String> = []
     var cityUpdating = false
     /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.

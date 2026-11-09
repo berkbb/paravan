@@ -1042,3 +1042,8 @@
 "addressKindSiteLocal" = "Site yerel (kullanımdan kalktı)";
 "inspectorAddressKind" = "Adres Türü";
 "warningUnusualAddress" = "Sunucu adresi %1$@ internette görülmemesi gereken özel bir aralıkta (%2$@, %3$@); bağlantı yanlış yapılandırılmış ya da yanıltıcı olabilir.";
+"inspectorLatency" = "Gecikme";
+"latencyMeasure" = "Ölç";
+"latencyMilliseconds" = "%.1f ms";
+"latencyFailed" = "Yanıt yok";
+"latencyHelp" = "Sunucuya üç ICMP yankı isteği (ping) gönderir ve ortalama gidiş-dönüş süresini gösterir; birçok sunucu ping'e yanıt vermez.";

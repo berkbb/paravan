@@ -1042,3 +1042,8 @@
 "addressKindSiteLocal" = "Local de site (depreciat)";
 "inspectorAddressKind" = "Tipul adresei";
 "warningUnusualAddress" = "Adresa serverului %1$@ se află într-un interval special (%2$@, %3$@) care nu ar trebui să apară pe internet; conexiunea poate fi configurată greșit sau înșelătoare.";
+"inspectorLatency" = "Latență";
+"latencyMeasure" = "Măsoară";
+"latencyMilliseconds" = "%.1f ms";
+"latencyFailed" = "Niciun răspuns";
+"latencyHelp" = "Trimite serverului trei cereri ICMP echo (ping) și afișează timpul mediu dus-întors; multe servere nu răspund la ping.";

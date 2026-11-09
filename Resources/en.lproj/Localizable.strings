@@ -1042,3 +1042,8 @@
 "addressKindSiteLocal" = "Site-local (deprecated)";
 "inspectorAddressKind" = "Address Type";
 "warningUnusualAddress" = "The server address %1$@ is in a special range (%2$@, %3$@) that should not appear on the internet; the connection may be misconfigured or misleading.";
+"inspectorLatency" = "Latency";
+"latencyMeasure" = "Measure";
+"latencyMilliseconds" = "%.1f ms";
+"latencyFailed" = "No reply";
+"latencyHelp" = "Sends three ICMP echo requests (ping) to the server and shows the average round-trip time; many servers do not answer pings.";

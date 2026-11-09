@@ -141,3 +141,22 @@ import Testing
         #expect(AlertWarning.warnings(processPath: "/x", host: nil, address: "192.168.1.1").isEmpty)
     }
 }
+
+@Suite struct PingerTests {
+    @Test func checksumAndPacketShape() {
+        let packet = Pinger.echoRequest(identifier: 0x1234, sequence: 1, ipv6: false)
+        #expect(packet.count == 16 && packet[0] == 8)
+        #expect(Pinger.checksum(packet) == 0) // sağlama doğruysa toplam sıfırlanır
+        #expect(Pinger.isEchoReply([0x45] + Array(repeating: 0, count: 19) + [0, 0, 0, 0, 0x12, 0x34, 0, 1], sequence: 1, ipv6: false))
+        #expect(!Pinger.isEchoReply([129, 0, 0, 0, 0, 0, 0, 2], sequence: 1, ipv6: true))
+    }
+
+    @Test func loopbackAnswers() {
+        guard case .success(let milliseconds) = Pinger.measure("127.0.0.1", count: 2, timeout: 1) else {
+            Issue.record("loopback did not answer")
+            return
+        }
+        #expect(milliseconds >= 0 && milliseconds < 1_000)
+        #expect(Pinger.measure("nope") == .failure(.invalidAddress))
+    }
+}

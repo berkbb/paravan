@@ -108,4 +108,27 @@ extension AppModel {
         }
         return nil
     }
+
+    // MARK: - Gecikme
+
+    /// Karşı uca üç ICMP yankısı gönderir (yalnızca kullanıcı isteyince); sonuç `latencies` içinde.
+    func measureLatency(_ address: String) {
+        guard latencies[address] != .measuring else { return }
+        latencies[address] = .measuring
+        Task.detached(priority: .userInitiated) {
+            let result = Pinger.measure(address)
+            await MainActor.run {
+                switch result {
+                case .success(let milliseconds): self.latencies[address] = .measured(milliseconds)
+                case .failure: self.latencies[address] = .failed
+                }
+            }
+        }
+    }
+}
+
+enum LatencyState: Equatable {
+    case measuring
+    case measured(Double)
+    case failed
 }

@@ -373,6 +373,7 @@ struct MonitorSummaryView: View {
                 if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
                 if let category = model.serviceCategory(for: record) { row(settings.t(.inspectorCategory), model.categoryTitle(category)) }
                 if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
+                if !IPAddress.isBroadcastOrMulticast(record.remoteAddress) { latencyRow(record.remoteAddress) }
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
@@ -448,6 +449,23 @@ struct MonitorSummaryView: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
+    }
+
+    private func latencyRow(_ address: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(settings.t(.inspectorLatency)).font(.caption).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
+            switch model.latencies[address] {
+            case .measuring: ProgressView().controlSize(.mini)
+            case .measured(let milliseconds): Text(settings.t(.latencyMilliseconds, milliseconds)).font(.caption.monospacedDigit())
+            case .failed: Text(settings.t(.latencyFailed)).font(.caption).foregroundStyle(.secondary)
+            case nil: EmptyView()
+            }
+            Button(settings.t(.latencyMeasure)) { model.measureLatency(address) }
+                .buttonStyle(.link)
+                .font(.caption)
+                .disabled(model.latencies[address] == .measuring)
+                .help(settings.t(.latencyHelp))
+        }
     }
 
     private func row(_ title: String, _ value: String) -> some View {
