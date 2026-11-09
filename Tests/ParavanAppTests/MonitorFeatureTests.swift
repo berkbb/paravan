@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import Paravan
+@testable import ParavanCore
+
+/// Test modeli: ayarlar ve kural belgesi geçici konumlarda; geçmiş anahtarı bellek içinde.
+@MainActor
+private func makeFeatureModel(keys: InMemoryHistoryKeyProvider = InMemoryHistoryKeyProvider(), folder: URL? = nil) throws -> (AppModel, TestDefaults, URL) {
+    let defaults = try TestDefaults("ParavanFeatures")
+    let settings = AppSettings(defaults: defaults.defaults, bundle: .main)
+    let folder = folder ?? FileManager.default.temporaryDirectory.appendingPathComponent("ParavanFeatures-\(UUID().uuidString)")
+    let store = RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules"))
+    let model = AppModel(settings: settings, store: store, extensionManager: FakeExtensionManager(), loginItem: FakeLoginItem(), historyKeys: keys)
+    return (model, defaults, folder)
+}
+
+private func sampleRecord(_ name: String, signing: String? = "test.app", team: String? = "TEAM", started: Date = Date()) -> ConnectionRecord {
+    let process = ProcessIdentity(
+        path: "/Applications/\(name).app/Contents/MacOS/\(name)", bundleIdentifier: "test.\(name.lowercased())", signingIdentifier: signing,
+        teamIdentifier: team, displayName: name
+    )
+    var record = ConnectionRecord(
+        flow: FlowDescriptor(process: process, pid: 42, direction: .outgoing, ipProtocol: .tcp, remoteHost: "api.example.com", remoteAddress: "203.0.113.7", remotePort: 443, date: started),
+        outcome: .allowed
+    )
+    record.decidedByRule = true
+    return record
+}
+
+@MainActor
+@Suite struct MonitorFeatureTests {
+    @Test func hiddenProcessesLeaveTheMonitorButNotTheLog() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let noisy = sampleRecord("Noisy"), quiet = sampleRecord("Quiet", signing: "test.quiet")
+        model.connections.upsert(noisy)
+        model.connections.upsert(quiet)
+        model.hideInMonitor(noisy.process)
+        #expect(model.visibleConnections.map(\.id) == [quiet.id])
+        #expect(model.summary.processCount == 1)
+        #expect(model.connections.records.count == 2)
+        model.settings.monitorShowHidden = true
+        #expect(model.visibleConnections.count == 2)
+        model.unhideInMonitor(noisy.process.matchKey)
+        model.settings.monitorShowHidden = false
+        #expect(model.visibleConnections.count == 2)
+        // Ayar kalıcı.
+        model.hideInMonitor(noisy.process)
+        #expect(AppSettings(defaults: defaults.defaults, bundle: .main).monitorHiddenProcesses.map(\.key) == [noisy.process.matchKey])
+    }
+
+    @Test func signatureChangeAsksByDefaultAndTrustMovesRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        #expect(model.settings.signatureChangeResponse == .ask)
+        let original = sampleRecord("Editor", team: "TEAM1").process
+        let allow = Rule(process: original, action: .allow, remote: .domain("example.com"))
+        model.rules.append(allow)
+        let before = model.rules.count
+        model.observeSignature(of: original)
+        #expect(model.signatureChanges.isEmpty)
+        let updated = sampleRecord("Editor", team: "TEAM2").process
+        model.observeSignature(of: updated)
+        // Sor kipinde kural oluşmaz; soru sırada bekler.
+        #expect(model.signatureChanges.count == 1 && model.signatureQueue.count == 1)
+        #expect(model.rules.count == before)
+        model.trustSignatureChange(model.signatureChanges[0])
+        #expect(model.rule(allow.id)?.process.teamIdentifier == "TEAM2")
+        #expect(model.rule(allow.id)?.process.matches(updated) == true)
+        #expect(model.signatureChanges.isEmpty && model.signatureQueue.isEmpty)
+        #expect(model.rules.count == before)
+    }
+
+    @Test func denyAnswerCreatesApprovedRuleAndPostponeKeepsTheChange() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let before = model.rules.count
+        model.observeSignature(of: sampleRecord("Editor", team: "TEAM1").process)
+        model.observeSignature(of: sampleRecord("Editor", team: "OTHER").process)
+        model.observeSignature(of: sampleRecord("Viewer", signing: "test.viewer", team: "TEAM1").process)
+        model.observeSignature(of: sampleRecord("Viewer", signing: nil, team: nil).process)
+        #expect(model.signatureQueue.count == 2)
+        model.postponeSignatureChange(model.signatureQueue[1])
+        #expect(model.signatureQueue.count == 1 && model.signatureChanges.count == 2)
+        model.denySignatureChange(model.signatureQueue[0])
+        let rule = try #require(model.rules.last)
+        #expect(model.rules.count == before + 1)
+        #expect(rule.action == .deny && rule.isApproved && rule.isPriority && rule.process.teamIdentifier == "OTHER" && !rule.notes.isEmpty)
+        #expect(model.signatureChanges.count == 1 && model.signatureQueue.isEmpty)
+        // Kayıt diske yazılır ve yeniden açılışta okunur.
+        model.saveSignaturesNow()
+        let (reopened, defaults2, _) = try makeFeatureModel(folder: folder)
+        defer { defaults2.remove() }
+        #expect(reopened.signatureChanges.count == 1 && reopened.signatureChanges[0].lostSignature)
+        reopened.clearSignatureChanges()
+        #expect(reopened.signatureChanges.isEmpty)
+    }
+
+    @Test func askFollowsTheOperationMode() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let before = model.rules.count
+        // Sessiz kiplerde soru gösterilemez: önlem amaçlı reddetme kuralı.
+        for (index, mode) in [OperationMode.silentAllow, .silentDeny].enumerated() {
+            model.settings.operationMode = mode
+            #expect(model.effectiveSignatureResponse == .deny)
+            let name = "App\(index)"
+            model.observeSignature(of: sampleRecord(name, signing: "test.\(name)", team: "TEAM1").process)
+            model.observeSignature(of: sampleRecord(name, signing: "test.\(name)", team: "OTHER").process)
+        }
+        #expect(model.signatureQueue.isEmpty && model.rules.count == before + 2)
+        #expect(model.rules.suffix(2).allSatisfy { $0.origin == .identityCheck && !$0.isApproved })
+        model.settings.operationMode = .alert
+        #expect(model.effectiveSignatureResponse == .ask)
+        model.settings.signatureChangeResponse = .report
+        #expect(model.effectiveSignatureResponse == .report)
+    }
+
+    @Test func revokingThePrecautionaryDenialMovesRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.settings.operationMode = .silentAllow
+        let old = sampleRecord("Editor", team: "TEAM1").process
+        let allow = Rule(process: old, action: .allow, remote: .domain("example.com"))
+        model.rules.append(allow)
+        model.observeSignature(of: old)
+        let updated = sampleRecord("Editor", team: "TEAM2").process
+        model.observeSignature(of: updated)
+        let denial = try #require(model.rules.first { $0.origin == .identityCheck })
+        let engine = RuleEngine()
+        let probe = FlowDescriptor(process: updated, pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "www.example.com", remoteAddress: "93.184.216.34", remotePort: 443)
+        #expect(engine.evaluate(probe, rules: model.rules) == .deny(ruleID: denial.id))
+        model.revokeDenial(denial.id)
+        #expect(!model.rules.contains { $0.origin == .identityCheck })
+        #expect(engine.evaluate(probe, rules: model.rules) == .allow(ruleID: allow.id))
+        #expect(model.signatureChanges.isEmpty)
+    }
+
+    @Test func modificationIsAnsweredInsideTheConnectionAlert() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let old = sampleRecord("Editor", team: "TEAM1").process
+        model.rules.append(Rule(process: old, action: .allow, remote: .domain("example.com")))
+        model.observeSignature(of: old)
+        let updated = sampleRecord("Editor", team: "TEAM2").process
+        let flow = FlowDescriptor(process: updated, pid: 9, direction: .outgoing, ipProtocol: .tcp, remoteHost: "api.example.com", remoteAddress: "93.184.216.34", remotePort: 443)
+        model.flowNeedsDecision(flow)
+        #expect(model.pendingSignatureChange(for: flow) != nil)
+        model.acceptModification(for: flow)
+        // Taşınan izin kuralı akışa uydu; uyarı izinle kapandı.
+        #expect(model.pendingFlows.isEmpty && model.signatureQueue.isEmpty)
+        #expect(model.connections.records.first { $0.id == flow.id }?.outcome == .allowed)
+
+        let other = sampleRecord("Viewer", signing: "test.viewer", team: "TEAM1").process
+        model.observeSignature(of: other)
+        let second = FlowDescriptor(process: sampleRecord("Viewer", signing: "test.viewer", team: "EVIL").process, pid: 10, direction: .outgoing, ipProtocol: .tcp, remoteAddress: "203.0.113.9", remotePort: 443)
+        model.flowNeedsDecision(second)
+        model.denyModification(for: second)
+        #expect(model.pendingFlows.isEmpty)
+        #expect(model.rules.contains { $0.origin == .identityCheck && $0.isApproved && $0.process.teamIdentifier == "EVIL" })
+        #expect(model.connections.records.first { $0.id == second.id }?.outcome == .denied)
+    }
+
+    @Test func automaticDenyAndReportOnlyResponses() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let before = model.rules.count
+        model.settings.signatureChangeResponse = .deny
+        model.observeSignature(of: sampleRecord("Editor", team: "TEAM1").process)
+        model.observeSignature(of: sampleRecord("Editor", team: "OTHER").process)
+        #expect(model.rules.count == before + 1 && model.rules.last?.isApproved == false && model.signatureQueue.isEmpty)
+        model.settings.signatureChangeResponse = .report
+        model.observeSignature(of: sampleRecord("Viewer", signing: "test.viewer", team: "TEAM1").process)
+        model.observeSignature(of: sampleRecord("Viewer", signing: nil, team: nil).process)
+        #expect(model.signatureChanges.count == 2 && model.rules.count == before + 1 && model.signatureQueue.isEmpty)
+        #expect(AppSettings(defaults: defaults.defaults, bundle: .main).signatureChangeResponse == .report)
+    }
+
+    @Test func historyIsRestoredAcrossLaunches() throws {
+        let keys = InMemoryHistoryKeyProvider()
+        let (model, defaults, folder) = try makeFeatureModel(keys: keys)
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var closed = sampleRecord("Safari", started: Date().addingTimeInterval(-60))
+        closed.endedAt = Date().addingTimeInterval(-30)
+        closed.bytesIn = 5_000
+        model.connections.upsert(closed)
+        model.connections.upsert(sampleRecord("Mail", signing: "test.mail"))
+        model.traffic.append(TrafficSample(date: Date(), bytesIn: 100, bytesOut: 50))
+        model.saveHistoryNow()
+        let (reopened, defaults2, _) = try makeFeatureModel(keys: keys, folder: folder)
+        defer { defaults2.remove() }
+        reopened.loadHistory()
+        #expect(reopened.connections.records.count == 2)
+        #expect(reopened.connections.records.allSatisfy { !$0.isOpen })
+        #expect(reopened.connections.records.first { $0.id == closed.id }?.bytesIn == 5_000)
+        #expect(reopened.traffic.samples.count == 1)
+        // Kapatınca dosya silinir; yeniden açılışta geçmiş gelmez.
+        reopened.setHistoryPersistence(false)
+        let (third, defaults3, _) = try makeFeatureModel(keys: keys, folder: folder)
+        defer { defaults3.remove() }
+        third.settings.monitorPersistHistory = true
+        third.loadHistory()
+        #expect(third.connections.records.isEmpty)
+    }
+
+    @Test func redundantScopeListsCoveredRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let process = sampleRecord("Safari").process
+        let broad = Rule(process: process, action: .deny, remote: .domain("ads.example"))
+        let narrow = Rule(process: process, action: .deny, remote: .host("x.ads.example"))
+        let priority = Rule(process: process, action: .allow, remote: .domain("unrelated.example"), isPriority: true)
+        model.rules += [broad, narrow, priority]
+        model.selectedSection = .redundant
+        #expect(Set(model.visibleRules.map(\.id)) == [narrow.id, priority.id])
+        #expect(model.findingText(.coveredBy(broad.id)).contains("ads.example"))
+        model.removeUnnecessaryPriorities()
+        #expect(model.rule(priority.id)?.isPriority == false)
+        #expect(model.visibleRules.map(\.id) == [narrow.id])
+    }
+
+    @Test func cancelAllAnswersEveryWaitingAlertOnce() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let before = model.rules.count
+        let flows = (0..<3).map { index in
+            FlowDescriptor(process: sampleRecord("App\(index)", signing: "test.app\(index)").process, pid: Int32(index), direction: .outgoing, ipProtocol: .tcp, remoteAddress: "203.0.113.\(index)", remotePort: 443)
+        }
+        for flow in flows { model.flowNeedsDecision(flow) }
+        #expect(model.connections.records.filter { $0.outcome == .pending }.count == 3)
+        #expect(model.pendingFlows.count == 3)
+        model.bringAlertToFront(flows[2])
+        #expect(model.pendingFlows.first?.id == flows[2].id)
+        model.answerQueued(flows[0], action: .deny)
+        #expect(model.pendingFlows.count == 2)
+        #expect(model.connections.records.first { $0.id == flows[0].id }?.outcome == .denied)
+        model.settings.alertAutoConfirmAction = .allow
+        model.cancelAllAlerts()
+        #expect(model.pendingFlows.isEmpty)
+        #expect(model.rules.count == before)
+        #expect(model.connections.records.filter { $0.outcome == .allowed }.count == 2)
+        model.alertWindows.dismissAll()
+    }
+
+    @Test func incomingRuleFromListeningSocket() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let socket = ListeningSocket(process: sampleRecord("Server").process, pids: [7], ipProtocol: .tcp, localAddress: "*", port: 8080)
+        #expect(model.incomingVerdict(for: socket) == nil)
+        model.createIncomingRule(for: socket, action: .deny)
+        let rule = try #require(model.rules.last)
+        #expect(rule.direction == .incoming && rule.localPorts == .single(8080) && rule.action == .deny)
+        #expect(model.incomingVerdict(for: socket) == .deny)
+        #expect(model.ruleSummary(rule).contains("8080"))
+    }
+
+    @Test func ruleMatchNotificationIsRateLimited() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let record = sampleRecord("Safari")
+        let rule = Rule(process: record.process, action: .allow, notifiesOnMatch: true)
+        model.rules.append(rule)
+        let now = Date()
+        model.ruleMatched(rule.id, record: record, allowed: true, observed: true, now: now)
+        let first = model.ruleNotifiedAt[rule.id.uuidString + "|" + record.domain]
+        model.ruleMatched(rule.id, record: record, allowed: true, observed: true, now: now.addingTimeInterval(10))
+        #expect(model.ruleNotifiedAt[rule.id.uuidString + "|" + record.domain] == first)
+        model.ruleMatched(rule.id, record: record, allowed: true, observed: true, now: now.addingTimeInterval(61))
+        #expect(model.ruleNotifiedAt[rule.id.uuidString + "|" + record.domain] == now.addingTimeInterval(61))
+    }
+
+    @Test func packetFilterStateFollowsRulesAndRestarts() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        #expect(model.packetFilterState == .off)
+        model.rules.append(Rule(process: .anyProcess, action: .deny, remote: .address("198.51.100.7")))
+        model.rules.append(Rule(process: sampleRecord("Safari").process, action: .deny, remote: .address("198.51.100.8")))
+        #expect(model.packetFilterPreview.eligible == 1 && model.packetFilterPreview.processRules == 1)
+        // Uygulanmış gibi işaretle (gerçek pfctl testte çalışmaz).
+        let applied = Date()
+        model.settings.pfEnabled = true
+        model.settings.pfAppliedAt = applied
+        model.settings.pfAppliedKey = PacketFilter.rulesKey(for: model.rules, activeProfile: model.activeProfileID)
+        #expect(model.packetFilterState == .active(since: applied))
+        model.rules.append(Rule(process: .anyProcess, action: .deny, remote: .addressRange("203.0.113.0/24")))
+        #expect(model.packetFilterState == .outdated(since: applied))
+        model.settings.pfAppliedAt = Date(timeIntervalSince1970: 0)
+        #expect(model.packetFilterState == .clearedByRestart)
+        // Ayar sıfırlaması pf durumunu silmez (yüklü kurallar kaldırılabilmeli).
+        model.settings.resetAll()
+        #expect(model.settings.pfEnabled)
+    }
+
+    @Test func newViewsRender() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let settings = model.settings
+        model.listeningSockets = [ListeningSocket(process: sampleRecord("Server").process, pids: [7, 8], ipProtocol: .tcp, localAddress: "*", port: 22)]
+        model.listeningUpdatedAt = Date()
+        let listening = NSHostingView(rootView: ListeningSocketsView().environment(model).environment(settings).frame(width: 800, height: 400))
+        #expect(listening.fittingSize.width.isFinite)
+        model.stopListeningRefresh()
+        settings.alertMinimized = true
+        let flow = FlowDescriptor(process: sampleRecord("Test").process, pid: 1, direction: .incoming, ipProtocol: .tcp, remoteAddress: "203.0.113.5", remotePort: 51_000, localPort: 22)
+        let alert = NSHostingView(rootView: ConnectionAlertView(flow: flow).environment(model).environment(settings))
+        #expect(alert.fittingSize.width <= 560 && alert.fittingSize.height > 0)
+        let queue = NSHostingView(rootView: AlertQueueView(current: flow.id).environment(model).environment(settings))
+        #expect(queue.fittingSize.width <= 580)
+        let change = SignatureTracker.Change(
+            path: "/Applications/Test.app/Contents/MacOS/Test", displayName: "Test",
+            previous: SignatureTracker.Seen(signingIdentifier: "test.app", teamIdentifier: "TEAM1", isAppleSystem: false, firstSeen: Date(), lastSeen: Date()),
+            current: sampleRecord("Test", team: "TEAM2").process, date: Date()
+        )
+        let signatureAlert = NSHostingView(rootView: SignatureChangeAlertView(change: change).environment(model).environment(settings))
+        #expect(signatureAlert.fittingSize.width <= 560 && signatureAlert.fittingSize.height > 0)
+    }
+}
