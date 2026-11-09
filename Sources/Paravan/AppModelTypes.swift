@@ -100,6 +100,51 @@ enum SidebarSection: Hashable, Identifiable {
     }
 }
 
+/// Kurallar penceresi süzgeçleri; seçilenlerin hepsi uygulanır (yön ve karar çiftleri birbirini dışlar).
+enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
+    case incoming, outgoing, allow, deny, unapproved, temporary, priority, disabled, protected
+
+    var id: String { rawValue }
+
+    func matches(_ rule: Rule) -> Bool {
+        switch self {
+        case .incoming: rule.direction != .outgoing
+        case .outgoing: rule.direction != .incoming
+        case .allow: rule.action == .allow
+        case .deny: rule.action == .deny
+        case .unapproved: !rule.isApproved
+        case .temporary: rule.lifetime.isTemporary
+        case .priority: rule.isPriority
+        case .disabled: !rule.isEnabled
+        case .protected: rule.isLocked
+        }
+    }
+
+    var exclusiveWith: RuleFilter? {
+        switch self {
+        case .incoming: .outgoing
+        case .outgoing: .incoming
+        case .allow: .deny
+        case .deny: .allow
+        default: nil
+        }
+    }
+
+    var titleKey: LKey {
+        switch self {
+        case .incoming: .filterIncoming
+        case .outgoing: .filterOutgoing
+        case .allow: .ruleAllow
+        case .deny: .ruleDeny
+        case .unapproved: .scopeUnapproved
+        case .temporary: .scopeTemporary
+        case .priority: .ruleMakePriority
+        case .disabled: .ruleDisabledFilter
+        case .protected: .scopeFactory
+        }
+    }
+}
+
 /// Kullanıcıya gösterilen kipli uyarı.
 struct AlertItem: Identifiable, Equatable {
     let id = UUID()

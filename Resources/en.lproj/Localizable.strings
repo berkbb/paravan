@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "No profiles";
 "sidebarBlocklists" = "Blocklists";
 "navMonitor" = "Network Monitor";
-"searchRulesPrompt" = "Search rules";
-"searchMonitorPrompt" = "Search connections";
+"searchRulesPrompt" = "Search rules (app:, host:, ip:, port:, path:, bundle:, notes:)";
+"searchMonitorPrompt" = "Search connections (app:, host:, ip:, port:, country:)";
 "toolbarInspector" = "Inspector";
 "ruleCount" = "%ld rules";
 "ruleCountLabel" = "Rules";
@@ -854,3 +854,6 @@
 "rulesFocusExit" = "End Focus";
 "inspectorDefaultRule" = "Otherwise: %@ (operation mode)";
 "ruleShowInList" = "Show in Rule List";
+"filterAllowed" = "Allowed";
+"ruleDisabledFilter" = "disabled";
+"ruleFiltersMenu" = "Filter";

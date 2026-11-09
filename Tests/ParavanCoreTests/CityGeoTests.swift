@@ -161,7 +161,7 @@ import Testing
         #expect(ConnectionFilter.outgoing.matches(allowed) && !ConnectionFilter.outgoing.matches(incoming))
         #expect(ConnectionFilter.active.matches(allowed) && !ConnectionFilter.active.matches(denied))
         #expect(ConnectionFilter.shadowDenied.matches(shadow) && !ConnectionFilter.shadowDenied.matches(allowed))
-        #expect(ConnectionFilter.incoming.exclusiveWith == .outgoing && ConnectionFilter.denied.exclusiveWith == nil)
+        #expect(ConnectionFilter.incoming.exclusiveWith == .outgoing && ConnectionFilter.denied.exclusiveWith == .allowed && ConnectionFilter.active.exclusiveWith == nil)
     }
 
     @Test func applyCombinesFiltersSinceAndRange() {

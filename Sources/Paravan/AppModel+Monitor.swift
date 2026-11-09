@@ -132,7 +132,7 @@ extension AppModel {
 
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
     var visibleConnections: [ConnectionRecord] {
-        let query = monitorSearchText.trimmingCharacters(in: .whitespaces)
+        let query = SearchQuery(monitorSearchText)
         var filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
         // Grafikte seçilen dilim: o dilimde etkin olan bağlantılar.
         if let range = monitorChartRange {
@@ -140,8 +140,15 @@ extension AppModel {
         }
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in
-            record.process.displayName.localizedCaseInsensitiveContains(query)
-                || record.remoteDisplay.localizedCaseInsensitiveContains(query) || record.domain.localizedCaseInsensitiveContains(query)
+            query.matches([
+                "app": [processName(record.process), record.process.path],
+                "host": [record.remoteHost ?? "", record.domain],
+                "ip": [record.remoteAddress],
+                "port": [record.remotePort.map(String.init) ?? "", record.localPort.map(String.init) ?? ""],
+                "country": [countryCode(for: record.remoteAddress) ?? ""],
+                "path": [record.process.path],
+                "bundle": [record.process.bundleIdentifier ?? ""],
+            ])
         }
     }
 

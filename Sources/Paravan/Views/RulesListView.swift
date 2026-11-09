@@ -39,6 +39,27 @@ struct RulesListView: View {
                     .buttonStyle(.glass)
                     .controlSize(.small)
             } else {
+                // Birleştirilebilir süzgeçler: seçilenlerin hepsi uygulanır.
+                Menu {
+                    ForEach(RuleFilter.allCases) { filter in
+                        Toggle(settings.t(filter.titleKey).capitalized(with: settings.locale), isOn: Binding(
+                            get: { model.ruleFilters.contains(filter) }, set: { _ in model.toggleRuleFilter(filter) }
+                        ))
+                    }
+                    if !model.ruleFilters.isEmpty {
+                        Divider()
+                        Button(settings.t(.filterReset)) { model.ruleFilters = [] }
+                    }
+                } label: {
+                    Label(settings.t(.ruleFiltersMenu), systemImage: model.ruleFilters.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .fixedSize()
+                ForEach(Array(model.ruleFilters).sorted { $0.rawValue < $1.rawValue }) { filter in
+                    Chip(text: settings.t(filter.titleKey).capitalized(with: settings.locale), tint: Theme.outbound)
+                }
                 Spacer()
                 Toggle(settings.t(.rulesSortPrecedence), isOn: $model.rulesSortByPrecedence).toggleStyle(.checkbox).font(.caption)
             }

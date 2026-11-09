@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "Niciun profil";
 "sidebarBlocklists" = "Liste de blocare";
 "navMonitor" = "Monitor de rețea";
-"searchRulesPrompt" = "Caută în reguli";
-"searchMonitorPrompt" = "Caută în conexiuni";
+"searchRulesPrompt" = "Caută în reguli (app:, host:, ip:, port:, path:, bundle:, notes:)";
+"searchMonitorPrompt" = "Caută în conexiuni (app:, host:, ip:, port:, country:)";
 "toolbarInspector" = "Inspector";
 "ruleCount" = "%ld reguli";
 "ruleCountLabel" = "Reguli";
@@ -854,3 +854,6 @@
 "rulesFocusExit" = "Încheie focalizarea";
 "inspectorDefaultRule" = "Altfel: %@ (modul de funcționare)";
 "ruleShowInList" = "Afișează în lista de reguli";
+"filterAllowed" = "Permise";
+"ruleDisabledFilter" = "dezactivate";
+"ruleFiltersMenu" = "Filtrează";

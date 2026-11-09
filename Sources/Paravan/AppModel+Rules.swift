@@ -35,14 +35,31 @@ extension AppModel {
             }
         }
         if focusProcess != nil || rulesSortByPrecedence { scopedRules = sortedByPrecedence(scopedRules) }
-        let query = searchText.trimmingCharacters(in: .whitespaces)
+        if !ruleFilters.isEmpty { scopedRules = scopedRules.filter { rule in ruleFilters.allSatisfy { $0.matches(rule) } } }
+        let query = SearchQuery(searchText)
         guard !query.isEmpty else { return scopedRules }
-        return scopedRules.filter { rule in
-            rule.process.displayName.localizedCaseInsensitiveContains(query)
-                || rule.process.path.localizedCaseInsensitiveContains(query)
-                || (rule.remote.valueText?.localizedCaseInsensitiveContains(query) ?? false)
-                || rule.notes.localizedCaseInsensitiveContains(query)
-                || ruleSummary(rule).localizedCaseInsensitiveContains(query)
+        return scopedRules.filter { query.matches(searchFields(for: $0)) }
+    }
+
+    /// Kural araması alanları: süreç (ad), sunucu (karşı uç), klasör (yol), paket kimliği, notlar.
+    func searchFields(for rule: Rule) -> [String: [String]] {
+        [
+            "app": [processName(rule.process), rule.process.signingIdentifier ?? ""],
+            "host": [rule.remote.valueText ?? "", ruleSummary(rule)],
+            "ip": [rule.remote.valueText ?? ""],
+            "port": [rule.ports.text, rule.localPorts.text],
+            "path": [rule.process.path],
+            "bundle": [rule.process.bundleIdentifier ?? ""],
+            "notes": [rule.notes],
+        ]
+    }
+
+    func toggleRuleFilter(_ filter: RuleFilter) {
+        if ruleFilters.contains(filter) {
+            ruleFilters.remove(filter)
+        } else {
+            ruleFilters.insert(filter)
+            if let other = filter.exclusiveWith { ruleFilters.remove(other) }
         }
     }
 

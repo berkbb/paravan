@@ -92,6 +92,8 @@ final class AppModel {
     /// Odak kipi: yalnızca bu sürece uygulanabilecek kurallar, öncelik sırasıyla.
     var focusProcess: ProcessIdentity?
     var focusIncludesAnyProcess = true
+    /// Kurallar penceresinin birleştirilebilir süzgeçleri (hepsi birden uygulanır).
+    var ruleFilters: Set<RuleFilter> = []
     var searchText = ""
     var monitorSearchText = ""
     var monitorFilters: Set<ConnectionFilter> = []

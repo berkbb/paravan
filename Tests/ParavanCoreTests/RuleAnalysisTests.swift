@@ -142,3 +142,22 @@ import Testing
         #expect(legacy.localPorts == .any && !legacy.notifiesOnMatch && !legacy.playsSoundOnMatch)
     }
 }
+
+@Suite struct SearchQueryTests {
+    @Test func parsesWordsPhrasesAndScopes() {
+        let query = SearchQuery(#"safari "apple push" port:443 Host:cdn.example.com"#)
+        #expect(query.terms.map(\.value) == ["safari", "apple push", "443", "cdn.example.com"])
+        #expect(query.terms.map(\.scope) == [nil, nil, "port", "host"])
+    }
+
+    @Test func matchesAllTermsWithDomainLabelsAndRanges() {
+        let fields = ["app": ["Safari"], "host": ["foo.bar.com"], "ip": ["10.0.0.0/8"], "port": ["443"]]
+        #expect(SearchQuery("safari bar.com").matches(fields))
+        #expect(!SearchQuery("safari oobar.com").matches(fields))
+        #expect(SearchQuery("ip:10.1.2.3").matches(fields))
+        #expect(SearchQuery("port:443").matches(fields))
+        #expect(!SearchQuery("port:80").matches(fields))
+        #expect(!SearchQuery("safari mail").matches(fields))
+        #expect(!SearchQuery("foobar.com").matches(["host": ["foo.bar.com"]]))
+    }
+}

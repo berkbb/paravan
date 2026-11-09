@@ -314,7 +314,7 @@ public struct ConnectionLog: Sendable, Equatable {
 
 /// İzleyicinin bağlantı süzgeçleri; seçilenlerin tümü birden uygulanır (VE). Yön süzgeçleri birbirini dışlar.
 public enum ConnectionFilter: String, CaseIterable, Codable, Sendable, Identifiable {
-    case denied, shadowDenied, unconfirmed, incoming, outgoing, active
+    case denied, shadowDenied, unconfirmed, incoming, outgoing, active, allowed
 
     public var id: String { rawValue }
 
@@ -326,6 +326,7 @@ public enum ConnectionFilter: String, CaseIterable, Codable, Sendable, Identifia
         case .incoming: record.direction == .incoming
         case .outgoing: record.direction != .incoming
         case .active: record.isOpen
+        case .allowed: record.outcome == .allowed && record.shadowOutcome != .denied
         }
     }
 
@@ -334,6 +335,8 @@ public enum ConnectionFilter: String, CaseIterable, Codable, Sendable, Identifia
         switch self {
         case .incoming: .outgoing
         case .outgoing: .incoming
+        case .allowed: .denied
+        case .denied: .allowed
         default: nil
         }
     }

@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "Profil yok";
 "sidebarBlocklists" = "Engel Listeleri";
 "navMonitor" = "Ağ İzleyici";
-"searchRulesPrompt" = "Kurallarda ara";
-"searchMonitorPrompt" = "Bağlantılarda ara";
+"searchRulesPrompt" = "Kurallarda ara (app:, host:, ip:, port:, path:, bundle:, notes:)";
+"searchMonitorPrompt" = "Bağlantılarda ara (app:, host:, ip:, port:, country:)";
 "toolbarInspector" = "Denetleyici";
 "ruleCount" = "%ld kural";
 "ruleCountLabel" = "Kurallar";
@@ -854,3 +854,6 @@
 "rulesFocusExit" = "Odağı Bitir";
 "inspectorDefaultRule" = "Aksi hâlde: %@ (çalışma kipi)";
 "ruleShowInList" = "Kural Listesinde Göster";
+"filterAllowed" = "İzin verilen";
+"ruleDisabledFilter" = "kapalı";
+"ruleFiltersMenu" = "Süz";
