@@ -128,6 +128,8 @@ public enum PacketFilter {
         case .any: nil
         case .single(let port): "port " + String(port)
         case .range(let range): "port " + String(range.lowerBound) + ":" + String(range.upperBound)
+        case .list(let ranges):
+            "port { " + ranges.map { $0.lowerBound == $0.upperBound ? String($0.lowerBound) : String($0.lowerBound) + ":" + String($0.upperBound) }.joined(separator: " ") + " }"
         }
     }
 

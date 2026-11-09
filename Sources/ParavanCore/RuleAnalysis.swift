@@ -49,7 +49,7 @@ public enum RuleAnalysis {
     }
 
     /// `rule` kaldırılınca onun bağlantılarında `cover` yerine karşıt kararlı bir kural kazanabilir mi?
-    static func hasConflict(between rule: Rule, ruleScore: Int, cover: Rule, coverScore: Int, among rules: [Rule], engine: RuleEngine) -> Bool {
+    static func hasConflict(between rule: Rule, ruleScore: Specificity, cover: Rule, coverScore: Specificity, among rules: [Rule], engine: RuleEngine) -> Bool {
         rules.contains { other in
             guard other.id != rule.id, other.id != cover.id, other.action != rule.action, sharesProfile(other, rule),
                   mayOverlap(other, rule, engine: engine) else { return false }
@@ -78,15 +78,11 @@ public enum RuleAnalysis {
         return outer.matchKey == inner.matchKey && (outer.codeHash == nil || outer.codeHash == inner.codeHash)
     }
 
+    /// İçteki her aralık dıştaki bir aralığın içinde mi?
     static func covers(_ outer: PortSpec, _ inner: PortSpec) -> Bool {
-        switch (outer, inner) {
-        case (.any, _): return true
-        case (_, .any): return false
-        case (.single(let a), .single(let b)): return a == b
-        case (.single, .range): return false
-        case (.range(let range), .single(let b)): return range.contains(b)
-        case (.range(let a), .range(let b)): return a.lowerBound <= b.lowerBound && b.upperBound <= a.upperBound
-        }
+        if case .any = outer { return true }
+        if case .any = inner { return false }
+        return inner.ranges.allSatisfy { part in outer.ranges.contains { $0.lowerBound <= part.lowerBound && part.upperBound <= $0.upperBound } }
     }
 
     static func covers(_ outer: RemoteSpec, _ inner: RemoteSpec, engine: RuleEngine) -> Bool {
@@ -146,12 +142,7 @@ public enum RuleAnalysis {
     }
 
     static func portsMayOverlap(_ a: PortSpec, _ b: PortSpec) -> Bool {
-        switch (a, b) {
-        case (.any, _), (_, .any): return true
-        case (.single(let x), .single(let y)): return x == y
-        case (.single(let x), .range(let r)), (.range(let r), .single(let x)): return r.contains(x)
-        case (.range(let r), .range(let s)): return r.overlaps(s)
-        }
+        a.ranges.contains { left in b.ranges.contains { left.overlaps($0) } }
     }
 
     static func remotesMayOverlap(_ a: RemoteSpec, _ b: RemoteSpec, engine: RuleEngine) -> Bool {

@@ -65,6 +65,26 @@ public enum OperationMode: String, Codable, CaseIterable, Sendable {
     case silentDeny
 }
 
+/// Kuralın öncelik anahtarı: değerler sırayla karşılaştırılır (büyük olan daha özgül).
+public struct Specificity: Comparable, Hashable, Sendable {
+    public let values: [Int]
+
+    public init(values: [Int]) {
+        self.values = values
+    }
+
+    public static func < (lhs: Specificity, rhs: Specificity) -> Bool {
+        lhs.values.lexicographicallyPrecedes(rhs.values)
+    }
+
+    /// Öncelik katmanı olmadan (gereksiz öncelik çözümlemesi için).
+    public var withoutPriority: Specificity {
+        var copy = values
+        if !copy.isEmpty { copy[0] = 0 }
+        return Specificity(values: copy)
+    }
+}
+
 /// Kuralları bir akışa uygular. Durum tutmaz; her çağrı verilen kural listesiyle çalışır.
 public struct RuleEngine: Sendable {
     /// Kullanıcının yerel ağa eklediği aralıklar.
@@ -78,7 +98,7 @@ public struct RuleEngine: Sendable {
     /// bir süreç"ten önce; ana makine > alan adı > adres aralığı > yerel ağ > herhangi; bağlantı noktası ve protokol
     /// belirtilmişse daha özgül. Eşitlikte "reddet" kazanır (güvenli taraf).
     public func evaluate(_ flow: FlowDescriptor, rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> Verdict {
-        var best: (rule: Rule, score: Int)?
+        var best: (rule: Rule, score: Specificity)?
         for rule in rules where rule.isActive(at: now, profileID: activeProfile) && matches(rule, flow) {
             let score = specificity(of: rule)
             if let current = best {
@@ -149,32 +169,40 @@ public struct RuleEngine: Sendable {
         }
     }
 
-    public func specificity(of rule: Rule) -> Int {
-        var score = 0
-        if rule.isPriority { score += 1000 }
-        if !rule.process.isAnyProcess { score += 100 }
+    /// Bir kuralın önceliği, adım adım karşılaştırılır (sözlük sırası; ilk farklı adım kazananı belirler):
+    /// 1. öncelik katmanı (kimlik denetimi reddi > öncelikli > olağan);
+    /// 2. hedef türü: IP adresi ya da aralığı > ana makine > alan adı > yayın/çoğa gönderim > yerel ağ > her yer;
+    /// 3. aynı türde darlık: daha dar adres aralığı, daha çok etiketli alan adı (engel listesi girdileri iki etiketli
+    ///    alan adı sayılır);
+    /// 4. daha az bağlantı noktası (önce karşı uç, sonra yerel);
+    /// 5. belirli protokol; 6. belirli süreç (herhangi bir macOS süreci arada); 7. belirli yön.
+    /// Hepsi eşitse `evaluate` reddi seçer.
+    public func specificity(of rule: Rule) -> Specificity {
+        let tier = rule.origin == .identityCheck ? 2 : rule.isPriority ? 1 : 0
+        let kind: Int
+        var narrowness = 0
         switch rule.remote {
-        case .host: score += 50
-        case .address: score += 45
-        case .domain: score += 40
-        case .addressRange: score += 30
-        case .localNetwork, .broadcastMulticast: score += 20
-        case .any: break
+        case .address(let text):
+            kind = 6
+            narrowness = IPAddress.parse(text) == nil ? 0 : 128
+        case .addressRange(let text):
+            kind = 6
+            narrowness = IPAddress.parseCIDR(text).map { $0.network.isIPv4 ? $0.prefix + 96 : $0.prefix } ?? 0
+        case .host(let name):
+            kind = 5
+            narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
+        case .domain(let name):
+            kind = 4
+            narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
+        case .broadcastMulticast: kind = 3
+        case .localNetwork: kind = 2
+        case .any: kind = 0
         }
-        switch rule.ports {
-        case .single: score += 8
-        case .range: score += 5
-        case .any: break
-        }
-        // Yerel bağlantı noktası karşı uç bağlantı noktasıyla aynı ağırlıkta (gelen bağlantılarda asıl ayırt edici odur).
-        switch rule.localPorts {
-        case .single: score += 8
-        case .range: score += 5
-        case .any: break
-        }
-        if rule.ipProtocol != .any { score += 3 }
-        if rule.direction != .any { score += 1 }
-        return score
+        let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : 2
+        return Specificity(values: [
+            tier, kind, narrowness, -rule.ports.portCount, -rule.localPorts.portCount, rule.ipProtocol == .any ? 0 : 1, process,
+            rule.direction == .any ? 0 : 1,
+        ])
     }
 }
 

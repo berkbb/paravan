@@ -120,35 +120,75 @@ public enum IPProtocol: Int, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Bağlantı noktası seçimi: hepsi, tek bağlantı noktası ya da aralık.
+/// Bağlantı noktası seçimi: hepsi, tek bağlantı noktası, aralık ya da liste ("20-30, 80, 443").
 public enum PortSpec: Codable, Hashable, Sendable {
     case any
     case single(UInt16)
     case range(ClosedRange<UInt16>)
+    /// Sıralı, çakışmayan aralıklar (tek bağlantı noktası tek elemanlı aralıktır); en az iki parça.
+    case list([ClosedRange<UInt16>])
 
     public func matches(_ port: UInt16?) -> Bool {
         switch self {
         case .any: return true
         case .single(let value): return port == value
         case .range(let range): return port.map(range.contains) ?? false
+        case .list(let ranges): return port.map { port in ranges.contains { $0.contains(port) } } ?? false
         }
     }
 
-    /// "80", "8000-8080", "any" / "*" / "" biçimlerini okur; geçersizse nil.
+    /// Kapsanan bağlantı noktası sayısı (öncelikte daha az olan kazanır; "her port" 65 536).
+    public var portCount: Int {
+        ranges.reduce(0) { $0 + Int($1.upperBound) - Int($1.lowerBound) + 1 }
+    }
+
+    /// Aralık biçiminde (her port: 0…65535).
+    public var ranges: [ClosedRange<UInt16>] {
+        switch self {
+        case .any: [0...UInt16.max]
+        case .single(let value): [value...value]
+        case .range(let range): [range]
+        case .list(let ranges): ranges
+        }
+    }
+
+    /// Aralıklardan en sade biçim: birleştirilir, tek parça kalırsa tek port ya da aralık olur.
+    public static func from(_ ranges: [ClosedRange<UInt16>]) -> PortSpec {
+        var merged: [ClosedRange<UInt16>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = merged.last, Int(range.lowerBound) <= Int(last.upperBound) + 1 {
+                merged[merged.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+            } else {
+                merged.append(range)
+            }
+        }
+        guard merged.count > 1 else {
+            guard let only = merged.first else { return .any }
+            if only == 0...UInt16.max { return .any }
+            return only.lowerBound == only.upperBound ? .single(only.lowerBound) : .range(only)
+        }
+        return .list(merged)
+    }
+
+    /// "80", "8000-8080", "20-30, 80, 443", "any" / "*" / "" biçimlerini okur; geçersizse nil.
     public static func parse(_ text: String) -> PortSpec? {
         let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased()
         if trimmed.isEmpty || trimmed == "any" || trimmed == "*" { return .any }
-        let parts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
-        switch parts.count {
-        case 1:
-            guard let value = UInt16(parts[0]) else { return nil }
-            return .single(value)
-        case 2:
-            guard let low = UInt16(parts[0]), let high = UInt16(parts[1]), low <= high else { return nil }
-            return low == high ? .single(low) : .range(low...high)
-        default:
-            return nil
+        var ranges: [ClosedRange<UInt16>] = []
+        for item in trimmed.split(whereSeparator: { $0 == "," || $0 == " " }) {
+            let parts = item.split(separator: "-", omittingEmptySubsequences: false)
+            switch parts.count {
+            case 1:
+                guard let value = UInt16(parts[0]) else { return nil }
+                ranges.append(value...value)
+            case 2:
+                guard let low = UInt16(parts[0]), let high = UInt16(parts[1]), low <= high else { return nil }
+                ranges.append(low...high)
+            default:
+                return nil
+            }
         }
+        return ranges.isEmpty ? nil : from(ranges)
     }
 
     public var text: String {
@@ -156,6 +196,8 @@ public enum PortSpec: Codable, Hashable, Sendable {
         case .any: "any"
         case .single(let value): String(value)
         case .range(let range): "\(range.lowerBound)-\(range.upperBound)"
+        case .list(let ranges):
+            ranges.map { $0.lowerBound == $0.upperBound ? String($0.lowerBound) : "\($0.lowerBound)-\($0.upperBound)" }.joined(separator: ", ")
         }
     }
 

@@ -164,3 +164,66 @@ import Testing
         #expect(IPAddress.parseRangeList("10.0.0.0/8, bad, 192.168.5.5\n172.16.0.0/12").count == 3)
     }
 }
+
+/// Sıralı öncelik: hedef türü süreçten, darlık porttan önce gelir; engel listeleri uygulamaya özel genel izni yener.
+@Suite struct OrderedPrecedenceTests {
+    let engine = RuleEngine()
+    let safari = identity("Safari", signing: "com.apple.Safari", team: "APPLE")
+
+    @Test func addressBeatsHostAndRangeBeatsDomain() {
+        let allowHost = Rule(process: safari, action: .allow, remote: .host("x.example.com"))
+        let denyIP = Rule(process: safari, action: .deny, remote: .address("203.0.113.7"))
+        #expect(engine.evaluate(flow(safari, host: "x.example.com", address: "203.0.113.7"), rules: [allowHost, denyIP]) == .deny(ruleID: denyIP.id))
+        let allowDomain = Rule(process: .anyProcess, action: .allow, remote: .domain("example.com"))
+        let denyRange = Rule(process: .anyProcess, action: .deny, remote: .addressRange("203.0.113.0/24"))
+        #expect(engine.evaluate(flow(safari, host: "www.example.com", address: "203.0.113.7"), rules: [allowDomain, denyRange]) == .deny(ruleID: denyRange.id))
+    }
+
+    @Test func moreLabelsAndNarrowerRangesWin() {
+        let allowWWW = Rule(process: safari, action: .allow, remote: .domain("www.example.com"))
+        let denyAll = Rule(process: safari, action: .deny, remote: .domain("example.com"))
+        #expect(engine.evaluate(flow(safari, host: "www.example.com"), rules: [denyAll, allowWWW]) == .allow(ruleID: allowWWW.id))
+        let wide = Rule(process: .anyProcess, action: .deny, remote: .addressRange("10.0.0.0/8"))
+        let narrow = Rule(process: .anyProcess, action: .allow, remote: .addressRange("10.1.0.0/16"))
+        #expect(engine.evaluate(flow(host: nil, address: "10.1.2.3"), rules: [wide, narrow]) == .allow(ruleID: narrow.id))
+    }
+
+    @Test func portsDoNotOutweighTheDestinationKind() {
+        let denyIP = Rule(process: .anyProcess, action: .deny, remote: .address("93.184.216.34"))
+        let allowDomainPort = Rule(process: .anyProcess, action: .allow, ports: .single(443), remote: .domain("example.com"))
+        #expect(engine.evaluate(flow(host: "example.com", address: "93.184.216.34", port: 443), rules: [denyIP, allowDomainPort]) == .deny(ruleID: denyIP.id))
+        // Aynı hedefte daha az port kazanır.
+        let allowList = Rule(process: .anyProcess, action: .allow, ports: PortSpec.parse("443, 8443")!, remote: .domain("example.com"))
+        let denyRange = Rule(process: .anyProcess, action: .deny, ports: .range(1...1024), remote: .domain("example.com"))
+        #expect(engine.evaluate(flow(host: "example.com", port: 443), rules: [denyRange, allowList]) == .allow(ruleID: allowList.id))
+    }
+
+    @Test func blocklistsBeatAppWideAllowButNotExplicitHosts() {
+        let appAllow = Rule(process: safari, action: .allow, remote: .any)
+        let entry = Rule(process: .anyProcess, action: .deny, direction: .outgoing, remote: .domain("doubleclick.net"), origin: .blocklist)
+        #expect(engine.evaluate(flow(safari, host: "ad.doubleclick.net"), rules: [appAllow, entry]) == .deny(ruleID: entry.id))
+        // Engel listesi girdisi iki etiketli alan adı sayılır: daha uzun bir alan adı ya da ana makine kuralı onu yener.
+        let hostEntry = Rule(process: .anyProcess, action: .deny, direction: .outgoing, remote: .host("ads.x.example.com"), origin: .blocklist)
+        let hostAllow = Rule(process: .anyProcess, action: .allow, remote: .host("ads.x.example.com"))
+        #expect(engine.evaluate(flow(host: "ads.x.example.com"), rules: [hostEntry, hostAllow]) == .allow(ruleID: hostAllow.id))
+    }
+
+    @Test func identityCheckDenialBeatsPriorityRules() {
+        let deny = Rule(process: safari, action: .deny, direction: .any, isPriority: true, origin: .identityCheck)
+        let priorityAllow = Rule(process: safari, action: .allow, remote: .host("www.apple.com"), isPriority: true)
+        #expect(engine.evaluate(flow(safari), rules: [priorityAllow, deny]) == .deny(ruleID: deny.id))
+    }
+
+    @Test func portListsParseMatchAndRoundTrip() throws {
+        let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
+        #expect(spec.text == "20-30, 80, 443")
+        #expect(spec.matches(25) && spec.matches(443) && !spec.matches(31))
+        #expect(spec.portCount == 13)
+        #expect(PortSpec.parse("80, 81") == .range(80...81))
+        #expect(PortSpec.parse("80,") == .single(80))
+        let rule = Rule(process: .anyProcess, action: .deny, ports: spec)
+        let decoded = try RuleDocument.decoder().decode(Rule.self, from: RuleDocument.encoder().encode(rule))
+        #expect(decoded.ports == spec)
+        #expect(PacketFilter.portText(spec) == "port { 20:30 80 443 }")
+    }
+}

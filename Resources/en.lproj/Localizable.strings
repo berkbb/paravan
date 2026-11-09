@@ -149,7 +149,7 @@
 "editorChooseProcess" = "Choose";
 "editorChooseApplication" = "Choose Application…";
 "editorRemoteValue" = "Value";
-"editorPortPrompt" = "any, 443 or 8000-8080";
+"editorPortPrompt" = "any, 443, 8000-8080 or 20-30, 80, 443";
 "validationRemoteRequired" = "Enter a domain, hostname, IP address or address range.";
 "validationPortInvalid" = "Enter a port number from 0 to 65535 or a range such as 8000-8080.";
 "validationAddressInvalid" = "Enter a valid IPv4 or IPv6 address, or a CIDR range such as 10.0.0.0/8.";

@@ -149,7 +149,7 @@
 "editorChooseProcess" = "Seç";
 "editorChooseApplication" = "Uygulama Seç…";
 "editorRemoteValue" = "Değer";
-"editorPortPrompt" = "any, 443 ya da 8000-8080";
+"editorPortPrompt" = "any, 443, 8000-8080 ya da 20-30, 80, 443";
 "validationRemoteRequired" = "Bir alan adı, ana makine adı, IP adresi ya da adres aralığı girin.";
 "validationPortInvalid" = "0 ile 65535 arasında bir bağlantı noktası ya da 8000-8080 gibi bir aralık girin.";
 "validationAddressInvalid" = "Geçerli bir IPv4 ya da IPv6 adresi ya da 10.0.0.0/8 gibi bir CIDR aralığı girin.";

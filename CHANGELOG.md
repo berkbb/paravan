@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Alert queue and minimized alerts:** "Show alerts minimized" opens a compact alert with only Allow and Deny (expand for all options). With several alerts waiting, "Review Others…" lists them with Allow Once / Deny Once / Show Alert, and "Cancel All" answers every waiting alert once with the timeout action, without creating rules.
 
 ### Changed
+- **Rule precedence is compared step by step** instead of adding weights: destination kind first (IP or range > host > domain > broadcast > local network > any), then narrowness (narrower range, more domain labels), then fewer ports, protocol, process and direction; deny wins a full tie and identity-check denials beat priority rules. Blocklist entries rank like two-label domains, so they beat an app's "allow any server" rule, while a host rule or a longer domain still overrides them. Ports accept lists such as "20-30, 80, 443".
 - Process cards show sent/received as coloured text instead of truncated chips.
 - The menu bar sparkline now covers the last 60 seconds in 2-second buckets with square-root scaling, so it visibly scrolls on every sample instead of staying flat on light traffic; the label observes the model directly.
 

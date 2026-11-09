@@ -149,7 +149,7 @@
 "editorChooseProcess" = "Alege";
 "editorChooseApplication" = "Alege aplicația…";
 "editorRemoteValue" = "Valoare";
-"editorPortPrompt" = "any, 443 sau 8000-8080";
+"editorPortPrompt" = "any, 443, 8000-8080 sau 20-30, 80, 443";
 "validationRemoteRequired" = "Introduceți un domeniu, un nume de gazdă, o adresă IP sau un interval de adrese.";
 "validationPortInvalid" = "Introduceți un port între 0 și 65535 sau un interval precum 8000-8080.";
 "validationAddressInvalid" = "Introduceți o adresă IPv4 sau IPv6 validă ori un interval CIDR precum 10.0.0.0/8.";
