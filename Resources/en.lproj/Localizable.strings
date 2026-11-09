@@ -880,3 +880,10 @@
 "unusedMonthsFormat" = "%ld months";
 "unusedDeleteAll" = "Delete All Unused";
 "expiredRulesTitle" = "Expired temporary rules";
+"navNetworks" = "Networks";
+"networksDescription" = "Networks Paravan has seen, with the profile each one activates.";
+"networksCurrent" = "Current";
+"networksLastSeen" = "Last seen %@";
+"networksEmpty" = "No networks yet. Networks appear here once automatic profile switching has seen them.";
+"profileOperationMode" = "Operation mode";
+"profileModeUnchanged" = "Leave unchanged";

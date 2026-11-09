@@ -168,6 +168,7 @@ struct RuleInspectorView: View {
         case .factory: .scopeFactoryDescription
         case .monitor: .navMonitor
         case .suggestions: .scopeSuggestionsDescription
+        case .networks: .networksDescription
         case .overview: .navOverview
         case .profile: .scopeProfileDescription
         case .blocklist: .scopeBlocklistDescription
@@ -228,6 +229,15 @@ struct ProfileDetails: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 LabeledContent(settings.t(.ruleCountLabel), value: settings.integer(model.rules.filter { $0.profileID == profile.id }.count))
+                Picker(settings.t(.profileOperationMode), selection: Binding(
+                    get: { profile.operationMode }, set: { model.setProfileOperationMode($0, for: profile.id) }
+                )) {
+                    Text(settings.t(.profileModeUnchanged)).tag(OperationMode?.none)
+                    Text(settings.t(.modeAlert)).tag(OperationMode?.some(.alert))
+                    Text(settings.t(.modeSilentAllow)).tag(OperationMode?.some(.silentAllow))
+                    Text(settings.t(.modeSilentDeny)).tag(OperationMode?.some(.silentDeny))
+                }
+                .font(.caption)
                 let networks = model.profileSwitching.assignments.filter { $0.profileID == profile.id }
                 Text(settings.t(.profileNetworks))
                     .font(.caption)

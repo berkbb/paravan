@@ -880,3 +880,10 @@
 "unusedMonthsFormat" = "%ld luni";
 "unusedDeleteAll" = "Șterge toate neutilizatele";
 "expiredRulesTitle" = "Reguli temporare expirate";
+"navNetworks" = "Rețele";
+"networksDescription" = "Rețelele văzute de Paravan, cu profilul activat de fiecare.";
+"networksCurrent" = "Curentă";
+"networksLastSeen" = "Văzută ultima dată %@";
+"networksEmpty" = "Încă nu există rețele. Rețelele apar aici după ce comutarea automată a profilurilor le-a văzut.";
+"profileOperationMode" = "Mod de funcționare";
+"profileModeUnchanged" = "Nu modifica";

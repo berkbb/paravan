@@ -50,6 +50,8 @@ extension AppModel {
         if !automatic, !requireEditing() { return }
         guard activeProfileID != id else { return }
         activeProfileID = id
+        // Profilin kendi çalışma kipi varsa ona geçilir.
+        if let mode = activeProfile?.operationMode, mode != settings.operationMode { setOperationMode(mode) }
         documentChanged()
         let name = activeProfile?.name ?? "-"
         log.info(.filter, "Profile activated\(automatic ? " automatically" : "")", detail: name)
@@ -112,6 +114,25 @@ extension AppModel {
     func setUnknownNetworkPolicy(_ policy: UnknownNetworkPolicy) {
         guard requireEditing() else { return }
         profileSwitching.unknownNetworkPolicy = policy
+        documentChanged()
+    }
+}
+
+extension AppModel {
+    /// Profilin çalışma kipi (nil: profil kipi değiştirmez).
+    func setProfileOperationMode(_ mode: OperationMode?, for id: UUID) {
+        guard requireEditing(), let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].operationMode = mode
+        if activeProfileID == id, let mode { setOperationMode(mode) }
+        documentChanged()
+    }
+
+    /// Bilinen ağın görünen adı.
+    func renameNetwork(_ id: String, to name: String) {
+        guard requireEditing(), let index = profileSwitching.assignments.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        profileSwitching.assignments[index].displayName = trimmed
         documentChanged()
     }
 }

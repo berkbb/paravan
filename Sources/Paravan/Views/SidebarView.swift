@@ -55,6 +55,8 @@ struct SidebarView: View {
                 Label(settings.t(.scopeSuggestions), systemImage: SidebarSection.suggestions.systemImage)
                     .badge(model.suggestions.count)
                     .tag(SidebarSection.suggestions)
+                Label(settings.t(.navNetworks), systemImage: SidebarSection.networks.systemImage)
+                    .tag(SidebarSection.networks)
             }
 
             Section {

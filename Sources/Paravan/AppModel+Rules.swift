@@ -26,7 +26,7 @@ extension AppModel {
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
-        case .monitor, .suggestions, .overview: scoped = []
+        case .monitor, .suggestions, .overview, .networks: scoped = []
         }
         var scopedRules = scoped
         if let focus = focusProcess {

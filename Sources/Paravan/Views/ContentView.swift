@@ -18,6 +18,8 @@ struct ContentView: View {
             // Sabit genişlikli denetleyici: bölünmüş görünüm, dar pencerede negatif genişlik üretip içeriği boşaltıyordu.
             if model.selectedSection == .overview {
                 OverviewView()
+            } else if model.selectedSection == .networks {
+                NetworksView()
             } else {
                 HStack(spacing: 0) {
                     RulesListView()
@@ -86,6 +88,7 @@ struct ContentView: View {
         switch model.selectedSection {
         case .overview: settings.t(.appTagline)
         case .suggestions: settings.t(.suggestionCount, model.suggestions.count)
+        case .networks: settings.t(.networksDescription)
         default: settings.t(.ruleCount, model.visibleRules.count)
         }
     }

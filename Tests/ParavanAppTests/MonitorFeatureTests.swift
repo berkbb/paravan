@@ -582,6 +582,27 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(document.expiredRules.isEmpty)
     }
 
+    @Test func profileModeAndNetworks() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let profile = Profile(name: "Sunum", operationMode: .silentAllow)
+        model.profiles = [profile]
+        model.settings.operationMode = .alert
+        model.activateProfile(profile.id)
+        #expect(model.settings.operationMode == .silentAllow)
+        model.profileSwitching.assignments = [NetworkAssignment(id: "wifi:Home", displayName: "Home", profileID: nil)]
+        model.renameNetwork("wifi:Home", to: "Ev")
+        #expect(model.profileSwitching.assignments.first?.displayName == "Ev")
+        // Eski belgelerdeki profiller kipsiz okunur.
+        let legacy = try JSONDecoder().decode(Profile.self, from: Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Eski","systemImage":"house","createdAt":0}"#.utf8))
+        #expect(legacy.operationMode == nil)
+        let view = NSHostingView(rootView: NetworksView().environment(model).environment(model.settings).frame(width: 700, height: 300))
+        #expect(view.fittingSize.width.isFinite)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

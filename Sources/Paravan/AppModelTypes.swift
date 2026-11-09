@@ -7,6 +7,7 @@ enum SidebarSection: Hashable, Identifiable {
     case overview
     case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, redundant, unused, factory
     case suggestions
+    case networks
     case monitor
     case profile(UUID)
     case blocklist(UUID)
@@ -25,6 +26,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .unused: "unused"
         case .factory: "factory"
         case .suggestions: "suggestions"
+        case .networks: "networks"
         case .monitor: "monitor"
         case .profile(let id): "profile:" + id.uuidString
         case .blocklist(let id): "blocklist:" + id.uuidString
@@ -45,6 +47,7 @@ enum SidebarSection: Hashable, Identifiable {
         case "unused": self = .unused
         case "factory": self = .factory
         case "suggestions": self = .suggestions
+        case "networks": self = .networks
         case "monitor": self = .monitor
         default:
             if id.hasPrefix("profile:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) { self = .profile(uuid) }
@@ -70,6 +73,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .unused: .scopeUnused
         case .factory: .scopeFactory
         case .suggestions: .scopeSuggestions
+        case .networks: .navNetworks
         case .monitor: .navMonitor
         case .profile: .sidebarProfiles
         case .blocklist: .sidebarBlocklists
@@ -90,6 +94,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .unused: "moon.zzz"
         case .factory: "lock.fill"
         case .suggestions: "lightbulb.fill"
+        case .networks: "wifi"
         case .monitor: "waveform.path.ecg.rectangle.fill"
         case .profile: "person.crop.circle"
         case .blocklist: "shield.lefthalf.filled"
@@ -98,7 +103,7 @@ enum SidebarSection: Hashable, Identifiable {
 
     var isRuleScope: Bool {
         switch self {
-        case .monitor, .suggestions, .overview: false
+        case .monitor, .suggestions, .overview, .networks: false
         default: true
         }
     }

@@ -880,3 +880,10 @@
 "unusedMonthsFormat" = "%ld ay";
 "unusedDeleteAll" = "Kullanılmayanların Hepsini Sil";
 "expiredRulesTitle" = "Süresi dolan geçici kurallar";
+"navNetworks" = "Ağlar";
+"networksDescription" = "Paravan'ın gördüğü ağlar ve her birinin etkinleştirdiği profil.";
+"networksCurrent" = "Şu anki";
+"networksLastSeen" = "Son görülme: %@";
+"networksEmpty" = "Henüz ağ yok. Otomatik profil değişimi ağları gördükçe burada listelenir.";
+"profileOperationMode" = "Çalışma kipi";
+"profileModeUnchanged" = "Değiştirme";

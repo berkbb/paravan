@@ -7,12 +7,26 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
     public var name: String
     public var systemImage: String
     public var createdAt: Date
+    /// Profil etkinleşince geçilecek çalışma kipi (ör. sunumda Sessiz İzin); nil: kip değişmez.
+    public var operationMode: OperationMode?
 
-    public init(id: UUID = UUID(), name: String, systemImage: String = "person.crop.circle", createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), name: String, systemImage: String = "person.crop.circle", createdAt: Date = Date(), operationMode: OperationMode? = nil) {
         self.id = id
         self.name = name
         self.systemImage = systemImage
         self.createdAt = createdAt
+        self.operationMode = operationMode
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, systemImage, createdAt, operationMode }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decode(String.self, forKey: .name)
+        systemImage = try container.decodeIfPresent(String.self, forKey: .systemImage) ?? "person.crop.circle"
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        operationMode = try container.decodeIfPresent(OperationMode.self, forKey: .operationMode)
     }
 }
 
