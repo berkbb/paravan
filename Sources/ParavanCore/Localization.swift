@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case inspectorService, inspectorOrganization, inspectorReverseDNS, settingsASNEnable, settingsASNNote, settingsASNDownload, settingsASNRemove, settingsASNVersion, settingsASNCount, settingsReverseDNS, settingsReverseDNSNote
     case lockRestoredToast
     case managedBanner, managedSettingToast
     case toastImportedSkipped

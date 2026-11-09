@@ -954,3 +954,14 @@
 "managedBanner" = "Unele setări sunt gestionate de organizația dvs. printr-un profil de configurare.";
 "managedSettingToast" = "Gestionat de organizația dvs.";
 "lockRestoredToast" = "Modificările regulilor făcute în afara Paravan cât timp editarea era blocată au fost anulate.";
+"inspectorService" = "Serviciu";
+"inspectorOrganization" = "Organizație";
+"inspectorReverseDNS" = "DNS invers";
+"settingsASNEnable" = "Afișează organizațiile (ASN)";
+"settingsASNNote" = "Descarcă lunar baza de date gratuită DB-IP ASN Lite (CC BY 4.0, aproximativ %ld MB) și o convertește pe acest Mac; rețeaua care deține fiecare adresă apare în monitor, în alertă și în căutare (org:).";
+"settingsASNDownload" = "Descarcă datele organizațiilor";
+"settingsASNRemove" = "Elimină datele organizațiilor";
+"settingsASNVersion" = "Date despre organizații";
+"settingsASNCount" = "%@ organizații";
+"settingsReverseDNS" = "Caută numele DNS inverse";
+"settingsReverseDNSNote" = "Întreabă serverul DNS numele adreselor fără nume de gazdă (interogare PTR); este dezactivat implicit deoarece interogarea părăsește acest Mac.";

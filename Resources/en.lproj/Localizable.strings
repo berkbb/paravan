@@ -954,3 +954,14 @@
 "managedBanner" = "Some settings are managed by your organization with a configuration profile.";
 "managedSettingToast" = "Managed by your organization";
 "lockRestoredToast" = "Rules changed outside Paravan while editing was locked were undone.";
+"inspectorService" = "Service";
+"inspectorOrganization" = "Organization";
+"inspectorReverseDNS" = "Reverse DNS";
+"settingsASNEnable" = "Show organizations (ASN)";
+"settingsASNNote" = "Downloads the free DB-IP ASN Lite database (CC BY 4.0, about %ld MB) once a month and converts it on this Mac; the network that owns each address is shown in the monitor, the alert and the search (org:).";
+"settingsASNDownload" = "Download Organization Data";
+"settingsASNRemove" = "Remove Organization Data";
+"settingsASNVersion" = "Organization data";
+"settingsASNCount" = "%@ organizations";
+"settingsReverseDNS" = "Look up reverse DNS names";
+"settingsReverseDNSNote" = "Asks your DNS server for the name of addresses without a host name (a PTR query); off by default because the query leaves this Mac.";

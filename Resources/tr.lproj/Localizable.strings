@@ -954,3 +954,14 @@
 "managedBanner" = "Bazı ayarlar kuruluşunuz tarafından bir yapılandırma profiliyle yönetiliyor.";
 "managedSettingToast" = "Kuruluşunuz tarafından yönetiliyor";
 "lockRestoredToast" = "Düzenleme kilitliyken Paravan dışından yapılan kural değişiklikleri geri alındı.";
+"inspectorService" = "Hizmet";
+"inspectorOrganization" = "Kurum";
+"inspectorReverseDNS" = "Ters DNS";
+"settingsASNEnable" = "Kurumları göster (ASN)";
+"settingsASNNote" = "Ücretsiz DB-IP ASN Lite veritabanını (CC BY 4.0, yaklaşık %ld MB) ayda bir indirir ve bu Mac'te çevirir; her adresin sahibi olan ağ izleyicide, uyarıda ve aramada (org:) gösterilir.";
+"settingsASNDownload" = "Kurum Verisini İndir";
+"settingsASNRemove" = "Kurum Verisini Kaldır";
+"settingsASNVersion" = "Kurum verisi";
+"settingsASNCount" = "%@ kurum";
+"settingsReverseDNS" = "Ters DNS adlarını sorgula";
+"settingsReverseDNSNote" = "Ana makine adı olmayan adreslerin adını DNS sunucunuza sorar (PTR sorgusu); sorgu bu Mac'ten çıktığı için varsayılan olarak kapalıdır.";

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Bağlantı bilgileri: hizmet adı, kurum (ASN), ters DNS
+
+    /// Bağlantının hizmeti ("https", "ssh"); gelen bağlantıda dinlenen yerel bağlantı noktasına bakılır.
+    func serviceName(port: UInt16?, ipProtocol: IPProtocol) -> String? {
+        ServiceNames.system.name(port: port, ipProtocol: ipProtocol)
+    }
+
+    func serviceName(for record: ConnectionRecord) -> String? {
+        serviceName(port: record.direction == .incoming ? record.localPort : record.remotePort, ipProtocol: record.ipProtocol)
+    }
+
+    static var asnFileURL: URL { RuleStore.defaultDirectory.appendingPathComponent("GeoASN/asn.bin") }
+
+    func loadASNDatabase() {
+        let url = Self.asnFileURL
+        guard settings.geoASNEnabled, FileManager.default.fileExists(atPath: url.path) else {
+            asnDatabase = nil
+            return
+        }
+        Task.detached(priority: .utility) {
+            let loaded = try? ASNDatabase(contentsOf: url)
+            await MainActor.run {
+                self.asnDatabase = loaded
+                self.asnCache.removeAll()
+                if let loaded { self.log.info(.monitor, "Organization database loaded: \(loaded.organizations.count) organizations") }
+            }
+        }
+    }
+
+    /// Adresin kurumu (önbellekli); veri kapalıysa nil.
+    func organization(for address: String) -> ASNDatabase.Organization? {
+        guard settings.geoASNEnabled, let database = asnDatabase else { return nil }
+        if let cached = asnCache[address] { return cached }
+        if asnCache.count > 20_000 { asnCache.removeAll() }
+        let found = database.organization(for: address)
+        asnCache[address] = .some(found)
+        return found
+    }
+
+    /// Aylık DB-IP ASN Lite dosyasını indirir, ikili veritabanına çevirir ve yükler.
+    func downloadASNDatabase(session: URLSession = .shared) async {
+        guard !asnUpdating else { return }
+        asnUpdating = true
+        asnUpdateError = nil
+        defer { asnUpdating = false }
+        do {
+            var downloaded: URL?
+            var lastError: any Error = URLError(.fileDoesNotExist)
+            for monthsBack in 0..<3 {
+                do {
+                    let (temp, response) = try await session.download(for: URLRequest(url: ASNDatabase.sourceURL(for: Date(), monthsBack: monthsBack), timeoutInterval: 600))
+                    guard ((response as? HTTPURLResponse)?.statusCode).map({ (200..<300).contains($0) }) == true else {
+                        try? FileManager.default.removeItem(at: temp)
+                        throw URLError(.badServerResponse)
+                    }
+                    downloaded = temp
+                    break
+                } catch {
+                    lastError = error
+                }
+            }
+            guard let temp = downloaded else { throw lastError }
+            defer { try? FileManager.default.removeItem(at: temp) }
+            let destination = Self.asnFileURL
+            let builder = try await Task.detached(priority: .userInitiated) { try ASNDatabaseBuilder.build(fromGzipCSV: temp, to: destination) }.value
+            settings.geoASNLastChecked = Date()
+            log.info(.monitor, "Organization database built: \(builder.ipv4Count) IPv4 and \(builder.ipv6Count) IPv6 ranges, \(builder.organizationCount) organizations")
+            loadASNDatabase()
+        } catch {
+            asnUpdateError = error.localizedDescription
+            log.warning(.monitor, "Organization database download failed", detail: error.localizedDescription)
+        }
+    }
+
+    func removeASNDatabase() {
+        asnDatabase = nil
+        asnCache.removeAll()
+        settings.geoASNEnabled = false
+        settings.geoASNLastChecked = nil
+        try? FileManager.default.removeItem(at: Self.asnFileURL.deletingLastPathComponent())
+        log.info(.monitor, "Organization database removed")
+    }
+
+    func updateASNDatabaseIfDue() {
+        guard settings.geoASNEnabled else { return }
+        let missing = !FileManager.default.fileExists(atPath: Self.asnFileURL.path)
+        let stale = settings.geoAutoUpdate && (settings.geoASNLastChecked.map { Date().timeIntervalSince($0) > 30 * 24 * 3600 } ?? true)
+        if missing || stale { Task { await downloadASNDatabase() } } else if asnDatabase == nil { loadASNDatabase() }
+    }
+
+    /// Ters DNS adı (ayar açıksa). Önbellekte yoksa arka planda sorulur; sonuç gelince görünüm yenilenir.
+    func reverseName(for address: String) -> String? {
+        guard settings.monitorReverseDNS, !address.isEmpty else { return nil }
+        if let cached = reverseNames[address] { return cached }
+        guard reverseLookupsInFlight.count < 16, reverseLookupsInFlight.insert(address).inserted else { return nil }
+        Task.detached(priority: .utility) {
+            let name = ReverseDNS.name(for: address)
+            await MainActor.run {
+                self.reverseLookupsInFlight.remove(address)
+                if self.reverseNames.count > 5_000 { self.reverseNames.removeAll() }
+                self.reverseNames[address] = .some(name)
+            }
+        }
+        return nil
+    }
+}

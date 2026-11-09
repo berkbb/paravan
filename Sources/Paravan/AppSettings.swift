@@ -334,6 +334,9 @@ final class AppSettings {
         static let geoAutoUpdate = "geoAutoUpdate"
         static let geoLastChecked = "geoLastChecked"
         static let geoCityEnabled = "geoCityEnabled"
+        static let geoASNEnabled = "geoASNEnabled"
+        static let geoASNLastChecked = "geoASNLastChecked"
+        static let monitorReverseDNS = "monitorReverseDNS"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -372,7 +375,7 @@ final class AppSettings {
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
-            monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked,
+            monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -452,6 +455,11 @@ final class AppSettings {
     var geoLastChecked: Date? { didSet { defaults.set(geoLastChecked, forKey: Key.geoLastChecked) } }
     /// Şehir düzeyinde konum (isteğe bağlı, ~85 MB indirme); varsayılan kapalıdır.
     var geoCityEnabled: Bool { didSet { defaults.set(geoCityEnabled, forKey: Key.geoCityEnabled) } }
+    /// Kurum (ASN) verisi: DB-IP ASN Lite indirilip bu Mac'te çevrilir.
+    var geoASNEnabled: Bool { didSet { defaults.set(geoASNEnabled, forKey: Key.geoASNEnabled) } }
+    var geoASNLastChecked: Date? { didSet { defaults.set(geoASNLastChecked, forKey: Key.geoASNLastChecked) } }
+    /// Ters DNS adları (PTR sorgusu sistemin DNS sunucusuna gider).
+    var monitorReverseDNS: Bool { didSet { defaults.set(monitorReverseDNS, forKey: Key.monitorReverseDNS) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -549,6 +557,9 @@ final class AppSettings {
         geoAutoUpdate = defaults.object(forKey: Key.geoAutoUpdate) as? Bool ?? false
         geoLastChecked = defaults.object(forKey: Key.geoLastChecked) as? Date
         geoCityEnabled = defaults.object(forKey: Key.geoCityEnabled) as? Bool ?? false
+        geoASNEnabled = defaults.object(forKey: Key.geoASNEnabled) as? Bool ?? false
+        geoASNLastChecked = defaults.object(forKey: Key.geoASNLastChecked) as? Date
+        monitorReverseDNS = defaults.object(forKey: Key.monitorReverseDNS) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -627,6 +638,9 @@ final class AppSettings {
         geoAutoUpdate = false
         geoLastChecked = nil
         geoCityEnabled = false
+        geoASNEnabled = false
+        geoASNLastChecked = nil
+        monitorReverseDNS = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

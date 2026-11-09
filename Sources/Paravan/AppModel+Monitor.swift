@@ -142,7 +142,7 @@ extension AppModel {
         return filtered.filter { record in
             query.matches([
                 "app": [processName(record.process), record.process.path],
-                "host": [record.remoteHost ?? "", record.domain],
+                "host": [record.remoteHost ?? "", record.domain, reverseNames[record.remoteAddress].flatMap { $0 } ?? ""],
                 "ip": [record.remoteAddress],
                 "port": [record.remotePort.map(String.init) ?? "", record.localPort.map(String.init) ?? ""],
                 "country": [countryCode(for: record.remoteAddress) ?? ""],
@@ -150,6 +150,8 @@ extension AppModel {
                 "bundle": [record.process.bundleIdentifier ?? ""],
                 "via": [record.via.map(processName) ?? "", record.via?.path ?? ""],
                 "user": [record.user ?? ""],
+                "service": [serviceName(for: record) ?? ""],
+                "org": [organization(for: record.remoteAddress).map { $0.label } ?? ""],
             ])
         }
     }

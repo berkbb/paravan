@@ -410,6 +410,38 @@ private struct MonitorSettingsView: View {
                         Link(settings.t(.settingsCityLicense), destination: CityDatabase.licenseURL)
                     }
                     .font(.footnote)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Toggle(settings.t(.settingsASNEnable), isOn: $settings.geoASNEnabled)
+                            .onChange(of: settings.geoASNEnabled) { _, enabled in
+                                if enabled { model.updateASNDatabaseIfDue() } else { model.asnDatabase = nil }
+                            }
+                        Text(settings.t(.settingsASNNote, ASNDatabase.approximateDownloadMegabytes)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 10) {
+                        Button(settings.t(model.asnDatabase == nil ? .settingsASNDownload : .settingsGeoCheck)) { Task { await model.downloadASNDatabase() } }
+                            .disabled(model.asnUpdating || !settings.geoASNEnabled)
+                        if model.asnDatabase != nil {
+                            Button(settings.t(.settingsASNRemove), role: .destructive) { model.removeASNDatabase() }
+                                .disabled(model.asnUpdating)
+                        }
+                        if model.asnUpdating {
+                            ProgressView().controlSize(.small)
+                        } else if let error = model.asnUpdateError {
+                            Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.caution).lineLimit(2)
+                        }
+                    }
+                    LabeledContent(settings.t(.settingsASNVersion)) {
+                        if let database = model.asnDatabase {
+                            Text(settings.t(.settingsASNCount, settings.integer(database.organizations.count)) + " · " + (database.builtAt.map { settings.date($0) } ?? settings.t(.unknown)))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(settings.t(.settingsCityUnavailable)).foregroundStyle(.secondary)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Toggle(settings.t(.settingsReverseDNS), isOn: $settings.monitorReverseDNS)
+                        Text(settings.t(.settingsReverseDNSNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 } header: {
                     Text(settings.t(.settingsCitySection))
                 }

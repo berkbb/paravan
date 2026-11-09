@@ -141,6 +141,13 @@ final class AppModel {
     var locatedCoordinate: Countries.Coordinate?
     var cityDatabase: CityDatabase?
     var cityLoading = false
+    var asnDatabase: ASNDatabase?
+    var asnUpdating = false
+    var asnUpdateError: String?
+    @ObservationIgnored var asnCache: [String: ASNDatabase.Organization?] = [:]
+    /// Ters DNS sonuçları (adres → ad ya da yok) ve süren sorgular.
+    var reverseNames: [String: String?] = [:]
+    @ObservationIgnored var reverseLookupsInFlight: Set<String> = []
     var cityUpdating = false
     /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.
     var cityProgress: Double?
@@ -197,6 +204,7 @@ final class AppModel {
         updateGeoDatabaseIfDue()
         loadCityDatabase()
         updateCityDatabaseIfDue()
+        updateASNDatabaseIfDue()
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()
@@ -271,7 +279,8 @@ final class AppModel {
     }
 
     func openWindow(_ id: String) {
-        NSApp.activate(ignoringOtherApps: true)
+        // Testlerde (paketlenmemiş çalıştırma) uygulama nesnesi olmayabilir.
+        if let app = NSApp { app.activate(ignoringOtherApps: true) }
         windowOpener?(id)
     }
 

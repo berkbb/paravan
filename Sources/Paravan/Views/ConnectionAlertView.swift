@@ -423,7 +423,12 @@ struct ConnectionAlertView: View {
                 row(settings.t(.inspectorPID), String(flow.pid))
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
+                if let organization = model.organization(for: flow.remoteAddress) { row(settings.t(.inspectorOrganization), organization.label) }
+                if flow.remoteHost == nil, let name = model.reverseName(for: flow.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 row(settings.t(.columnPort), flow.remotePort.map(String.init) ?? "–")
+                if let service = model.serviceName(port: flow.direction == .incoming ? flow.localPort : flow.remotePort, ipProtocol: flow.ipProtocol) {
+                    row(settings.t(.inspectorService), service)
+                }
                 if let local = flow.localPort { row(settings.t(.inspectorLocalPorts), String(local)) }
                 row(settings.t(.columnProtocol), flow.ipProtocol.shortName)
                 row(settings.t(.inspectorStarted), settings.date(flow.date))

@@ -360,7 +360,10 @@ struct MonitorSummaryView: View {
                 if let place = model.place(for: record.remoteAddress), !place.city.isEmpty {
                     row(settings.t(.inspectorCity), place.region.isEmpty ? place.city : place.city + ", " + place.region)
                 }
+                if let organization = model.organization(for: record.remoteAddress) { row(settings.t(.inspectorOrganization), organization.label) }
+                if record.remoteHost == nil, let name = model.reverseName(for: record.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
+                if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
@@ -706,7 +709,10 @@ struct ConnectionRow: View {
                         Chip(text: Countries.flag(location.country) + " " + model.mapTitle(location))
                     }
                     if let port = record.remotePort {
-                        Chip(text: "\(record.ipProtocol.shortName) \(port)", systemImage: "number")
+                        Chip(text: "\(record.ipProtocol.shortName) \(port)" + (model.serviceName(for: record).map { " " + $0 } ?? ""), systemImage: "number")
+                    }
+                    if let organization = model.organization(for: record.remoteAddress) {
+                        Chip(text: organization.name, systemImage: "building.2")
                     }
                     if record.remoteHost != nil {
                         Chip(text: record.remoteAddress)
