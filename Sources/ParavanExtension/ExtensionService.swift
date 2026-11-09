@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
-import NetworkExtension
+@preconcurrency import NetworkExtension
 import ParavanCore
 
 /// Uzantının durumu: kurallar, yapılandırma, bekleyen akışlar ve uygulamaya giden olay kuyruğu. Tek örnektir; süzgeç
@@ -33,6 +33,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     private let lock = NSLock()
     private nonisolated(unsafe) var storage = State()
     private let listener: NSXPCListener
+    private let nameVerifier = ServerNameVerifier()
     private let persistedURL: URL
 
     override init() {
@@ -82,8 +83,38 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
 
     // MARK: - Karar
 
-    /// Yeni akış: kurallar uygulanır; eşleşme yoksa kipe göre karar verilir ya da uygulamaya sorulur.
+    /// Yeni akış. Ayar açıksa ve karar sunucu adına bağlıysa ad önce doğrulanır: ad bağlanılan adrese çözülmüyorsa
+    /// akış adına göre değil adresine göre değerlendirilir (uygulamanın bildirdiği sahte ad kurallardan geçemez).
+    /// Önbellekte sonuç yoksa çözüm arka planda yapılır ve akış o süre bekletilir; ağ uzantısının akış kuyruğu
+    /// engellenmez (çözümün kendi DNS akışı da bu kuyruktan geçer).
     func decide(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool) -> NEFilterNewFlowVerdict {
+        let (config, engine) = withState { ($0.configuration, $0.engine) }
+        guard config.verifyServerNames, let host = descriptor.remoteHost,
+              ServerNameVerifier.decisionDependsOnName(descriptor, rules: config.rules, engine: engine, activeProfile: config.activeProfileID) else {
+            return evaluate(descriptor, flow: flow, provider: provider, signatureValid: signatureValid).verdict
+        }
+        if let verified = nameVerifier.cachedResult(host: host, address: descriptor.remoteAddress) {
+            return evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid).verdict
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let verified = nameVerifier.verify(host: host, address: descriptor.remoteAddress)
+            let result = evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid)
+            // Uyarı bekleyen akış zaten bekletiliyor; öteki kararlar akışı sürdürür.
+            if !result.paused { provider.resumeFlow(flow, with: result.verdict) }
+        }
+        return .pause()
+    }
+
+    /// Doğrulanamayan ad: akış yalnızca adresiyle değerlendirilir.
+    private func unverified(_ descriptor: FlowDescriptor) -> FlowDescriptor {
+        AppLog.shared.warning(.filter, "Server name does not resolve to the connected address; deciding by address", detail: (descriptor.remoteHost ?? "") + " → " + descriptor.remoteAddress)
+        var copy = descriptor
+        copy.remoteHost = nil
+        return copy
+    }
+
+    /// Kuralları uygular; eşleşme yoksa kipe göre karar verir ya da uygulamaya sorar (akış bekletilir: `paused`).
+    private func evaluate(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool) -> (verdict: NEFilterNewFlowVerdict, paused: Bool) {
         let (verdict, config) = withState { state -> (Verdict, FilterConfiguration) in
             (state.engine.evaluate(descriptor, rules: state.configuration.rules, activeProfile: state.configuration.activeProfileID), state.configuration)
         }
@@ -94,14 +125,14 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             record.decidedByRule = true
             markRuleUsed(ruleID)
             track(record)
-            return statisticsVerdict(.allow(), config: config)
+            return (statisticsVerdict(.allow(), config: config), false)
         case .deny(let ruleID):
             record.outcome = .denied
             record.ruleID = ruleID
             record.decidedByRule = true
             markRuleUsed(ruleID)
             track(record)
-            return .drop()
+            return (.drop(), false)
         case .ask:
             // İmzasız ya da geçersiz imzalı süreçler uyarı kipinde sorulmadan reddedilir (ayar açıksa).
             if config.denyUnsignedProcesses, !signatureValid, !descriptor.process.isAppleSystem {
@@ -109,18 +140,18 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                 record.decidedByRule = false
                 track(record)
                 AppLog.shared.info(.filter, "Denied a connection from a process without a valid code signature", detail: descriptor.process.path)
-                return .drop()
+                return (.drop(), false)
             }
             switch config.operationMode {
             case .silentAllow:
                 record.decidedByRule = false
                 track(record)
-                return statisticsVerdict(.allow(), config: config)
+                return (statisticsVerdict(.allow(), config: config), false)
             case .silentDeny:
                 record.outcome = .denied
                 record.decidedByRule = false
                 track(record)
-                return .drop()
+                return (.drop(), false)
             case .alert:
                 record.outcome = .pending
                 let deadline = config.alertTimeout > 0 ? Date().addingTimeInterval(config.alertTimeout) : nil
@@ -136,7 +167,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                     AppLog.shared.info(.filter, "No app connected; a flow waits for the timeout decision")
                 }
                 if let deadline { scheduleTimeout(descriptor.id, at: deadline, action: config.alertTimeoutAction) }
-                return .pause()
+                return (.pause(), true)
             }
         }
     }
@@ -155,15 +186,16 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     }
 
     /// Uygulamadan gelen karar: bekleyen akış sürdürülür, yeni kural listeye eklenir.
-    func resolve(_ decision: FlowDecision) {
+    /// `matchedRuleID`: karar, yeni yapılandırmadaki bir kuraldan geldiyse (bekleyen akışların yeniden değerlendirilmesi).
+    func resolve(_ decision: FlowDecision, matchedRuleID: UUID? = nil) {
         let pending = withState { state -> Pending? in
             if let rule = decision.rule, !state.configuration.rules.contains(where: { $0.id == rule.id }) {
                 state.configuration.rules.append(rule)
             }
             if var record = state.connections[decision.flowID] {
                 record.outcome = decision.action == .allow ? .allowed : .denied
-                record.ruleID = decision.rule?.id
-                record.decidedByRule = decision.rule != nil
+                record.ruleID = decision.rule?.id ?? matchedRuleID
+                record.decidedByRule = decision.rule != nil || matchedRuleID != nil
                 state.connections[decision.flowID] = record
                 state.queue.append(.connection(record))
             }
@@ -310,6 +342,26 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
         }
         persist(configuration)
         AppLog.shared.info(.filter, "Configuration applied: \(configuration.rules.count) rules, mode \(configuration.operationMode.rawValue)")
+        resolvePendingFlowsCoveredByRules()
+    }
+
+    /// Yeni yapılandırmada bir kuralın karar verdiği bekleyen akışlar sürdürülür (ör. izleyiciden ya da başka bir
+    /// uyarıdan oluşturulan kural); uygulama bağlantı olayıyla uyarıyı kapatır.
+    private func resolvePendingFlowsCoveredByRules() {
+        let decisions = withState { state -> [(UUID, RuleAction, UUID)] in
+            state.pending.values.compactMap { pending in
+                switch state.engine.evaluate(pending.descriptor, rules: state.configuration.rules, activeProfile: state.configuration.activeProfileID) {
+                case .allow(let id?): (pending.descriptor.id, .allow, id)
+                case .deny(let id?): (pending.descriptor.id, .deny, id)
+                default: nil
+                }
+            }
+        }
+        for (flowID, action, ruleID) in decisions {
+            markRuleUsed(ruleID)
+            resolve(FlowDecision(flowID: flowID, action: action), matchedRuleID: ruleID)
+        }
+        if !decisions.isEmpty { AppLog.shared.info(.filter, "Resolved \(decisions.count) waiting connection(s) with the new rules") }
     }
 
     func resolveFlow(_ data: Data) {

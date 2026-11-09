@@ -106,7 +106,7 @@ extension AppModel {
             extraLocalRanges: settings.extraLocalRanges.split(whereSeparator: { $0 == "\n" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) },
             alertTimeout: settings.alertAutoConfirm ? TimeInterval(settings.alertAutoConfirmSeconds) : 0,
             alertTimeoutAction: settings.alertAutoConfirmAction, denyUnsignedProcesses: settings.securityDenyUnsigned,
-            reportsTraffic: true, includesLocalTraffic: settings.monitorIncludeLocal
+            reportsTraffic: true, includesLocalTraffic: settings.monitorIncludeLocal, verifyServerNames: settings.securityVerifyServerNames
         )
     }
 
@@ -142,6 +142,12 @@ extension AppModel {
             switch event {
             case .connection(let record):
                 if !settings.monitorIncludeLocal, IPAddress.isLocal(record.remoteAddress, extra: settings.parsedExtraLocalRanges) { continue }
+                // Uzantı bekleyen bir akışı yeni kurallarla çözdü: o akışın uyarısı kapanır.
+                if record.outcome != .pending, pendingFlows.contains(where: { $0.id == record.id }) {
+                    pendingFlows.removeAll { $0.id == record.id }
+                    alertWindows.dismiss(record.id)
+                    showNextAlertIfNeeded()
+                }
                 let isNew = !connections.records.reversed().prefix(64).contains { $0.id == record.id }
                 connections.upsert(record)
                 if isNew { observeSignature(of: record.process, at: record.startedAt) }

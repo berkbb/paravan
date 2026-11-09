@@ -70,10 +70,20 @@ public final class AppLog: Sendable {
             .appendingPathComponent("Paravan", isDirectory: true)
     }
 
-    /// Uygulamanın günlüğü. Testler (`swift test`) kullanıcının günlük dosyasına ve Konsol'a yazmaz; yalnızca bellekte tutar.
+    /// Ağ uzantısının günlük klasörü: `/Library/Logs/Paravan` (uzantı root olarak çalışır; kullanıcının ev klasörü yoktur).
+    public static var extensionDirectory: URL {
+        URL(fileURLWithPath: "/Library/Logs/Paravan", isDirectory: true)
+    }
+
+    /// Uygulamanın ya da ağ uzantısının günlüğü: ikisi de aynı alt sistemle Birleşik Günlük'e (Konsol) yazar; uygulama
+    /// `~/Library/Logs/Paravan`, uzantı `/Library/Logs/Paravan` altına dosya tutar. Testler (`swift test`) hiçbir yere
+    /// yazmaz; yalnızca bellekte tutar.
     public static let shared: AppLog = {
-        let isApp = Bundle.main.bundleIdentifier == subsystem
-        return AppLog(directory: isApp ? defaultDirectory : nil, mirrorsToSystemLog: isApp)
+        switch Bundle.main.bundleIdentifier {
+        case subsystem: return AppLog(directory: defaultDirectory, mirrorsToSystemLog: true)
+        case ParavanIPC.extensionBundleIdentifier: return AppLog(directory: extensionDirectory, mirrorsToSystemLog: true)
+        default: return AppLog(directory: nil, mirrorsToSystemLog: false)
+        }
     }()
 
     private static let loggers: [Category: Logger] = Dictionary(

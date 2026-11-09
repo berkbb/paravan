@@ -47,11 +47,13 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     /// İzleyici için bayt istatistikleri istensin mi?
     public var reportsTraffic: Bool
     public var includesLocalTraffic: Bool
+    /// Karar sunucu adına bağlıysa ad, bağlanılan adrese çözülüyor mu diye denetlenir (`ServerNameVerifier`).
+    public var verifyServerNames: Bool
 
     public init(
         rules: [Rule] = [], operationMode: OperationMode = .alert, activeProfileID: UUID? = nil, extraLocalRanges: [String] = [],
         alertTimeout: TimeInterval = 45, alertTimeoutAction: RuleAction = .allow, denyUnsignedProcesses: Bool = true,
-        reportsTraffic: Bool = true, includesLocalTraffic: Bool = false
+        reportsTraffic: Bool = true, includesLocalTraffic: Bool = false, verifyServerNames: Bool = true
     ) {
         self.rules = rules
         self.operationMode = operationMode
@@ -62,6 +64,27 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
         self.denyUnsignedProcesses = denyUnsignedProcesses
         self.reportsTraffic = reportsTraffic
         self.includesLocalTraffic = includesLocalTraffic
+        self.verifyServerNames = verifyServerNames
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case rules, operationMode, activeProfileID, extraLocalRanges, alertTimeout, alertTimeoutAction, denyUnsignedProcesses
+        case reportsTraffic, includesLocalTraffic, verifyServerNames
+    }
+
+    /// Eski sürümlerin kaydettiği yapılandırmada bulunmayan alanlar varsayılanlarını alır.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        rules = try container.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        operationMode = try container.decodeIfPresent(OperationMode.self, forKey: .operationMode) ?? .alert
+        activeProfileID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
+        extraLocalRanges = try container.decodeIfPresent([String].self, forKey: .extraLocalRanges) ?? []
+        alertTimeout = try container.decodeIfPresent(TimeInterval.self, forKey: .alertTimeout) ?? 45
+        alertTimeoutAction = try container.decodeIfPresent(RuleAction.self, forKey: .alertTimeoutAction) ?? .allow
+        denyUnsignedProcesses = try container.decodeIfPresent(Bool.self, forKey: .denyUnsignedProcesses) ?? true
+        reportsTraffic = try container.decodeIfPresent(Bool.self, forKey: .reportsTraffic) ?? true
+        includesLocalTraffic = try container.decodeIfPresent(Bool.self, forKey: .includesLocalTraffic) ?? false
+        verifyServerNames = try container.decodeIfPresent(Bool.self, forKey: .verifyServerNames) ?? true
     }
 }
 
