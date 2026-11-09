@@ -31,6 +31,8 @@ let package = Package(
             dependencies: ["ParavanCore"],
             linkerSettings: [.linkedFramework("NetworkExtension")]
         ),
+        // Komut satırı aracı (`paravan-cli`): kuralları listeler, bağlantı sınar, yedek alır; belgeyi yalnızca okur.
+        .executableTarget(name: "ParavanCLI", dependencies: ["ParavanCore"]),
         .testTarget(name: "ParavanCoreTests", dependencies: ["ParavanCore"]),
         // Uygulama modeli (AppModel) akışları; uzantı olmadan örnekleme kipiyle çalışır.
         .testTarget(name: "ParavanAppTests", dependencies: ["Paravan", "ParavanCore"]),

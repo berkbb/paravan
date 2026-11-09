@@ -897,3 +897,12 @@
 "ruleVia" = "%@ aracılığıyla";
 "ruleUser" = "kullanıcı %@";
 "monitorRuleForHelper" = "Bu Aracı İçin Kural…";
+"cliUsage" = "Kullanım: paravan-cli <komut>\n\n  rules [--json]      Kuralları listeler.\n  check --app <yol> (--host <ad> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <ad>]\n                      Bir bağlantıyı kurallara göre sınar. Çıkış kodu 0: izin, 1: ret, 2: uyan kural yok.\n  backup              Kuralların yedeğini yazar.\n  backups             Yedekleri listeler.\n  export <dosya>      Kuralları bir dosyaya aktarır.\n\nAraç kural dosyasını yalnızca okur; dosyayı Paravan yazar.";
+"cliUnknownCommand" = "Bilinmeyen komut: %@";
+"cliNoDocument" = "%@ konumunda kural dosyası bulunamadı.";
+"cliDisabled" = "kapalı";
+"cliVerdictAllow" = "İzin veren kural: %@";
+"cliVerdictDeny" = "Reddeden kural: %@";
+"cliVerdictNoRule" = "Uyan kural yok; çalışma kipi karar verir.";
+"cliBackupWritten" = "Yedek yazıldı: %@";
+"cliExported" = "%@ dosyasına aktarıldı";

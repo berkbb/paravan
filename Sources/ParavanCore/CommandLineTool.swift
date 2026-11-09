@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// `paravan-cli` komutları. Araç kural belgesini yalnızca okur (belgeyi uygulama yazar; açıkken yapılan değişiklik
+/// üzerine yazılırdı): kuralları listeler, bir bağlantıyı kurallara göre sınar, yedek alır, dışa aktarır.
+/// Çıkış kodları: 0 başarı / izin, 1 ret, 2 kural yok (kip karar verir), 64 kullanım hatası, 66 belge yok.
+public struct CommandLineTool {
+    public var store: RuleStore
+    public var backups: BackupStore
+    public var strings: StringTable
+    public var language: String
+    /// Yürütülebilir dosyanın kimliği (`check --app`); testlerde sahte kimlik verilir.
+    public var identify: (String) -> ProcessIdentity
+    public var output: (String) -> Void
+
+    public init(
+        store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
+        identify: @escaping (String) -> ProcessIdentity, output: @escaping (String) -> Void
+    ) {
+        self.store = store
+        self.backups = backups
+        self.strings = strings
+        self.language = language
+        self.identify = identify
+        self.output = output
+    }
+
+    public enum ExitCode {
+        public static let allow: Int32 = 0
+        public static let deny: Int32 = 1
+        public static let noRule: Int32 = 2
+        public static let usage: Int32 = 64
+        public static let noInput: Int32 = 66
+        public static let failure: Int32 = 70
+    }
+
+    func t(_ key: LKey, _ arguments: any CVarArg...) -> String {
+        String(format: strings.string(key, language: language), locale: Locale(identifier: language), arguments: arguments)
+    }
+
+    public func run(_ arguments: [String]) -> Int32 {
+        guard let command = arguments.first else {
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+        let rest = Array(arguments.dropFirst())
+        switch command {
+        case "help", "-h", "--help":
+            output(t(.cliUsage))
+            return 0
+        case "rules": return listRules(json: rest.contains("--json"))
+        case "check": return check(rest)
+        case "backup": return backup()
+        case "backups":
+            for url in backups.backups() { output(url.path) }
+            return 0
+        case "export":
+            guard rest.count == 1 else {
+                output(t(.cliUsage))
+                return ExitCode.usage
+            }
+            return export(to: URL(fileURLWithPath: rest[0]))
+        default:
+            output(t(.cliUnknownCommand, command))
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+    }
+
+    private func loadDocument() -> RuleDocument? {
+        guard let document = store.load() else {
+            output(t(.cliNoDocument, store.fileURL.path))
+            return nil
+        }
+        return document
+    }
+
+    private func listRules(json: Bool) -> Int32 {
+        guard let document = loadDocument() else { return ExitCode.noInput }
+        if json {
+            guard let data = try? RuleDocument.encoder().encode(document.rules), let text = String(data: data, encoding: .utf8) else { return ExitCode.failure }
+            output(text)
+            return 0
+        }
+        for rule in document.rules {
+            output(line(for: rule, profiles: document.profiles))
+        }
+        return 0
+    }
+
+    /// Sekmeyle ayrılmış satır: kimlik, karar, süreç, yön, karşı uç, bağlantı noktaları, durum.
+    func line(for rule: Rule, profiles: [Profile]) -> String {
+        let process = rule.process.isAnyProcess ? t(.processAny) : rule.process.isAnyAppleProcess ? t(.processAnyApple) : rule.process.displayName
+        let direction = t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny)
+        var fields = [
+            String(rule.id.uuidString.prefix(8)), t(rule.action == .allow ? .ruleAllow : .ruleDeny), process, direction,
+            rule.remote.valueText ?? remoteTitle(rule.remote), rule.ports == .any ? t(.portAny) : rule.ports.text,
+        ]
+        if !rule.isEnabled { fields.append(t(.cliDisabled)) }
+        if let profile = profiles.first(where: { $0.id == rule.profileID }) { fields.append(profile.name) }
+        return fields.joined(separator: "\t")
+    }
+
+    private func remoteTitle(_ remote: RemoteSpec) -> String {
+        switch remote {
+        case .localNetwork: t(.remoteLocalNetwork)
+        case .broadcastMulticast: t(.remoteBroadcastMulticast)
+        default: t(.remoteAny)
+        }
+    }
+
+    /// `check --app <yol> (--host <ad> | --address <ip>) [--port n] [--protocol tcp|udp] [--incoming] [--user ad]`
+    private func check(_ arguments: [String]) -> Int32 {
+        var options: [String: String] = [:]
+        var incoming = false
+        var index = 0
+        while index < arguments.count {
+            let key = arguments[index]
+            if key == "--incoming" {
+                incoming = true
+                index += 1
+                continue
+            }
+            guard key.hasPrefix("--"), index + 1 < arguments.count else {
+                output(t(.cliUsage))
+                return ExitCode.usage
+            }
+            options[String(key.dropFirst(2))] = arguments[index + 1]
+            index += 2
+        }
+        guard let app = options["app"], options["host"] != nil || options["address"] != nil else {
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+        var port: UInt16?
+        if let text = options["port"] {
+            guard let value = UInt16(text) else {
+                output(t(.validationPortInvalid))
+                return ExitCode.usage
+            }
+            port = value
+        }
+        guard let document = loadDocument() else { return ExitCode.noInput }
+        let flow = FlowDescriptor(
+            process: identify(app), pid: 0, direction: incoming ? .incoming : .outgoing,
+            ipProtocol: options["protocol"]?.lowercased() == "udp" ? .udp : .tcp,
+            remoteHost: options["host"]?.lowercased(), remoteAddress: options["address"] ?? "", remotePort: incoming ? nil : port,
+            localPort: incoming ? port : nil, user: options["user"]
+        )
+        let verdict = RuleEngine().evaluate(flow, rules: document.rules, activeProfile: document.activeProfileID)
+        let rule = verdict.ruleID.flatMap { id in document.rules.first { $0.id == id } }
+        switch verdict {
+        case .allow:
+            output(t(.cliVerdictAllow, rule.map { line(for: $0, profiles: document.profiles) } ?? "–"))
+            return ExitCode.allow
+        case .deny:
+            output(t(.cliVerdictDeny, rule.map { line(for: $0, profiles: document.profiles) } ?? "–"))
+            return ExitCode.deny
+        case .ask:
+            output(t(.cliVerdictNoRule))
+            return ExitCode.noRule
+        }
+    }
+
+    private func backup() -> Int32 {
+        guard let document = loadDocument() else { return ExitCode.noInput }
+        do {
+            let url = try backups.write(document, prefix: "cli")
+            output(t(.cliBackupWritten, url.path))
+            return 0
+        } catch {
+            output(error.localizedDescription)
+            return ExitCode.failure
+        }
+    }
+
+    private func export(to url: URL) -> Int32 {
+        guard let document = loadDocument() else { return ExitCode.noInput }
+        do {
+            try document.encoded().write(to: url, options: [.atomic])
+            output(t(.cliExported, url.path))
+            return 0
+        } catch {
+            output(error.localizedDescription)
+            return ExitCode.failure
+        }
+    }
+}

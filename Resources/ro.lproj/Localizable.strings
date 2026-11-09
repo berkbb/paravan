@@ -897,3 +897,12 @@
 "ruleVia" = "prin %@";
 "ruleUser" = "utilizatorul %@";
 "monitorRuleForHelper" = "Regulă pentru acest proces intermediar…";
+"cliUsage" = "Utilizare: paravan-cli <comandă>\n\n  rules [--json]      Afișează regulile.\n  check --app <cale> (--host <nume> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <nume>]\n                      Verifică o conexiune față de reguli. Cod de ieșire 0: permisă, 1: refuzată, 2: nicio regulă nu se aplică.\n  backup              Scrie o copie de rezervă a regulilor.\n  backups             Afișează copiile de rezervă.\n  export <fișier>     Exportă regulile într-un fișier.\n\nInstrumentul doar citește fișierul de reguli; Paravan îl scrie.";
+"cliUnknownCommand" = "Comandă necunoscută: %@";
+"cliNoDocument" = "Nu a fost găsit niciun fișier de reguli la %@.";
+"cliDisabled" = "dezactivată";
+"cliVerdictAllow" = "Permisă de regula: %@";
+"cliVerdictDeny" = "Refuzată de regula: %@";
+"cliVerdictNoRule" = "Nicio regulă nu se aplică; modul de funcționare decide.";
+"cliBackupWritten" = "Copie de rezervă scrisă: %@";
+"cliExported" = "Exportat în %@";

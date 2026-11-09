@@ -32,6 +32,7 @@ fi
 echo "▸ Swift paketi derleniyor ($CONFIG, ${ARCHS})…"
 swift build "${BUILD_ARGS[@]}" --product Paravan
 swift build "${BUILD_ARGS[@]}" --product ParavanExtension
+swift build "${BUILD_ARGS[@]}" --product ParavanCLI
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
 if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
@@ -52,6 +53,7 @@ case "$APP" in
 esac
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Paravan" "$APP/Contents/MacOS/Paravan"
+cp "$BIN_DIR/ParavanCLI" "$APP/Contents/MacOS/paravan-cli"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
