@@ -14,6 +14,13 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
         let flow: NEFilterFlow
         let provider: FilterDataProvider
         let deadline: Date?
+        /// Akış veri aşamasında bekletildi (sunucu adı ilk giden baytlardan okundu): karar veri kararıyla sürdürülür.
+        var dataPhase = false
+    }
+
+    /// Kural motorunun kararı; akışın aşamasına göre `NEFilterNewFlowVerdict` ya da `NEFilterDataVerdict` olur.
+    enum Outcome: Equatable {
+        case allow, drop, pause
     }
 
     struct State {
@@ -89,22 +96,53 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     /// akış adına göre değil adresine göre değerlendirilir (uygulamanın bildirdiği sahte ad kurallardan geçemez).
     /// Önbellekte sonuç yoksa çözüm arka planda yapılır ve akış o süre bekletilir; ağ uzantısının akış kuyruğu
     /// engellenmez (çözümün kendi DNS akışı da bu kuyruktan geçer).
-    func decide(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool) -> NEFilterNewFlowVerdict {
+    func decide(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool, dataPhase: Bool = false) -> Outcome {
         let (config, engine) = withState { ($0.configuration, $0.engine) }
         guard config.verifyServerNames, let host = descriptor.remoteHost,
               ServerNameVerifier.decisionDependsOnName(descriptor, rules: config.rules, engine: engine, activeProfile: config.activeProfileID) else {
-            return evaluate(descriptor, flow: flow, provider: provider, signatureValid: signatureValid).verdict
+            return evaluate(descriptor, flow: flow, provider: provider, signatureValid: signatureValid, dataPhase: dataPhase)
         }
         if let verified = nameVerifier.cachedResult(host: host, address: descriptor.remoteAddress) {
-            return evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid).verdict
+            return evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid, dataPhase: dataPhase)
         }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let verified = nameVerifier.verify(host: host, address: descriptor.remoteAddress)
-            let result = evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid)
+            let outcome = evaluate(verified ? descriptor : unverified(descriptor), flow: flow, provider: provider, signatureValid: signatureValid, dataPhase: dataPhase)
             // Uyarı bekleyen akış zaten bekletiliyor; öteki kararlar akışı sürdürür.
-            if !result.paused { provider.resumeFlow(flow, with: result.verdict) }
+            if outcome != .pause { resume(flow, provider: provider, allow: outcome == .allow, dataPhase: dataPhase) }
         }
-        return .pause()
+        return .pause
+    }
+
+    /// Kararı akışın aşamasına uygun nesneyle verir.
+    func newFlowVerdict(_ outcome: Outcome) -> NEFilterNewFlowVerdict {
+        switch outcome {
+        case .allow:
+            let verdict = NEFilterNewFlowVerdict.allow()
+            if configuration.reportsTraffic { verdict.statisticsReportFrequency = .medium }
+            return verdict
+        case .drop: return .drop()
+        case .pause: return .pause()
+        }
+    }
+
+    func dataVerdict(_ outcome: Outcome) -> NEFilterDataVerdict {
+        switch outcome {
+        case .allow:
+            let verdict = NEFilterDataVerdict.allow()
+            if configuration.reportsTraffic { verdict.statisticsReportFrequency = .medium }
+            return verdict
+        case .drop: return .drop()
+        case .pause: return .pause()
+        }
+    }
+
+    private func resume(_ flow: NEFilterFlow, provider: FilterDataProvider, allow: Bool, dataPhase: Bool) {
+        if dataPhase {
+            provider.resumeFlow(flow, with: dataVerdict(allow ? .allow : .drop))
+        } else {
+            provider.resumeFlow(flow, with: newFlowVerdict(allow ? .allow : .drop))
+        }
     }
 
     /// Doğrulanamayan ad: akış yalnızca adresiyle değerlendirilir.
@@ -116,7 +154,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     }
 
     /// Kuralları uygular; eşleşme yoksa kipe göre karar verir ya da uygulamaya sorar (akış bekletilir: `paused`).
-    private func evaluate(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool) -> (verdict: NEFilterNewFlowVerdict, paused: Bool) {
+    private func evaluate(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool, dataPhase: Bool) -> Outcome {
         let (verdict, config) = withState { state -> (Verdict, FilterConfiguration) in
             (state.engine.evaluate(descriptor, rules: state.configuration.rules, activeProfile: state.configuration.activeProfileID), state.configuration)
         }
@@ -127,14 +165,14 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             record.decidedByRule = true
             markRuleUsed(ruleID)
             track(record)
-            return (statisticsVerdict(.allow(), config: config), false)
+            return .allow
         case .deny(let ruleID):
             record.outcome = .denied
             record.ruleID = ruleID
             record.decidedByRule = true
             markRuleUsed(ruleID)
             track(record)
-            return (.drop(), false)
+            return .drop
         case .ask:
             // İmzasız ya da geçersiz imzalı süreçler uyarı kipinde sorulmadan reddedilir (ayar açıksa).
             if config.denyUnsignedProcesses, !signatureValid, !descriptor.process.isAppleSystem {
@@ -142,23 +180,23 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                 record.decidedByRule = false
                 track(record)
                 AppLog.shared.info(.filter, "Denied a connection from a process without a valid code signature", detail: descriptor.process.path)
-                return (.drop(), false)
+                return .drop
             }
             switch config.operationMode {
             case .silentAllow:
                 record.decidedByRule = false
                 track(record)
-                return (statisticsVerdict(.allow(), config: config), false)
+                return .allow
             case .silentDeny:
                 record.outcome = .denied
                 record.decidedByRule = false
                 track(record)
-                return (.drop(), false)
+                return .drop
             case .alert:
                 record.outcome = .pending
                 let deadline = config.alertTimeout > 0 ? Date().addingTimeInterval(config.alertTimeout) : nil
                 let hasApp = withState { state -> Bool in
-                    state.pending[descriptor.id] = Pending(descriptor: descriptor, flow: flow, provider: provider, deadline: deadline)
+                    state.pending[descriptor.id] = Pending(descriptor: descriptor, flow: flow, provider: provider, deadline: deadline, dataPhase: dataPhase)
                     state.connections[descriptor.id] = record
                     return state.app != nil
                 }
@@ -169,14 +207,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                     AppLog.shared.info(.filter, "No app connected; a flow waits for the timeout decision")
                 }
                 if let deadline { scheduleTimeout(descriptor.id, at: deadline, action: config.alertTimeoutAction) }
-                return (.pause(), true)
+                return .pause
             }
         }
-    }
-
-    private func statisticsVerdict(_ verdict: NEFilterNewFlowVerdict, config: FilterConfiguration) -> NEFilterNewFlowVerdict {
-        if config.reportsTraffic { verdict.statisticsReportFrequency = .medium }
-        return verdict
     }
 
     private func scheduleTimeout(_ id: UUID, at deadline: Date, action: RuleAction) {
@@ -205,8 +238,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             return state.pending.removeValue(forKey: decision.flowID)
         }
         guard let pending else { return }
-        let verdict: NEFilterNewFlowVerdict = decision.action == .allow ? statisticsVerdict(.allow(), config: configuration) : .drop()
-        pending.provider.resumeFlow(pending.flow, with: verdict)
+        resume(pending.flow, provider: pending.provider, allow: decision.action == .allow, dataPhase: pending.dataPhase)
         flush()
     }
 
@@ -294,7 +326,13 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     func filterStopped() {
         withState { state in
             state.isFiltering = false
-            for pending in state.pending.values { pending.provider.resumeFlow(pending.flow, with: NEFilterNewFlowVerdict.drop()) }
+            for pending in state.pending.values {
+                if pending.dataPhase {
+                    pending.provider.resumeFlow(pending.flow, with: NEFilterDataVerdict.drop())
+                } else {
+                    pending.provider.resumeFlow(pending.flow, with: NEFilterNewFlowVerdict.drop())
+                }
+            }
             state.pending.removeAll()
         }
     }

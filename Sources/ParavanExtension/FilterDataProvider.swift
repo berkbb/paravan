@@ -10,6 +10,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     private let service = ExtensionService.shared
     /// Akış nesnesi → kayıt kimliği (istatistik raporları için).
     private var flowIDs: [ObjectIdentifier: UUID] = [:]
+    /// Adı bilinmeyen TLS akışları: karar ilk giden baytlardaki sunucu adı (SNI) okunduktan sonra verilir.
+    private var awaitingHello: [ObjectIdentifier: (descriptor: FlowDescriptor, signatureValid: Bool)] = [:]
     private let lock = NSLock()
 
     override func startFilter(completionHandler: @escaping ((any Error)?) -> Void) {
@@ -48,7 +50,23 @@ final class FilterDataProvider: NEFilterDataProvider {
             remoteAddress: remote.host, remotePort: remote.port, localPort: local?.port
         )
         lock.withLock { flowIDs[ObjectIdentifier(flow)] = descriptor.id }
-        return service.decide(descriptor, flow: flow, provider: self, signatureValid: info?.isValid ?? false)
+        // Sistem ad bildirmediyse ve istemci önce konuşan bir TLS bağlantı noktasıysa, ad ClientHello'dan okunur.
+        // Gelen veri süzülmez: TLS'te sunucu, istemci ClientHello'yu göndermeden yanıt vermez.
+        if descriptor.remoteHost == nil, descriptor.direction == .outgoing, descriptor.ipProtocol == .tcp,
+           let port = descriptor.remotePort, TLSClientHello.ports.contains(port) {
+            lock.withLock { awaitingHello[ObjectIdentifier(flow)] = (descriptor, info?.isValid ?? false) }
+            return .filterDataVerdict(withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: TLSClientHello.peekBytes)
+        }
+        return service.newFlowVerdict(service.decide(descriptor, flow: flow, provider: self, signatureValid: info?.isValid ?? false))
+    }
+
+    override func handleOutboundData(from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data) -> NEFilterDataVerdict {
+        guard let waiting = lock.withLock({ awaitingHello.removeValue(forKey: ObjectIdentifier(flow)) }) else { return .allow() }
+        var descriptor = waiting.descriptor
+        if offset == 0, let name = TLSClientHello.serverName(in: readBytes) {
+            descriptor.remoteHost = name
+        }
+        return service.dataVerdict(service.decide(descriptor, flow: flow, provider: self, signatureValid: waiting.signatureValid, dataPhase: true))
     }
 
     override func handle(_ report: NEFilterReport) {
@@ -58,7 +76,10 @@ final class FilterDataProvider: NEFilterDataProvider {
             service.report(flowID: id, bytesIn: Int64(report.bytesInboundCount), bytesOut: Int64(report.bytesOutboundCount), closed: false)
         case .flowClosed:
             service.report(flowID: id, bytesIn: Int64(report.bytesInboundCount), bytesOut: Int64(report.bytesOutboundCount), closed: true)
-            lock.withLock { _ = flowIDs.removeValue(forKey: ObjectIdentifier(flow)) }
+            lock.withLock {
+                _ = flowIDs.removeValue(forKey: ObjectIdentifier(flow))
+                _ = awaitingHello.removeValue(forKey: ObjectIdentifier(flow))
+            }
         default:
             break
         }
