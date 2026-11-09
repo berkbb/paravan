@@ -101,6 +101,9 @@ struct SidebarView: View {
             }
 
             Section {
+                Label(settings.t(.navAdBlocker), systemImage: SidebarSection.adBlocker.systemImage)
+                    .badge(model.activeBlocklistEntryCount)
+                    .tag(SidebarSection.adBlocker)
                 ForEach(model.blocklists) { blocklist in
                     HStack {
                         Toggle(isOn: Binding(get: { blocklist.isEnabled }, set: { model.setBlocklistEnabled($0, blocklist.id) })) {
@@ -114,8 +117,9 @@ struct SidebarView: View {
                             if model.blocklistUpdating.contains(blocklist.id) {
                                 ProgressView().controlSize(.mini)
                             } else {
+                                // Hata yalnızca uyarı rengiyle öne çıkar; olağan simge tek renktir.
                                 Image(systemName: blocklist.lastError == nil ? "shield.lefthalf.filled" : "exclamationmark.shield.fill")
-                                    .foregroundStyle(blocklist.lastError == nil ? Color.accentColor : .orange)
+                                    .foregroundStyle(blocklist.lastError == nil ? Color.secondary : Theme.caution)
                             }
                         }
                     }
@@ -132,10 +136,11 @@ struct SidebarView: View {
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
             } header: {
-                Text(settings.t(.sidebarBlocklists))
+                Text(settings.t(.navAdBlocker))
             }
         }
         .listStyle(.sidebar)
+        .listItemTint(.monochrome)
     }
 }
 
@@ -184,7 +189,7 @@ struct FilterStatusFooter: View {
 
     private var detail: String {
         switch model.extensionStatus {
-        case .running: settings.t(.filterStatusOnDetail, model.rules.count)
+        case .running: settings.t(.filterStatusOnDetail, model.ownRules.count)
         case .unavailable(let reason):
             switch reason {
             case .unsignedBuild: settings.t(.filterUnavailableUnsigned)

@@ -123,7 +123,7 @@ struct OverviewView: View {
 
     private var heroDetail: String {
         switch model.extensionStatus {
-        case .running: settings.t(.filterStatusOnDetail, model.rules.count)
+        case .running: settings.t(.filterStatusOnDetail, model.ownRules.count)
         case .unavailable: settings.t(.overviewObservingDetail, model.summary.shadowDeniedCount)
         case .notInstalled: settings.t(.filterStatusNotInstalledDetail)
         case .activating: settings.t(.filterStatusActivatingDetail)

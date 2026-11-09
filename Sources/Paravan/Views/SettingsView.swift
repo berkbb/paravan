@@ -61,19 +61,14 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             List(selection: $category) {
                 ForEach(SettingsCategory.allCases) { item in
-                    Label {
-                        Text(settings.t(item.titleKey))
-                    } icon: {
-                        Image(systemName: item.systemImage)
-                            .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
-                            .background(item.tint.opacity(0.85), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    }
-                    .padding(.vertical, 2)
-                    .tag(item)
+                    // Tek renk simgeler (sistem kenar çubuğu gibi); seçili satırda sistem rengini alır.
+                    Label(settings.t(item.titleKey), systemImage: item.systemImage)
+                        .padding(.vertical, 2)
+                        .tag(item)
                 }
             }
             .listStyle(.sidebar)
+            .listItemTint(.monochrome)
             .frame(width: 210)
             Divider()
             Group {
@@ -154,6 +149,8 @@ private struct GeneralSettingsView: View {
                         ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) })
                         Text(settings.t(.settingsOperationModeNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    Button(settings.t(.setupRestart)) { model.restartSetup() }
+                        .help(settings.t(.setupRestartHelp))
                 } header: {
                     Text(settings.t(.settingsFilterSection))
                 }

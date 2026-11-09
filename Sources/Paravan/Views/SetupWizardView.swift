@@ -30,6 +30,10 @@ struct SetupWizardView: View {
             HStack {
                 if step > 0 {
                     Button(settings.t(.buttonBack)) { step -= 1 }
+                } else if settings.setupCompleted {
+                    // Yeniden açılan sihirbazdan hiçbir şey değiştirmeden çıkılabilir.
+                    Button(settings.t(.buttonCancel)) { model.showSetupWizard = false }
+                        .keyboardShortcut(.cancelAction)
                 }
                 Spacer()
                 if step < stepCount - 1 {
@@ -46,6 +50,13 @@ struct SetupWizardView: View {
         .padding(24)
         .frame(width: 520)
         .interactiveDismissDisabled()
+        .onAppear {
+            // Yeniden çalıştırmada seçimler şimdiki ayarlardan başlar.
+            if settings.setupCompleted {
+                mode = settings.operationMode
+                blockAds = model.setupAdBlockingActive
+            }
+        }
         .accessibilityIdentifier("paravan.setup")
     }
 

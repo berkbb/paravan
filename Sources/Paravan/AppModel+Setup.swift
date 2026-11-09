@@ -8,11 +8,33 @@ extension AppModel {
         suggestedBlocklists.first { $0.url.host == "pgl.yoyo.org" }
     }
 
-    /// Sihirbaz bitti: kip uygulanır, istenirse engel listesi eklenir; sonra güncelleme izni sorulur.
+    /// Sihirbazı yeniden açar (Ayarlar › Genel ya da Yardım menüsü); seçimler şimdiki ayarlarla başlar.
+    func restartSetup() {
+        guard requireEditing() else { return }
+        presentMainWindow()
+        showSetupWizard = true
+        log.info(.app, "Setup wizard reopened")
+    }
+
+    /// Sihirbazın reklam engeli seçeneği şu an açık mı (yeniden açılışta başlangıç değeri)?
+    var setupAdBlockingActive: Bool {
+        guard let list = Self.setupAdBlocklist else { return false }
+        return blocklists.contains { $0.url == list.url && $0.isEnabled }
+    }
+
+    /// Sihirbaz bitti: kip uygulanır, reklam engeli seçime göre eklenir ya da (yeniden çalıştırmada) kaldırılır; sonra
+    /// güncelleme izni sorulur.
     func completeSetup(mode: OperationMode, blockAds: Bool) {
         setOperationMode(mode)
-        if blockAds, let list = Self.setupAdBlocklist, !blocklists.contains(where: { $0.url == list.url }) {
-            addBlocklist(list)
+        if let list = Self.setupAdBlocklist {
+            let existing = blocklists.first { $0.url == list.url }
+            if blockAds, existing == nil {
+                addBlocklist(list)
+            } else if blockAds, let existing, !existing.isEnabled {
+                setBlocklistEnabled(true, existing.id)
+            } else if !blockAds, let existing, !existing.isManaged {
+                removeBlocklist(existing.id)
+            }
         }
         settings.setupCompleted = true
         showSetupWizard = false

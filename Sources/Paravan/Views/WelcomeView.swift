@@ -86,7 +86,7 @@ struct WelcomeCard: View {
             .padding(10)
             .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
         case .running:
-            Label(settings.t(.filterStatusOnDetail, model.rules.count), systemImage: "shield.checkered")
+            Label(settings.t(.filterStatusOnDetail, model.ownRules.count), systemImage: "shield.checkered")
                 .font(.caption)
                 .foregroundStyle(.green)
         case .installedDisabled:

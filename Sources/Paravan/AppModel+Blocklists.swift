@@ -170,3 +170,33 @@ extension AppModel {
         }
     }
 }
+
+extension AppModel {
+    // MARK: - Reklam Engelleyici sayfası
+
+    /// Bütün listeleri birden açar ya da kapatır (yönetilen listeler değişmez).
+    func setAllBlocklistsEnabled(_ enabled: Bool) {
+        guard requireEditing() else { return }
+        for list in blocklists where !list.isManaged && list.isEnabled != enabled {
+            setBlocklistEnabled(enabled, list.id)
+        }
+    }
+
+    /// Son 24 saatte engel listelerinin reddettiği (gözlemde: reddedeceği) alan adları, en sık önce.
+    func recentlyBlockedDomains(limit: Int = 12, now: Date = Date()) -> [(domain: String, count: Int, list: String)] {
+        let lists = Dictionary(uniqueKeysWithValues: blocklists.map { ($0.id, $0.name) })
+        let blocklistRules = Dictionary(rules.filter { $0.origin == .blocklist }.map { ($0.id, $0.groupID) }, uniquingKeysWith: { first, _ in first })
+        guard !blocklistRules.isEmpty else { return [] }
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        var table: [String: (count: Int, list: String)] = [:]
+        for record in deniedRecords(since: now.addingTimeInterval(-Self.widgetWindow)) {
+            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), rules: rules, activeProfile: activeProfileID).ruleID
+            guard let ruleID, let group = blocklistRules[ruleID] else { continue }
+            let key = record.domain.isEmpty ? record.remoteAddress : record.domain
+            let current = table[key] ?? (0, group.flatMap { lists[$0] } ?? "")
+            table[key] = (current.count + 1, current.list)
+        }
+        let entries: [(domain: String, count: Int, list: String)] = table.map { (domain: $0.key, count: $0.value.count, list: $0.value.list) }
+        return Array(entries.sorted { $0.count > $1.count }.prefix(limit))
+    }
+}

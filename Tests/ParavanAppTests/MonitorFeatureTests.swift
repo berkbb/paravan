@@ -646,6 +646,46 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(flow?.destination == "203.0.113.7" && flow?.destinationPort == 443 && (flow?.bytes ?? 0) >= 1_234)
     }
 
+    @Test func blocklistEntriesStayOutOfRuleScopes() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let list = Blocklist(name: "Ads", url: URL(string: "https://example.com/ads")!)
+        model.blocklists.append(list)
+        let result = BlocklistParser.Result(format: .domains, domains: ["ads.example", "track.example"], rules: [], skippedLines: 0)
+        model.rules += BlocklistParser.rules(for: result, blocklist: list, approved: false)
+        model.selectedSection = .allRules
+        #expect(!model.visibleRules.contains { $0.origin == .blocklist })
+        model.selectedSection = .unapproved
+        #expect(model.visibleRules.isEmpty && model.unapprovedCount == 0)
+        model.selectedSection = .adBlocker
+        #expect(model.visibleRules.count == 2)
+        #expect(model.activeBlocklistEntryCount == 2 && model.ownRules.allSatisfy { $0.origin != .blocklist })
+        model.setAllBlocklistsEnabled(false)
+        #expect(model.activeBlocklistEntryCount == 0 && model.blocklists.allSatisfy { !$0.isEnabled })
+        #expect(SidebarSection(id: SidebarSection.adBlocker.id) == .adBlocker)
+    }
+
+    @Test func setupCanRunAgainAndRemoveAdBlocking() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let list = try #require(AppModel.setupAdBlocklist)
+        var added = list
+        added.id = UUID()
+        model.blocklists.append(added)
+        model.settings.setupCompleted = true
+        model.restartSetup()
+        #expect(model.showSetupWizard && model.setupAdBlockingActive)
+        model.completeSetup(mode: .alert, blockAds: false)
+        #expect(!model.showSetupWizard && !model.blocklists.contains { $0.url == list.url })
+        #expect(model.settings.operationMode == .alert)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

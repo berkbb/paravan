@@ -20,6 +20,8 @@ struct ContentView: View {
                 OverviewView()
             } else if model.selectedSection == .networks {
                 NetworksView()
+            } else if model.selectedSection == .adBlocker {
+                AdBlockerView()
             } else {
                 HStack(spacing: 0) {
                     RulesListView()
@@ -89,6 +91,7 @@ struct ContentView: View {
         case .overview: settings.t(.appTagline)
         case .suggestions: settings.t(.suggestionCount, model.suggestions.count)
         case .networks: settings.t(.networksDescription)
+        case .adBlocker: settings.t(.adBlockerSubtitle, model.activeBlocklistEntryCount)
         default: settings.t(.ruleCount, model.visibleRules.count)
         }
     }

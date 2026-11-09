@@ -216,6 +216,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case setupRestart, setupRestartHelp
+    case navAdBlocker, adBlockerSubtitle, adBlockerNote, adBlockerAllLists, adBlockerLists, adBlockerEntries, adBlockerBlocked, adBlockerWouldBlock, adBlockerNoLists, adBlockerSuggested, adBlockerRecent, adBlockerNothingBlocked, adBlockerListLine, adBlockerShowEntries
     case ipfixExportOption, ipfixExportNote, ipfixExportHost, ipfixInvalidTarget, ipfixLastExport
     case customGeoTitle, customGeoChoose, customGeoNote, customGeoRemove, customGeoAdded, customGeoInvalid
     case ringAccessibility, widgetRatio

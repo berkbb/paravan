@@ -11,14 +11,17 @@ extension AppModel {
     var visibleRules: [Rule] {
         let now = Date()
         let scoped: [Rule]
+        // Engel listesi girdileri (binlerce alan adı) kural kapsamlarında gösterilmez; kendi listelerinde ve Reklam
+        // Engelleyici'de görünür.
+        let own = ownRules
         switch selectedSection {
-        case .allRules: scoped = rules
-        case .active: scoped = rules.filter { $0.isActive(at: now, profileID: activeProfileID) }
-        case .deny: scoped = rules.filter { $0.action == .deny }
-        case .recentChanges: scoped = rules.filter { $0.createdAt > now.addingTimeInterval(-7 * 24 * 3600) }
-        case .recentlyUsed: scoped = rules.filter { ($0.lastUsedAt ?? .distantPast) > now.addingTimeInterval(-30 * 60) }
-        case .temporary: scoped = rules.filter { $0.lifetime.isTemporary }
-        case .unapproved: scoped = rules.filter { !$0.isApproved }
+        case .allRules: scoped = own
+        case .active: scoped = own.filter { $0.isActive(at: now, profileID: activeProfileID) }
+        case .deny: scoped = own.filter { $0.action == .deny }
+        case .recentChanges: scoped = own.filter { $0.createdAt > now.addingTimeInterval(-7 * 24 * 3600) }
+        case .recentlyUsed: scoped = own.filter { ($0.lastUsedAt ?? .distantPast) > now.addingTimeInterval(-30 * 60) }
+        case .temporary: scoped = own.filter { $0.lifetime.isTemporary }
+        case .unapproved: scoped = own.filter { !$0.isApproved }
         case .unused: scoped = unusedRules
         case .redundant:
             let findings = redundancyFindings
@@ -26,6 +29,7 @@ extension AppModel {
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
+        case .adBlocker: scoped = rules.filter { $0.origin == .blocklist }
         case .monitor, .suggestions, .overview, .networks: scoped = []
         }
         var scopedRules = scoped
@@ -97,7 +101,13 @@ extension AppModel {
         }
     }
 
-    var unapprovedCount: Int { rules.filter { !$0.isApproved }.count }
+    var unapprovedCount: Int { ownRules.filter { !$0.isApproved }.count }
+
+    /// Kullanıcının, fabrikanın ve kimlik denetiminin kuralları (engel listesi girdileri hariç).
+    var ownRules: [Rule] { rules.filter { $0.origin != .blocklist } }
+
+    /// Engel listelerinin girdi sayısı (açık listelerde açık girdiler).
+    var activeBlocklistEntryCount: Int { rules.filter { $0.origin == .blocklist && $0.isEnabled }.count }
 
     var selectedRules: [Rule] { rules.filter { selectedRuleIDs.contains($0.id) } }
 

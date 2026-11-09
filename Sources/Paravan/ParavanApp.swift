@@ -235,6 +235,8 @@ struct AppCommands: Commands {
             Button(settings.t(.menuManual)) { model.openManual() }
             Button(settings.t(.menuWebsite)) { NSWorkspace.shared.open(AppLinks.website) }
             Button(settings.t(.menuAppleDocs)) { NSWorkspace.shared.open(AppLinks.appleNetworkExtensionDocs) }
+            Divider()
+            Button(settings.t(.setupRestart)) { model.restartSetup() }
         }
     }
 }

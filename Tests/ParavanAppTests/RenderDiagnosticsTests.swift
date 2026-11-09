@@ -48,6 +48,8 @@ import Testing
         let settingsView = Self.render(SettingsView().environment(model).environment(settings), size: NSSize(width: 940, height: 660))
         let statusMenu = Self.render(StatusMenuView().environment(model).environment(settings), size: NSSize(width: 340, height: 600))
         let alert = Self.render(ConnectionAlertView(flow: FlowDescriptor(process: ProcessIdentity(path: "/Applications/Test.app/Contents/MacOS/Test"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "cdn.example.com", remoteAddress: "203.0.113.5", remotePort: 443)).environment(model).environment(settings), size: NSSize(width: 540, height: 400))
+        let adBlocker = Self.render(AdBlockerView().environment(model).environment(settings), size: NSSize(width: 900, height: 700))
+        #expect(adBlocker.colors > 6 && adBlocker.fitting.width <= 900)
         let ring = Self.render(TrafficRing(bytesIn: 300, bytesOut: 100).environment(settings).frame(width: 60, height: 60), size: NSSize(width: 60, height: 60))
         #expect(ring.colors > 3)
         model.controlCenterWidgets = [.trafficRatio, .sent24h]
