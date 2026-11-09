@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Process cards show sent/received as coloured text instead of truncated chips.
 - The menu bar sparkline now covers the last 60 seconds in 2-second buckets with square-root scaling, so it visibly scrolls on every sample instead of staying flat on light traffic; the label observes the model directly.
 
+### Fixed
+- **Crash on quit (⌘Q):** dates before 1970, such as the creation date of the factory rules, were read back as seconds instead of milliseconds, so every save multiplied them by 1000 until writing the rule file overflowed and Paravan crashed while quitting. Dates are now decoded independently of their sign, clamped to a valid range (rule files damaged by earlier versions are repaired on the next save) and encoding can no longer trap.
+
 ## [1.0.0] - 2026-11-08
 
 ### Added

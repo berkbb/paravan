@@ -218,16 +218,35 @@ public enum PreciseDate {
         Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
     }
 
+    /// Geçerli tarih aralığı: `Date.distantPast` … `Date.distantFuture`. Dışındaki (bozuk) değerler sınıra çekilir;
+    /// sonlu olmayan değerler `distantPast` olur.
+    public static func clamped(seconds: Double) -> Double {
+        let low = Date.distantPast.timeIntervalSince1970, high = Date.distantFuture.timeIntervalSince1970
+        guard seconds.isFinite else { return low }
+        return min(max(seconds, low), high)
+    }
+
+    /// Tarihin Unix milisaniyesi; aralık dışı değerlerde çökmez (sınıra çekilir).
+    public static func milliseconds(_ date: Date) -> Int64 {
+        Int64((clamped(seconds: date.timeIntervalSince1970) * 1000).rounded())
+    }
+
     public static let encoding = JSONEncoder.DateEncodingStrategy.custom { date, encoder in
         var container = encoder.singleValueContainer()
-        try container.encode(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+        try container.encode(milliseconds(date))
+    }
+
+    /// Sayı → tarih. Mutlak değeri 1e11'den büyük sayılar milisaniyedir, küçükler eski saniye değerleri. İşaretten
+    /// bağımsızdır: 1970 öncesi tarihler (ör. fabrika kurallarındaki `distantPast`) eskiden saniye sanılıp her
+    /// kaydetmede 1000 katına çıkıyordu; böyle bozulmuş değerler de aralığa çekilerek onarılır.
+    public static func date(fromNumber number: Double) -> Date {
+        Date(timeIntervalSince1970: clamped(seconds: abs(number) > 1e11 ? number / 1000 : number))
     }
 
     public static let decoding = JSONDecoder.DateDecodingStrategy.custom { decoder in
         let container = try decoder.singleValueContainer()
         if let number = try? container.decode(Double.self) {
-            // 1e11'den büyük sayılar milisaniyedir; küçükler eski saniye değerleri.
-            return Date(timeIntervalSince1970: number > 1e11 ? number / 1000 : number)
+            return date(fromNumber: number)
         }
         let text = try container.decode(String.self)
         if let date = fractional.date(from: text) ?? plain.date(from: text) { return date }
