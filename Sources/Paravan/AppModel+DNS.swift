@@ -14,6 +14,12 @@ extension AppModel {
         do {
             try await manager.loadFromPreferences()
             let config = settings.dnsEncryption
+            // Açık ama eksik/geçersiz özel sunucu: sistem yapılandırması sessizce silinmez; kullanıcıya söylenir.
+            if config.isEnabled, !config.isValid || config.provider == nil {
+                log.warning(.dns, "DNS encryption is on but the server settings are incomplete; system settings left unchanged")
+                showError(t(.errorDNS), detail: t(.dnsIncompleteServer))
+                return
+            }
             if config.isEnabled, config.isValid, let provider = config.provider {
                 let dnsSettings: NEDNSSettings
                 switch config.transport {
@@ -61,31 +67,15 @@ extension AppModel {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") { NSWorkspace.shared.open(url) }
     }
 
-    /// Sistem çözücüsüyle rastgele bir alan adı çözümlenir; süre ve sonuç gösterilir.
+    /// Sistem çözücüsüyle (şifreli DNS açıksa onun üzerinden) bilinen bir ad çözümlenir; süre ve ilk adres gösterilir.
+    /// Bağlantı kurulmaz, yalnızca ad çözümlenir.
     func testDNS() async {
-        let name = "paravan-\(Int.random(in: 1000...9999)).example.com"
+        let name = "www.apple.com"
         let clock = ContinuousClock.now
-        let result = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-            let connection = NWConnection(host: NWEndpoint.Host(name), port: 443, using: .tcp)
-            nonisolated(unsafe) var finished = false
-            connection.stateUpdateHandler = { state in
-                guard !finished else { return }
-                switch state {
-                case .ready:
-                    finished = true
-                    continuation.resume(returning: "resolved")
-                    connection.cancel()
-                case .failed(let error), .waiting(let error):
-                    finished = true
-                    continuation.resume(returning: error.localizedDescription)
-                    connection.cancel()
-                default: break
-                }
-            }
-            connection.start(queue: .global())
-        }
+        let addresses = await Task.detached { PacketFilter.systemResolve(name) }.value
         let elapsed = AppLog.milliseconds(since: clock)
+        let result = addresses.first.map { t(.dnsTestResolvedTo, $0) } ?? t(.dnsTestFailed)
         dnsTestResult = t(.dnsTestResult, elapsed, result)
-        log.info(.dns, "DNS test finished in \(elapsed) ms", detail: result)
+        log.info(.dns, "DNS test finished in \(elapsed) ms", detail: name + " → " + (addresses.first ?? "no address"))
     }
 }

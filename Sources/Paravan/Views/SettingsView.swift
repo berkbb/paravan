@@ -655,6 +655,8 @@ private struct DNSSettingsView: View {
                             Spacer()
                             Button {
                                 settings.dnsEncryption.exceptions.removeAll { $0 == domain }
+                                // İstisna değişikliği sistemde hemen geçerli olur.
+                                if settings.dnsEncryption.isEnabled { Task { await model.applyDNSEncryption() } }
                             } label: {
                                 Image(systemName: "minus.circle")
                             }
@@ -669,6 +671,7 @@ private struct DNSSettingsView: View {
                             guard DomainName.isValid(domain), !settings.dnsEncryption.exceptions.contains(domain) else { return }
                             settings.dnsEncryption.exceptions.append(domain)
                             exceptionText = ""
+                            if settings.dnsEncryption.isEnabled { Task { await model.applyDNSEncryption() } }
                         }
                     }
                 }
