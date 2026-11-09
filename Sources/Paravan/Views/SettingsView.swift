@@ -410,6 +410,24 @@ private struct MonitorSettingsView: View {
                         Link(settings.t(.settingsCityLicense), destination: CityDatabase.licenseURL)
                     }
                     .font(.footnote)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(settings.t(.customGeoTitle))
+                            Spacer()
+                            Button(settings.t(.customGeoChoose)) { model.chooseCustomGeoDatabase() }
+                        }
+                        Text(settings.t(.customGeoNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        ForEach(model.customGeoDatabases, id: \.fileName) { database in
+                            HStack {
+                                Label(database.fileName, systemImage: "externaldrive").font(.callout)
+                                Text(database.databaseType + (database.reader.metadata.buildDate.map { " · " + settings.date($0) } ?? ""))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button(settings.t(.customGeoRemove), role: .destructive) { model.removeCustomGeoDatabase(database.fileName) }
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Toggle(settings.t(.settingsASNEnable), isOn: $settings.geoASNEnabled)
                             .onChange(of: settings.geoASNEnabled) { _, enabled in

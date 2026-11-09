@@ -580,6 +580,40 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.flowExporters.keys.contains("127.0.0.1"))
     }
 
+    @Test func customMMDBIsCopiedAndUsedFirst() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        func string(_ text: String) -> [UInt8] {
+            let bytes = Array(text.utf8)
+            return bytes.count < 29 ? [UInt8(2 << 5 | bytes.count)] + bytes : [UInt8(2 << 5 | 29), UInt8(bytes.count - 29)] + bytes
+        }
+        func map(_ pairs: [(String, [UInt8])]) -> [UInt8] { [UInt8(7 << 5 | pairs.count)] + pairs.flatMap { string($0.0) + $0.1 } }
+        let record = map([("country", map([("iso_code", string("JP"))])), ("autonomous_system_number", [UInt8(6 << 5 | 4), 0, 0, 0x0B, 0x5D]),
+                          ("autonomous_system_organization", string("Example Org"))])
+        var tree: [UInt8] = []
+        for depth in 0..<8 {
+            let next = depth == 7 ? 8 + 16 : depth + 1
+            let bit = depth == 7 ? 1 : 0
+            let left = bit == 0 ? next : 8, right = bit == 1 ? next : 8
+            tree += [UInt8(left >> 16), UInt8(left >> 8 & 0xFF), UInt8(left & 0xFF), UInt8(right >> 16), UInt8(right >> 8 & 0xFF), UInt8(right & 0xFF)]
+        }
+        let metadata = map([("node_count", [UInt8(6 << 5 | 4), 0, 0, 0, 8]), ("record_size", [UInt8(5 << 5 | 2), 0, 24]), ("ip_version", [UInt8(5 << 5 | 2), 0, 4]),
+                            ("database_type", string("Test-DB"))])
+        let source = folder.appendingPathComponent("test.mmdb")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(tree + Array(repeating: 0, count: 16) + record + MMDBReader.marker + metadata).write(to: source)
+        model.importCustomGeoDatabase(from: source)
+        #expect(model.customGeoDatabases.map(\.databaseType) == ["Test-DB"])
+        #expect(FileManager.default.fileExists(atPath: model.customGeoDirectory.appendingPathComponent("test.mmdb").path))
+        #expect(model.countryCode(for: "1.9.9.9") == "JP")
+        #expect(model.organization(for: "1.9.9.9")?.number == 2_909)
+        model.removeCustomGeoDatabase("test.mmdb")
+        #expect(model.customGeoDatabases.isEmpty)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

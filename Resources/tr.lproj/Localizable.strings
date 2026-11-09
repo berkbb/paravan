@@ -1074,3 +1074,9 @@
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Gönderilen payı %1$@: %2$@ gönderildi, %3$@ alındı";
 "widgetRatio" = "Gönderilen / Alınan / 24 sa";
+"customGeoTitle" = "Kendi veritabanınız (.mmdb)";
+"customGeoChoose" = "Seç…";
+"customGeoNote" = "Kendiniz indirdiğiniz MaxMind (GeoLite2 / GeoIP2) ya da DB-IP veritabanını (MaxMind DB biçiminde) ekleyin; Paravan'ın klasörüne kopyalanır ve ülke, şehir, konum ve kurum için önce o kullanılır. Lisansı sizinle yayımcı arasındadır.";
+"customGeoRemove" = "Kaldır";
+"customGeoAdded" = "Veritabanı eklendi: %@";
+"customGeoInvalid" = "Dosya okunabilir bir MaxMind DB (.mmdb) veritabanı değil.";

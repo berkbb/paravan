@@ -1074,3 +1074,9 @@
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Ponderea trimisă %1$@: %2$@ trimis, %3$@ primit";
 "widgetRatio" = "Trimis / Primit / 24 h";
+"customGeoTitle" = "Propria bază de date (.mmdb)";
+"customGeoChoose" = "Alege…";
+"customGeoNote" = "Adăugați o bază de date MaxMind (GeoLite2 / GeoIP2) sau DB-IP în format MaxMind DB descărcată de dvs.; este copiată în dosarul Paravan și folosită prima pentru țară, oraș, locație și organizație. Licența ei este între dvs. și editor.";
+"customGeoRemove" = "Elimină";
+"customGeoAdded" = "Bază de date adăugată: %@";
+"customGeoInvalid" = "Fișierul nu este o bază de date MaxMind DB (.mmdb) care poate fi citită.";

@@ -34,6 +34,7 @@ extension AppModel {
 
     /// Adresin kurumu (önbellekli); veri kapalıysa nil.
     func organization(for address: String) -> ASNDatabase.Organization? {
+        if let custom = customGeo(for: address)?.organization { return custom }
         guard settings.geoASNEnabled, let database = asnDatabase else { return nil }
         if let cached = asnCache[address] { return cached }
         if asnCache.count > 20_000 { asnCache.removeAll() }

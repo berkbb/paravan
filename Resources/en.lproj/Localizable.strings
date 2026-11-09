@@ -1074,3 +1074,9 @@
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Sent share %1$@: %2$@ sent, %3$@ received";
 "widgetRatio" = "Sent / Received / 24h";
+"customGeoTitle" = "Your own database (.mmdb)";
+"customGeoChoose" = "Choose…";
+"customGeoNote" = "Add a MaxMind (GeoLite2 / GeoIP2) or DB-IP database in MaxMind DB format that you downloaded yourself; it is copied into Paravan's folder and used first for country, city, location and organization. Its license is between you and the publisher.";
+"customGeoRemove" = "Remove";
+"customGeoAdded" = "Database added: %@";
+"customGeoInvalid" = "The file is not a readable MaxMind DB (.mmdb) database.";

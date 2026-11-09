@@ -43,7 +43,8 @@ extension AppModel {
 
     /// Adresin ülke kodu (önbellekli).
     func countryCode(for address: String) -> String? {
-        if let cached = geoCountryCache[address] { return cached }
+        if let custom = customGeo(for: address)?.country { return custom }
+        if let cached = geoCountryCache[address] { return cached.isEmpty ? nil : cached }
         guard let database = geoDatabase, !database.isEmpty else { return nil }
         let code = database.countryCode(for: address) ?? ""
         if geoCountryCache.count > 20_000 { geoCountryCache.removeAll() }
@@ -197,6 +198,10 @@ extension AppModel {
 
     /// Adresin şehri (önbellekli); şehir verisi kapalıysa nil.
     func place(for address: String) -> CityDatabase.Place? {
+        // Kullanıcının veritabanı konum veriyorsa önce o kullanılır.
+        if let custom = customGeo(for: address), let latitude = custom.latitude, let longitude = custom.longitude, let country = custom.country {
+            return CityDatabase.Place(country: country, region: custom.region ?? "", city: custom.city ?? "", latitude: latitude, longitude: longitude)
+        }
         guard usesCityData, let database = cityDatabase else { return nil }
         if let cached = geoPlaceCache[address] { return cached }
         if geoPlaceMisses.contains(address) { return nil }

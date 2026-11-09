@@ -149,6 +149,9 @@ final class AppModel {
     var cityDatabase: CityDatabase?
     var cityLoading = false
     var asnDatabase: ASNDatabase?
+    /// Kullanıcının eklediği .mmdb veritabanları (öncelikli) ve arama önbelleği.
+    var customGeoDatabases: [CustomGeoDatabase] = []
+    @ObservationIgnored var customGeoCache: [String: CustomGeoDatabase.Result?] = [:]
     var routeTable = RouteTable()
     var arpTable: [String: String] = [:]
     @ObservationIgnored var interfaceNames: [String: String] = [:]
@@ -228,6 +231,7 @@ final class AppModel {
         loadCityDatabase()
         updateCityDatabaseIfDue()
         updateASNDatabaseIfDue()
+        loadCustomGeoDatabases()
         scheduleNetworkTableRefresh()
         applyFlowCollectorSetting()
         refreshLocationIfNeeded()
