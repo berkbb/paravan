@@ -953,3 +953,4 @@
 "toastImportedSkipped" = "Au fost importate %1$ld reguli; %2$ld nu au putut fi convertite.";
 "managedBanner" = "Unele setări sunt gestionate de organizația dvs. printr-un profil de configurare.";
 "managedSettingToast" = "Gestionat de organizația dvs.";
+"lockRestoredToast" = "Modificările regulilor făcute în afara Paravan cât timp editarea era blocată au fost anulate.";

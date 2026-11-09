@@ -133,6 +133,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.presentMainWindow()
     }
 
+    /// Korumalı kilit bu oturum için açıkken korunan kurallar değiştiyse kopya, kapanmadan önce yönetici izniyle
+    /// yenilenir (vazgeçilirse değişiklikler sonraki açılışta geri alınır).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let model = AppModel.shared
+        guard model.editingLock == .unlockedUntilQuit, model.lockSnapshotIsStale else { return .terminateNow }
+        Task { @MainActor in
+            await model.protectLock()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         AppModel.shared.terminate()
     }

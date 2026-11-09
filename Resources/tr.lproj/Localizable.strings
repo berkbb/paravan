@@ -953,3 +953,4 @@
 "toastImportedSkipped" = "%1$ld kural içe aktarıldı; %2$ld kural çevrilemedi.";
 "managedBanner" = "Bazı ayarlar kuruluşunuz tarafından bir yapılandırma profiliyle yönetiliyor.";
 "managedSettingToast" = "Kuruluşunuz tarafından yönetiliyor";
+"lockRestoredToast" = "Düzenleme kilitliyken Paravan dışından yapılan kural değişiklikleri geri alındı.";

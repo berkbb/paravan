@@ -953,3 +953,4 @@
 "toastImportedSkipped" = "Imported %1$ld rules; %2$ld could not be converted.";
 "managedBanner" = "Some settings are managed by your organization with a configuration profile.";
 "managedSettingToast" = "Managed by your organization";
+"lockRestoredToast" = "Rules changed outside Paravan while editing was locked were undone.";

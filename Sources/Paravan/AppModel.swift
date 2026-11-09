@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored var revocationChecked: Set<String> = []
     var revokedPaths: Set<String> = []
     @ObservationIgnored var lockMarker = EditingLockMarker()
+    /// Açılışta dışarıdan yapılan değişiklikler geri alındı (kullanıcıya bildirilir).
+    @ObservationIgnored var lockRestoreNotice = false
     /// Yapılandırma profiliyle zorunlu kılınan ayarlar (MDM).
     var managed = ManagedConfiguration(forcedKeys: [], ruleGroupURLs: [])
     /// Okunan bağlantı açıklamaları (yol + dil → politika ya da yok).
@@ -163,6 +165,7 @@ final class AppModel {
         lockMarkerPresent = store.fileURL == RuleStore.defaultURL && lockMarker.isPresent
         editingLock = settings.securityLockEditing || lockMarkerPresent ? .locked : .unlocked
         loadDocument()
+        enforceLockSnapshot()
         applyManagedConfiguration(ManagedConfiguration(defaults: settings.defaults))
         signatureTracker = signatureStore.load()
         signatureChanges = signatureTracker.changes
@@ -175,6 +178,10 @@ final class AppModel {
     func launch() async {
         guard !didLaunch else { return }
         didLaunch = true
+        if lockRestoreNotice {
+            showToast(t(.lockRestoredToast), systemImage: "lock.shield")
+            Notifications.post(title: t(.securityLockedTitle), body: t(.lockRestoredToast))
+        }
         let system = ProcessInfo.processInfo
         let os = system.operatingSystemVersion
         log.info(.app, "Paravan \(AppInfo.version) (\(AppInfo.build)) started on macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), "
@@ -323,12 +330,44 @@ final class AppModel {
         Task { await protectLock() }
     }
 
-    /// Kilidi yönetici korumalı işaretle sağlamlaştırır (yönetici parolası sorulur; vazgeçilirse kilit tercihte kalır).
-    func protectLock() async {
-        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier, !lockMarkerPresent else { return }
-        guard await runAsAdministrator(lockMarker.createCommand, failure: .securityLockFailed) != nil else { return }
+    /// Kilidi yönetici korumalı işaretle sağlamlaştırır ve korunan kuralların root'a ait kopyasını alır (yönetici parolası
+    /// sorulur; vazgeçilirse kilit tercihte kalır). İşaret zaten varsa yalnızca kopya yenilenir.
+    @discardableResult
+    func protectLock() async -> Bool {
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return false }
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-lock-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        do {
+            try EditingLockMarker.encodeSnapshot(LockSnapshot(document: document)).write(to: temporary, options: .atomic)
+        } catch {
+            log.error(.app, "Lock snapshot could not be prepared", detail: error.localizedDescription)
+            return false
+        }
+        guard await runAsAdministrator(lockMarker.createCommand(snapshotSource: temporary.path), failure: .securityLockFailed) != nil else { return false }
         lockMarkerPresent = lockMarker.isPresent
-        if lockMarkerPresent { log.info(.app, "Editing lock protected by an administrator marker") }
+        if lockMarkerPresent { log.info(.app, "Editing lock protected by an administrator marker and rule snapshot") }
+        return lockMarkerPresent
+    }
+
+    /// Kilit korumalıyken kural dosyası dışarıdan değiştirildiyse korunan kısım kopyadan geri yüklenir (açılışta).
+    func enforceLockSnapshot() {
+        guard lockMarkerPresent, let snapshot = lockMarker.loadSnapshot() else { return }
+        let current = document
+        guard !snapshot.matches(current) else { return }
+        let restored = snapshot.restore(into: current)
+        rules = restored.rules
+        profiles = restored.profiles
+        blocklists = restored.blocklists
+        activeProfileID = restored.activeProfileID
+        lockRestoreNotice = true
+        log.warning(.rules, "The rule file was changed outside Paravan while editing was locked; the protected rules were restored")
+        documentChanged()
+    }
+
+    /// "Bu oturum için" açılmış korumalı kilit: korunan kurallar değiştiyse kopya, kapanışta yönetici izniyle yenilenir.
+    var lockSnapshotIsStale: Bool {
+        guard lockMarkerPresent, let snapshot = lockMarker.loadSnapshot() else { return false }
+        return !snapshot.matches(document)
     }
 
     /// Kilitliyse uyarı gösterip false döndürür.

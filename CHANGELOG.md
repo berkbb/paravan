@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Managed deployment:** a configuration profile (`Support/ManagedConfiguration-Example.mobileconfig`) can force the operation mode, the filter, the editing lock, unsigned-process denial and server-name verification, and distribute rule groups that users cannot remove or turn off.
 
 ### Fixed
-- **Security:** the editing lock is backed by a root-owned marker (`/Library/Application Support/Paravan/editing-lock`) that only an administrator can remove, so it can no longer be turned off with `defaults write`.
+- **Security:** the editing lock is backed by a root-owned marker (`/Library/Application Support/Paravan/editing-lock`) that only an administrator can remove, so it can no longer be turned off with `defaults write`. Locking also stores a root-owned copy of the protected rules, profiles and blocklist subscriptions (`locked-rules.json`); if the rule file was edited outside Paravan while locked, the protected part is restored at launch. Changes made while unlocked for the session are saved into the copy at quit with an administrator prompt.
 
 - **Control Center:** the status menu lists the busiest processes with five-minute Allow/Deny buttons and a countdown badge for temporary rules, and the recently denied connections grouped by process with actions (allow for five minutes, show the rules, show the blocklist entry, copy).
 - **Alert keyboard shortcuts:** 1/F allow, 2/→ and 3/← deny, 0 allow once, Q deny once, R/L/O choose the lifetime, ↑/↓/S step the scope, P priority, 4/5 five-minute decisions, ⌘M minimize; armed only after the alert has been visible briefly.
