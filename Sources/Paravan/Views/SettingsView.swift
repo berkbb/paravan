@@ -754,6 +754,18 @@ private struct NotificationSettingsView: View {
                     row(settings.t(.notifyRuleOption), settings.t(.notifyRuleOptionNote), $settings.notifyRuleMatches)
                     row(settings.t(.notifySignatureOption), settings.t(.notifySignatureOptionNote), $settings.notifySignatureChanges)
                 }
+                Section(settings.t(.settingsNotificationsTraffic)) {
+                    row(settings.t(.notifyFlaggedOption), settings.t(.notifyFlaggedOptionNote), $settings.notifyFlagged)
+                    row(settings.t(.notifyFavoriteOption), settings.t(.notifyFavoriteOptionNote), $settings.notifyFavorites)
+                    Picker(settings.t(.notifyVolumeOption), selection: $settings.notifyProcessTrafficMB) {
+                        Text(settings.t(.thresholdOff)).tag(0)
+                        ForEach([100, 500, 1_000, 5_000], id: \.self) { value in Text(settings.t(.thresholdMegabytes, value)).tag(value) }
+                    }
+                    Picker(settings.t(.notifyRateOption), selection: $settings.notifyRateMBps) {
+                        Text(settings.t(.thresholdOff)).tag(0)
+                        ForEach([1, 5, 10, 50, 100], id: \.self) { value in Text(settings.t(.thresholdMegabytesPerSecond, value)).tag(value) }
+                    }
+                }
                 Section(settings.t(.settingsNotificationsOther)) {
                     row(settings.t(.notifyProfileOption), settings.t(.notifyProfileOptionNote), $settings.notifyProfileSwitch)
                     row(settings.t(.notifyBlocklistOption), settings.t(.notifyBlocklistOptionNote), $settings.notifyBlocklistUpdates)

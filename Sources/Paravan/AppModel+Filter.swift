@@ -159,7 +159,10 @@ extension AppModel {
                 if !settings.monitorIncludeLocal, IPAddress.isLocal(record.remoteAddress, extra: settings.parsedExtraLocalRanges) { continue }
                 let isNew = !connections.records.reversed().prefix(64).contains { $0.id == record.id }
                 connections.upsert(record)
-                if isNew { observeSignature(of: record.process, at: record.startedAt) }
+                if isNew {
+                    observeSignature(of: record.process, at: record.startedAt)
+                    connectionObserved(record)
+                }
                 if let ruleID = record.ruleID, record.outcome != .pending {
                     ruleMatched(ruleID, record: record, allowed: record.outcome == .allowed, observed: false)
                 }

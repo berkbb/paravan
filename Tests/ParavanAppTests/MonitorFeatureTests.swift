@@ -498,6 +498,42 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.monitorFilters.isEmpty && model.monitorChartRange == now.addingTimeInterval(-30)...now)
     }
 
+    @Test func favoritesFlagsAndThresholds() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let record = sampleRecord("Fav", signing: "test.fav")
+        let other = sampleRecord("Other", signing: "test.other")
+        model.connections.upsert(record)
+        model.connections.upsert(other)
+        model.toggleFavorite(AppModel.favoriteKey(process: record.process))
+        #expect(model.isFavorite(record) && !model.isFavorite(other))
+        model.monitorFavoritesOnly = true
+        #expect(model.visibleConnections.map(\.process.displayName) == ["Fav"])
+        model.resetMonitorFilters()
+        #expect(!model.monitorFavoritesOnly)
+
+        let watch = Blocklist(name: "Watch", url: URL(string: "https://example.com/w")!, isWatchlist: true)
+        model.blocklists.append(watch)
+        let result = BlocklistParser.Result(format: .domains, domains: ["example.com"], rules: [], skippedLines: 0)
+        model.rules += BlocklistParser.rules(for: result, blocklist: watch, approved: true)
+        #expect(model.flaggingList(for: record)?.id == watch.id)
+        model.setBlocklistWatch(false, watch.id)
+        let watchRules = model.rules.filter { $0.groupID == watch.id }
+        #expect(watchRules.allSatisfy { $0.isEnabled })
+        #expect(model.flaggingList(for: record) == nil)
+
+        model.settings.notifyProcessTrafficMB = 1
+        let start = Date()
+        model.processBytes[record.process.matchKey] = (0, 0)
+        model.checkTrafficThresholds(now: start)
+        model.processBytes[record.process.matchKey] = (3_000_000, 0)
+        model.checkTrafficThresholds(now: start.addingTimeInterval(11 * 60))
+        #expect(model.watchNotifiedAt["volume|" + record.process.matchKey] != nil)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

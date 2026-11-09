@@ -48,12 +48,17 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     public var disabledEntries: [String]
     /// Kuruluşun yapılandırma profiliyle (MDM) dağıttığı liste: kullanıcı kaldıramaz ve kapatamaz.
     public var isManaged: Bool
+    /// Yalnızca işaretleyen liste: girdileri engellemez, eşleşen bağlantılar izleyicide işaretlenir (ve bildirilir).
+    public var isWatchlist: Bool
+    /// Listenin kuralları süzgece katılıyor mu?
+    public var blocks: Bool { isEnabled && !isWatchlist }
 
     public init(
         id: UUID = UUID(), name: String, url: URL, format: Format = .automatic, updateInterval: UpdateInterval = .weekly,
         isEnabled: Bool = true, lastUpdated: Date? = nil, lastError: String? = nil, entryCount: Int = 0, isRuleGroup: Bool = false,
-        isBuiltin: Bool = false, disabledEntries: [String] = [], isManaged: Bool = false
+        isBuiltin: Bool = false, disabledEntries: [String] = [], isManaged: Bool = false, isWatchlist: Bool = false
     ) {
+        self.isWatchlist = isWatchlist
         self.isManaged = isManaged
         self.id = id
         self.name = name
@@ -70,7 +75,7 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, url, format, updateInterval, isEnabled, lastUpdated, lastError, entryCount, isRuleGroup, isBuiltin, disabledEntries, isManaged
+        case id, name, url, format, updateInterval, isEnabled, lastUpdated, lastError, entryCount, isRuleGroup, isBuiltin, disabledEntries, isManaged, isWatchlist
     }
 
     /// Eski belgelerde bulunmayan alanlar varsayılanlarını alır.
@@ -89,6 +94,7 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
         isBuiltin = try container.decodeIfPresent(Bool.self, forKey: .isBuiltin) ?? false
         disabledEntries = try container.decodeIfPresent([String].self, forKey: .disabledEntries) ?? []
         isManaged = try container.decodeIfPresent(Bool.self, forKey: .isManaged) ?? false
+        isWatchlist = try container.decodeIfPresent(Bool.self, forKey: .isWatchlist) ?? false
     }
 
     /// Engel listesi kuralının girdisi (kapatma listesindeki anahtar): alan adı, ana makine ya da adres.
@@ -232,7 +238,7 @@ public enum BlocklistParser {
                 process: .anyProcess, action: .deny, direction: .outgoing, remote: remote, isApproved: approved,
                 groupID: blocklist.id, origin: .blocklist, createdAt: now
             )
-            rule.isEnabled = blocklist.isEnabled && !disabled.contains(Blocklist.entryKey(of: rule) ?? "")
+            rule.isEnabled = blocklist.blocks && !disabled.contains(Blocklist.entryKey(of: rule) ?? "")
             return rule
         }
     }

@@ -62,10 +62,10 @@ extension AppModel {
             return
         }
         blocklists[index].isEnabled = enabled
-        // Kullanıcının kapattığı girdiler liste açılınca da kapalı kalır.
-        let disabled = Set(blocklists[index].disabledEntries)
+        // Kullanıcının kapattığı girdiler liste açılınca da kapalı kalır; işaretleme listeleri hiç engellemez.
+        let disabled = Set(blocklists[index].disabledEntries), blocks = blocklists[index].blocks
         for ruleIndex in rules.indices where rules[ruleIndex].groupID == id {
-            rules[ruleIndex].isEnabled = enabled && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
+            rules[ruleIndex].isEnabled = blocks && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
         }
         documentChanged()
     }
@@ -80,7 +80,7 @@ extension AppModel {
             guard !owned.isEmpty else { continue }
             if enabled { disabled.subtract(owned) } else { disabled.formUnion(owned) }
             blocklists[index].disabledEntries = disabled.sorted()
-            let listEnabled = blocklists[index].isEnabled
+            let listEnabled = blocklists[index].blocks
             for ruleIndex in rules.indices where rules[ruleIndex].groupID == blocklists[index].id {
                 guard let key = Blocklist.entryKey(of: rules[ruleIndex]), owned.contains(key) else { continue }
                 rules[ruleIndex].isEnabled = enabled && listEnabled
@@ -123,7 +123,7 @@ extension AppModel {
                     rule.origin = .blocklist
                     rule.isApproved = approved
                     // Kullanıcının kapattığı grup kuralları güncellemeden sonra da kapalı kalır.
-                    rule.isEnabled = blocklist.isEnabled && !blocklist.disabledEntries.contains(Blocklist.entryKey(of: rule) ?? "")
+                    rule.isEnabled = blocklist.blocks && !blocklist.disabledEntries.contains(Blocklist.entryKey(of: rule) ?? "")
                     return rule
                 }
             } else {

@@ -206,6 +206,10 @@ struct BlocklistDetails: View {
                 if let error = blocklist.lastError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
                 }
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(settings.t(.blocklistWatchOnly), isOn: Binding(get: { blocklist.isWatchlist }, set: { model.setBlocklistWatch($0, blocklist.id) }))
+                    Text(settings.t(.blocklistWatchNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Picker(settings.t(.blocklistInterval), selection: Binding(get: { blocklist.updateInterval }, set: { model.setBlocklistInterval($0, blocklist.id) })) {
                     ForEach(Blocklist.UpdateInterval.allCases, id: \.self) { interval in
                         Text(settings.t(interval.titleKey)).tag(interval)

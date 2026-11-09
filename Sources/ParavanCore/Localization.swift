@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case notifyFlaggedTitle, notifyFlaggedBody, notifyFavoriteTitle, notifyFavoriteBody, notifyRateTitle, notifyRateBody, notifyVolumeTitle, notifyVolumeBody, settingsNotificationsTraffic, notifyFlaggedOption, notifyFlaggedOptionNote, notifyFavoriteOption, notifyFavoriteOptionNote, notifyVolumeOption, notifyRateOption, thresholdOff, thresholdMegabytes, thresholdMegabytesPerSecond, monitorFavoriteProcess, monitorFavoriteDomain, monitorFavoritesOnly, monitorFlaggedOnly, monitorFlagged, blocklistWatchOnly, blocklistWatchNote
     case inspectorService, inspectorOrganization, inspectorReverseDNS, settingsASNEnable, settingsASNNote, settingsASNDownload, settingsASNRemove, settingsASNVersion, settingsASNCount, settingsReverseDNS, settingsReverseDNSNote
     case lockRestoredToast
     case managedBanner, managedSettingToast

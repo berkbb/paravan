@@ -60,6 +60,7 @@ extension AppModel {
             record.shadowOutcome = Insights.outcome(of: verdict, mode: settings.operationMode)
             connections.upsert(record)
             observeSignature(of: record.process, at: record.startedAt)
+            connectionObserved(record)
             if let ruleID = verdict.ruleID { ruleMatched(ruleID, record: record, allowed: verdict.isAllowed, observed: true) }
         }
         let now = Date()
@@ -138,6 +139,8 @@ extension AppModel {
         if let range = monitorChartRange {
             filtered = filtered.filter { $0.startedAt <= range.upperBound && ($0.endedAt ?? Date()) >= range.lowerBound }
         }
+        if monitorFavoritesOnly { filtered = filtered.filter(isFavorite) }
+        if monitorFlaggedOnly { filtered = filtered.filter { flaggingList(for: $0) != nil } }
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in
             query.matches([
@@ -162,12 +165,13 @@ extension AppModel {
         return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.overlaps($1, now: now) ? 1 : 0) }
     }
 
-    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil || monitorChartRange != nil }
+    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil || monitorChartRange != nil || monitorFavoritesOnly || monitorFlaggedOnly }
 
     /// Saniyelik ve dakikalık geçmişe birlikte yazar.
     func recordTraffic(_ sample: TrafficSample) {
         traffic.append(sample)
         trafficMinutes.accumulate(sample, bucket: 60)
+        checkTrafficThresholds()
     }
 
     /// Süzgeci aç/kapat; yön süzgeçleri birbirini dışlar.
@@ -187,6 +191,8 @@ extension AppModel {
 
     func resetMonitorFilters() {
         monitorFilters = []
+        monitorFavoritesOnly = false
+        monitorFlaggedOnly = false
         monitorSince = nil
         monitorChartRange = nil
     }

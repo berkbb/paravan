@@ -337,6 +337,11 @@ final class AppSettings {
         static let geoASNEnabled = "geoASNEnabled"
         static let geoASNLastChecked = "geoASNLastChecked"
         static let monitorReverseDNS = "monitorReverseDNS"
+        static let monitorFavorites = "monitorFavorites"
+        static let notifyFlagged = "notifyFlagged"
+        static let notifyFavorites = "notifyFavorites"
+        static let notifyProcessTrafficMB = "notifyProcessTrafficMB"
+        static let notifyRateMBps = "notifyRateMBps"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -375,7 +380,8 @@ final class AppSettings {
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
-            monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS,
+            monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
+            notifyProcessTrafficMB, notifyRateMBps,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -460,6 +466,14 @@ final class AppSettings {
     var geoASNLastChecked: Date? { didSet { defaults.set(geoASNLastChecked, forKey: Key.geoASNLastChecked) } }
     /// Ters DNS adları (PTR sorgusu sistemin DNS sunucusuna gider).
     var monitorReverseDNS: Bool { didSet { defaults.set(monitorReverseDNS, forKey: Key.monitorReverseDNS) } }
+    /// Sık kullanılanlar: "p:<süreç anahtarı>" ve "d:<alan adı>".
+    var monitorFavorites: [String] { didSet { defaults.set(monitorFavorites, forKey: Key.monitorFavorites) } }
+    var notifyFlagged: Bool { didSet { defaults.set(notifyFlagged, forKey: Key.notifyFlagged) } }
+    var notifyFavorites: Bool { didSet { defaults.set(notifyFavorites, forKey: Key.notifyFavorites) } }
+    /// Bir sürecin 10 dakikadaki trafiği bu kadar MB'ı aşınca bildirim (0: kapalı).
+    var notifyProcessTrafficMB: Int { didSet { defaults.set(notifyProcessTrafficMB, forKey: Key.notifyProcessTrafficMB) } }
+    /// Toplam hız bu kadar MB/s'yi aşınca bildirim (0: kapalı).
+    var notifyRateMBps: Int { didSet { defaults.set(notifyRateMBps, forKey: Key.notifyRateMBps) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -560,6 +574,11 @@ final class AppSettings {
         geoASNEnabled = defaults.object(forKey: Key.geoASNEnabled) as? Bool ?? false
         geoASNLastChecked = defaults.object(forKey: Key.geoASNLastChecked) as? Date
         monitorReverseDNS = defaults.object(forKey: Key.monitorReverseDNS) as? Bool ?? false
+        monitorFavorites = defaults.stringArray(forKey: Key.monitorFavorites) ?? []
+        notifyFlagged = defaults.object(forKey: Key.notifyFlagged) as? Bool ?? true
+        notifyFavorites = defaults.object(forKey: Key.notifyFavorites) as? Bool ?? false
+        notifyProcessTrafficMB = defaults.object(forKey: Key.notifyProcessTrafficMB) as? Int ?? 0
+        notifyRateMBps = defaults.object(forKey: Key.notifyRateMBps) as? Int ?? 0
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -641,6 +660,11 @@ final class AppSettings {
         geoASNEnabled = false
         geoASNLastChecked = nil
         monitorReverseDNS = false
+        monitorFavorites = []
+        notifyFlagged = true
+        notifyFavorites = false
+        notifyProcessTrafficMB = 0
+        notifyRateMBps = 0
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

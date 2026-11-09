@@ -45,3 +45,22 @@ import Testing
         #expect(!SearchQuery("org:cloudflare").matches(fields))
     }
 }
+
+@Suite struct WatchlistTests {
+    @Test func flagsOnlyEnabledEntriesOfWatchLists() {
+        let watch = Blocklist(name: "Watch", url: URL(string: "https://example.com/w")!, disabledEntries: ["off.example"], isWatchlist: true)
+        let blocking = Blocklist(name: "Block", url: URL(string: "https://example.com/b")!)
+        let result = BlocklistParser.Result(format: .domains, domains: ["tracker.example", "off.example"], addresses: ["203.0.113.0/24"], rules: [], skippedLines: 0)
+        let watchRules = BlocklistParser.rules(for: result, blocklist: watch, approved: true)
+        #expect(watchRules.allSatisfy { !$0.isEnabled }) // işaretleme listesi engellemez
+        let blockRules = BlocklistParser.rules(for: BlocklistParser.Result(format: .domains, domains: ["ads.example"], rules: [], skippedLines: 0), blocklist: blocking, approved: true)
+        let list = Watchlist(blocklists: [watch, blocking], rules: watchRules + blockRules)
+        #expect(list.match(host: "cdn.tracker.example", address: "1.1.1.1") == watch.id)
+        #expect(list.match(host: nil, address: "203.0.113.9") == watch.id)
+        #expect(list.match(host: "off.example", address: "1.1.1.1") == nil)
+        #expect(list.match(host: "ads.example", address: "1.1.1.1") == nil)
+        var disabledWatch = watch
+        disabledWatch.isEnabled = false
+        #expect(Watchlist(blocklists: [disabledWatch], rules: watchRules).isEmpty)
+    }
+}

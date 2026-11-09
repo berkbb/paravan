@@ -63,6 +63,13 @@ final class AppModel {
         didSet { rulesRevision &+= 1 }
     }
     @ObservationIgnored var rulesRevision = 0
+    @ObservationIgnored var watchlistCache: (key: Int, list: Watchlist)?
+    @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
+    @ObservationIgnored var rateOverCount = 0
+    @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []
+    /// İzleyicide yalnızca sık kullanılanlar / yalnızca işaretliler.
+    var monitorFavoritesOnly = false
+    var monitorFlaggedOnly = false
     var profiles: [Profile] = []
     var blocklists: [Blocklist] = []
     var activeProfileID: UUID?

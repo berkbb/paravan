@@ -277,6 +277,7 @@ struct BlocklistSheet: View {
     @State private var name = ""
     @State private var urlText = ""
     @State private var format: Blocklist.Format = .automatic
+    @State private var watchOnly = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -306,6 +307,8 @@ struct BlocklistSheet: View {
                         ForEach(Blocklist.Format.allCases, id: \.self) { format in Text(settings.t(format.titleKey)).tag(format) }
                     }
                     Text(settings.t(.blocklistHTTPSNote)).font(.footnote).foregroundStyle(.secondary)
+                    Toggle(settings.t(.blocklistWatchOnly), isOn: $watchOnly)
+                    Text(settings.t(.blocklistWatchNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .formStyle(.grouped)
@@ -316,7 +319,7 @@ struct BlocklistSheet: View {
                 Button(settings.t(.buttonAdd)) {
                     guard let url = URL(string: urlText.trimmingCharacters(in: .whitespaces)) else { return }
                     let title = name.trimmingCharacters(in: .whitespaces)
-                    model.addBlocklist(Blocklist(name: title.isEmpty ? (url.host ?? url.absoluteString) : title, url: url, format: format))
+                    model.addBlocklist(Blocklist(name: title.isEmpty ? (url.host ?? url.absoluteString) : title, url: url, format: format, isWatchlist: watchOnly))
                     name = ""
                     urlText = ""
                 }

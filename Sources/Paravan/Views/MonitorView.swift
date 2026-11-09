@@ -219,6 +219,11 @@ struct MonitorView: View {
                         Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
                     }
                     Divider()
+                    Toggle(settings.t(.monitorFavoriteProcess), isOn: Binding(get: { model.isFavorite(process: record.process) }, set: { _ in model.toggleFavorite(AppModel.favoriteKey(process: record.process)) }))
+                    if !record.domain.isEmpty {
+                        Toggle(settings.t(.monitorFavoriteDomain, record.domain), isOn: Binding(get: { model.isFavorite(domain: record.domain) }, set: { _ in model.toggleFavorite(AppModel.favoriteKey(domain: record.domain)) }))
+                    }
+                    Divider()
                     if model.isHidden(record.process) {
                         Button(settings.t(.buttonUnhide)) { model.unhideInMonitor(record.process.matchKey) }
                     } else {
@@ -636,6 +641,9 @@ struct MonitorSidebarHeader: View {
                 Toggle(settings.t(.monitorFloatOnTop), systemImage: "macwindow.on.rectangle", isOn: $settings.monitorFloatOnTop)
                 Toggle(settings.t(.monitorShowHidden), systemImage: "eye", isOn: $settings.monitorShowHidden)
                     .disabled(settings.monitorHiddenProcesses.isEmpty)
+                Divider()
+                Toggle(settings.t(.monitorFavoritesOnly), systemImage: "star", isOn: Binding(get: { model.monitorFavoritesOnly }, set: { model.monitorFavoritesOnly = $0 }))
+                Toggle(settings.t(.monitorFlaggedOnly), systemImage: "flag", isOn: Binding(get: { model.monitorFlaggedOnly }, set: { model.monitorFlaggedOnly = $0 }))
             } label: {
                 Label(settings.t(.monitorOptions), systemImage: "slider.horizontal.3")
             }
@@ -700,6 +708,9 @@ struct ConnectionRow: View {
             ProcessIcon(process: record.process, size: 20)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
+                    if model.isFavorite(record) {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow).accessibilityHidden(true)
+                    }
                     Text(record.process.displayName).font(.callout.weight(.medium)).lineLimit(1)
                     Image(systemName: record.direction == .incoming ? "arrow.down.left" : "arrow.up.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                     Text(record.remoteDisplay).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -713,6 +724,9 @@ struct ConnectionRow: View {
                     }
                     if let organization = model.organization(for: record.remoteAddress) {
                         Chip(text: organization.name, systemImage: "building.2")
+                    }
+                    if let list = model.flaggingList(for: record) {
+                        Chip(text: settings.t(.monitorFlagged, list.name), systemImage: "flag.fill", tint: Theme.deny)
                     }
                     if record.remoteHost != nil {
                         Chip(text: record.remoteAddress)
