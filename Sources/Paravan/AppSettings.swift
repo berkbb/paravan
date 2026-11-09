@@ -330,6 +330,7 @@ final class AppSettings {
         static let monitorCapacity = "monitorCapacity"
         static let monitorColoredGraph = "monitorColoredGraph"
         static let controlCenterWidgets = "controlCenterWidgets"
+        static let controlCenterWideWidgets = "controlCenterWideWidgets"
         static let monitorSamplingInterval = "monitorSamplingInterval"
         static let monitorTimeRange = "monitorTimeRange"
         static let monitorViewMode = "monitorViewMode"
@@ -357,6 +358,7 @@ final class AppSettings {
         static let ipfixExportPort = "ipfixExportPort"
         static let securityAdminForGlobalRules = "securityAdminForGlobalRules"
         static let monitorShowOtherUsers = "monitorShowOtherUsers"
+        static let monitorShowNetworkExtensions = "monitorShowNetworkExtensions"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -397,13 +399,13 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
             alertMinimized, monitorHiddenProcesses, monitorShowHidden, monitorPersistHistory, monitorHistoryDays,
-            signatureChangeResponse, setupCompleted, notifySignatureChanges, notifyRuleMatches, controlCenterWidgets,
+            signatureChangeResponse, setupCompleted, notifySignatureChanges, notifyRuleMatches, controlCenterWidgets, controlCenterWideWidgets,
         ]
     }
 
@@ -463,6 +465,8 @@ final class AppSettings {
     var monitorColoredGraph: Bool { didSet { defaults.set(monitorColoredGraph, forKey: Key.monitorColoredGraph) } }
     /// Control Center sayaç kutuları (sırayla, `ControlCenterWidget` ham değerleri).
     var controlCenterWidgets: [String] { didSet { defaults.set(controlCenterWidgets, forKey: Key.controlCenterWidgets) } }
+    /// İki sütun kaplayan kutular.
+    var controlCenterWideWidgets: [String] { didSet { defaults.set(controlCenterWideWidgets, forKey: Key.controlCenterWideWidgets) } }
     /// Örnekleme kipinde `lsof`/`nettop` aralığı (saniye).
     var monitorSamplingInterval: Int { didSet { defaults.set(monitorSamplingInterval, forKey: Key.monitorSamplingInterval) } }
     var monitorTimeRange: TimeRange { didSet { defaults.set(monitorTimeRange.rawValue, forKey: Key.monitorTimeRange) } }
@@ -505,6 +509,8 @@ final class AppSettings {
     var securityAdminForGlobalRules: Bool { didSet { defaults.set(securityAdminForGlobalRules, forKey: Key.securityAdminForGlobalRules) } }
     /// İzleyicide başka kullanıcıların süreçlerinin bağlantıları da gösterilir.
     var monitorShowOtherUsers: Bool { didSet { defaults.set(monitorShowOtherUsers, forKey: Key.monitorShowOtherUsers) } }
+    /// Ağ sistem uzantılarının (VPN …) bağlantıları gösterilir; kapalıyken aynı trafik iki kez görünmez.
+    var monitorShowNetworkExtensions: Bool { didSet { defaults.set(monitorShowNetworkExtensions, forKey: Key.monitorShowNetworkExtensions) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -594,6 +600,7 @@ final class AppSettings {
         monitorCapacity = defaults.object(forKey: Key.monitorCapacity) as? Int ?? 50_000
         monitorColoredGraph = defaults.object(forKey: Key.monitorColoredGraph) as? Bool ?? true
         controlCenterWidgets = defaults.stringArray(forKey: Key.controlCenterWidgets) ?? ControlCenterWidget.defaults.map(\.rawValue)
+        controlCenterWideWidgets = defaults.stringArray(forKey: Key.controlCenterWideWidgets) ?? []
         monitorSamplingInterval = defaults.object(forKey: Key.monitorSamplingInterval) as? Int ?? 2
         monitorTimeRange = TimeRange(rawValue: defaults.string(forKey: Key.monitorTimeRange) ?? "") ?? .lastTenMinutes
         monitorViewMode = MonitorViewMode(rawValue: defaults.string(forKey: Key.monitorViewMode) ?? "") ?? .list
@@ -621,6 +628,7 @@ final class AppSettings {
         ipfixExportPort = defaults.object(forKey: Key.ipfixExportPort) as? Int ?? 4739
         securityAdminForGlobalRules = defaults.object(forKey: Key.securityAdminForGlobalRules) as? Bool ?? false
         monitorShowOtherUsers = defaults.object(forKey: Key.monitorShowOtherUsers) as? Bool ?? true
+        monitorShowNetworkExtensions = defaults.object(forKey: Key.monitorShowNetworkExtensions) as? Bool ?? true
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -690,6 +698,7 @@ final class AppSettings {
         monitorCapacity = 50_000
         monitorColoredGraph = true
         controlCenterWidgets = ControlCenterWidget.defaults.map(\.rawValue)
+        controlCenterWideWidgets = []
         monitorSamplingInterval = 2
         monitorTimeRange = .lastTenMinutes
         monitorViewMode = .list
@@ -717,6 +726,7 @@ final class AppSettings {
         ipfixExportPort = 4739
         securityAdminForGlobalRules = false
         monitorShowOtherUsers = true
+        monitorShowNetworkExtensions = true
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

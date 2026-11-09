@@ -670,6 +670,7 @@ struct MonitorSidebarHeader: View {
                     .disabled(settings.monitorHiddenProcesses.isEmpty)
                 Divider()
                 Toggle(settings.t(.monitorShowOtherUsers), systemImage: "person.2", isOn: $settings.monitorShowOtherUsers)
+                Toggle(settings.t(.monitorShowNetworkExtensions), systemImage: "puzzlepiece.extension", isOn: $settings.monitorShowNetworkExtensions)
                 Toggle(settings.t(.monitorFavoritesOnly), systemImage: "star", isOn: Binding(get: { model.monitorFavoritesOnly }, set: { model.monitorFavoritesOnly = $0 }))
                 Toggle(settings.t(.monitorFlaggedOnly), systemImage: "flag", isOn: Binding(get: { model.monitorFlaggedOnly }, set: { model.monitorFlaggedOnly = $0 }))
             } label: {
@@ -752,6 +753,13 @@ struct ConnectionRow: View {
                     }
                     if let organization = model.organization(for: record.remoteAddress) {
                         Chip(text: organization.name, systemImage: "building.2")
+                    }
+                    if record.process.isSimulator {
+                        Chip(text: settings.t(.chipSimulator), systemImage: "iphone")
+                    } else if record.process.isNetworkExtension {
+                        Chip(text: settings.t(.chipNetworkExtension), systemImage: "puzzlepiece.extension")
+                    } else if record.process.isAppExtension {
+                        Chip(text: settings.t(.chipAppExtension), systemImage: "puzzlepiece")
                     }
                     if let list = model.flaggingList(for: record) {
                         Chip(text: settings.t(.monitorFlagged, list.name), systemImage: "flag.fill", tint: Theme.deny)

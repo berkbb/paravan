@@ -49,6 +49,13 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     /// Takımsız, Apple dışı imza (ad-hoc ya da kendinden imzalı).
     public var isAdHocSigned: Bool { !(signingIdentifier ?? "").isEmpty && teamIdentifier == nil && !isAppleSystem }
 
+    /// Ağ sistem uzantısı (VPN, içerik süzgeci): trafiği uygulamalarla iki kez sayılabilir.
+    public var isNetworkExtension: Bool { path.contains(".systemextension/") }
+    /// Uygulama uzantısı (`.appex`: paylaşma, widget, Safari uzantısı …).
+    public var isAppExtension: Bool { path.contains(".appex/") }
+    /// Xcode simülatöründe çalışan süreç.
+    public var isSimulator: Bool { path.contains("/CoreSimulator/") || path.contains("/Developer/Platforms/iPhoneSimulator.platform/") }
+
     public var isAnyProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && !isAppleSystem }
     public var isAnyAppleProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && isAppleSystem }
 

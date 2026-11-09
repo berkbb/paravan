@@ -99,18 +99,11 @@ Do first, in this order: the high-value subset of A1–A6 (alert: helper and own
 
 ### C. Multi-user Macs (low value for Paravan)
 
-- [ ] Process owner classes Me / System / Anyone with "Allow Global Rule Editing" for rules that affect all users.
-- [ ] "Hide my connections from other users"; "Show Connections of Other Users" view option.
-- [ ] Block simulated user input (GUI scripting) in alerts and notify about ignored input.
-- [ ] Restore with user-ID mapping on the command line.
+- [ ] Block simulated user input (GUI scripting) in alerts and notify about ignored input (in the agreed short plan).
 
 ### D. Deliberately different or low value (only on request)
 
-- [ ] Resize widgets by dragging, drag-and-drop widget editor, widget click menus.
-- [ ] Detach the Control Center by dragging a handle; re-attach by clicking the menu bar icon.
-- [ ] Map cluster symbols and a placeholder location for unknown servers.
-- [ ] License agreement step on first launch (Paravan is GPL).
-- [ ] Bundled Internet Access Policies for Apple apps and system processes (a curated database).
-- [ ] Separate "Show Network Extensions" monitor option and app-group rows for Xcode simulators (`/simulator` code IDs).
+- [ ] Map cluster symbols when zoomed out (in the agreed short plan).
+- [ ] Bundled Internet Access Policies for the ~30 most common Apple apps and system processes (in the agreed short plan).
 
 _All post-v1.0 milestones from the original list are delivered in the Unreleased section of `CHANGELOG.md` (signature-change tracking, local-port incoming rules and listening sockets, per-rule notification and sound, hidden processes, redundancy analysis, encrypted traffic history, minimized alerts and the alert queue). Add new items here._

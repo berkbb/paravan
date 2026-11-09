@@ -686,6 +686,40 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.settings.operationMode == .alert)
     }
 
+    @Test func widgetLayoutPlaceholderLocationAndProcessKinds() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.controlCenterWidgets = [.openConnections, .denied24h, .blocked24h, .suggestions]
+        #expect(model.widgetRows.map(\.count) == [3, 1])
+        model.toggleWidgetWidth(.denied24h)
+        #expect(model.isWide(.denied24h) && model.widgetRows == [[.openConnections, .denied24h], [.blocked24h, .suggestions]])
+        model.moveWidget(.suggestions, before: .openConnections)
+        #expect(model.controlCenterWidgets.first == .suggestions)
+        model.moveWidget(.trafficRatio, before: .blocked24h)
+        #expect(model.controlCenterWidgets.contains(.trafficRatio))
+
+        // Konumu bilinmeyen herkese açık adres yer tutucuya, özel adres hiçbir yere düşmez.
+        if model.countryCode(for: "1.2.3.4") == nil {
+            #expect(model.mapLocation(for: "1.2.3.4")?.key == MapLocation.unknownKey)
+            #expect(model.mapTitle(model.mapLocation(for: "1.2.3.4")!) == model.t(.mapUnknownLocation))
+        }
+        #expect(model.mapLocation(for: "192.0.2.1") == nil)
+
+        let vpn = ProcessIdentity(path: "/Applications/VPN.app/Contents/Library/SystemExtensions/x.systemextension/Contents/MacOS/x", displayName: "VPN")
+        let sim = ProcessIdentity(path: "/Users/u/Library/Developer/CoreSimulator/Devices/A/data/App.app/App", displayName: "App")
+        #expect(vpn.isNetworkExtension && !vpn.isSimulator && sim.isSimulator)
+        var record = sampleRecord("Plain")
+        record.process = vpn
+        model.connections.upsert(record)
+        model.settings.monitorShowNetworkExtensions = false
+        #expect(!model.visibleConnections.contains { $0.process.isNetworkExtension })
+        model.settings.monitorShowNetworkExtensions = true
+        #expect(model.visibleConnections.contains { $0.process.isNetworkExtension })
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

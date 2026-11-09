@@ -1114,3 +1114,16 @@
 "monitorShowOtherUsers" = "Diğer Kullanıcıların Bağlantılarını Göster";
 "cliQuitAppFirst" = "Geri yüklemeden önce Paravan'dan çıkın; kapanırken kural dosyasının üzerine yazardı.";
 "cliRestored" = "%ld kural geri yüklendi; önceki kurallar yedeklendi.";
+"ccWiden" = "Genişlet";
+"ccNarrow" = "Daralt";
+"ccOpenWidget" = "İlgili Kayıtları Göster";
+"ccRemoveWidget" = "Kutuyu Kaldır";
+"ccVersionLine" = "Paravan %@";
+"ccDragToDetach" = "Control Center'ı kendi penceresinde açmak için sürükleyin; yeniden menüye takmak için menü çubuğu simgesine tıklayın.";
+"mapUnknownLocation" = "Bilinmeyen konum";
+"setupLicenseTitle" = "Özgür yazılım";
+"setupLicenseBody" = "Paravan, GNU Genel Kamu Lisansı v3.0 ile dağıtılan özgür bir yazılımdır: kullanabilir, inceleyebilir, paylaşabilir ve değiştirebilirsiniz. Lisans ücreti, hesap ya da telemetri yoktur ve hiçbir garanti verilmez. Kullanmak için bir şeyi kabul etmeniz gerekmez; metinlerin tamamı aşağıdadır.";
+"monitorShowNetworkExtensions" = "Ağ Uzantılarını Göster";
+"chipSimulator" = "Simülatör";
+"chipNetworkExtension" = "Ağ uzantısı";
+"chipAppExtension" = "Uygulama uzantısı";

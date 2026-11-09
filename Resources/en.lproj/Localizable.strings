@@ -1114,3 +1114,16 @@
 "monitorShowOtherUsers" = "Show Connections of Other Users";
 "cliQuitAppFirst" = "Quit Paravan before restoring; it would overwrite the rule file when it quits.";
 "cliRestored" = "Restored %ld rules; the previous rules were backed up.";
+"ccWiden" = "Make Wide";
+"ccNarrow" = "Make Narrow";
+"ccOpenWidget" = "Show Related Items";
+"ccRemoveWidget" = "Remove Widget";
+"ccVersionLine" = "Paravan %@";
+"ccDragToDetach" = "Drag to open the Control Center in its own window; click the menu bar icon to attach it again.";
+"mapUnknownLocation" = "Unknown location";
+"setupLicenseTitle" = "Free software";
+"setupLicenseBody" = "Paravan is free software under the GNU General Public License v3.0: you may use, study, share and change it. It has no licence fee, no account and no telemetry, and it comes without any warranty. You do not need to accept anything to use it; the full texts are below.";
+"monitorShowNetworkExtensions" = "Show Network Extensions";
+"chipSimulator" = "Simulator";
+"chipNetworkExtension" = "Network extension";
+"chipAppExtension" = "App extension";

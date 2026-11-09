@@ -220,6 +220,44 @@ extension AppModel {
         controlCenterWidgets = list
     }
 
+    func isWide(_ widget: ControlCenterWidget) -> Bool { settings.controlCenterWideWidgets.contains(widget.rawValue) }
+
+    func toggleWidgetWidth(_ widget: ControlCenterWidget) {
+        if let index = settings.controlCenterWideWidgets.firstIndex(of: widget.rawValue) {
+            settings.controlCenterWideWidgets.remove(at: index)
+        } else {
+            settings.controlCenterWideWidgets.append(widget.rawValue)
+        }
+    }
+
+    /// Kutular üç sütuna sırayla yerleşir; geniş kutu iki sütun kaplar ve sığmazsa yeni satıra geçer.
+    var widgetRows: [[ControlCenterWidget]] {
+        var rows: [[ControlCenterWidget]] = []
+        var current: [ControlCenterWidget] = []
+        var used = 0
+        for widget in controlCenterWidgets {
+            let width = isWide(widget) ? 2 : 1
+            if used + width > 3 {
+                rows.append(current)
+                current = []
+                used = 0
+            }
+            current.append(widget)
+            used += width
+        }
+        if !current.isEmpty { rows.append(current) }
+        return rows
+    }
+
+    /// Sürükle-bırak: kutu, bırakıldığı kutunun önüne taşınır (listede yoksa eklenir).
+    func moveWidget(_ widget: ControlCenterWidget, before target: ControlCenterWidget) {
+        guard widget != target else { return }
+        var list = controlCenterWidgets.filter { $0 != widget }
+        let index = list.firstIndex(of: target) ?? list.count
+        list.insert(widget, at: index)
+        controlCenterWidgets = list
+    }
+
     func moveWidget(_ widget: ControlCenterWidget, by offset: Int) {
         var list = controlCenterWidgets
         guard let index = list.firstIndex(of: widget) else { return }

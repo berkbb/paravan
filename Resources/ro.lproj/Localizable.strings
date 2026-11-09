@@ -1114,3 +1114,16 @@
 "monitorShowOtherUsers" = "Afișează conexiunile altor utilizatori";
 "cliQuitAppFirst" = "Închideți Paravan înainte de restaurare; la închidere ar suprascrie fișierul de reguli.";
 "cliRestored" = "Au fost restaurate %ld reguli; regulile anterioare au fost salvate.";
+"ccWiden" = "Lățește";
+"ccNarrow" = "Îngustează";
+"ccOpenWidget" = "Afișează elementele asociate";
+"ccRemoveWidget" = "Elimină widgetul";
+"ccVersionLine" = "Paravan %@";
+"ccDragToDetach" = "Trageți pentru a deschide Control Center într-o fereastră proprie; faceți clic pe pictograma din bara de meniu pentru a-l atașa din nou.";
+"mapUnknownLocation" = "Locație necunoscută";
+"setupLicenseTitle" = "Software liber";
+"setupLicenseBody" = "Paravan este software liber, distribuit sub Licența Publică Generală GNU v3.0: îl puteți folosi, studia, distribui și modifica. Nu are taxă de licență, cont sau telemetrie și vine fără nicio garanție. Nu trebuie să acceptați nimic pentru a-l folosi; textele complete sunt mai jos.";
+"monitorShowNetworkExtensions" = "Afișează extensiile de rețea";
+"chipSimulator" = "Simulator";
+"chipNetworkExtension" = "Extensie de rețea";
+"chipAppExtension" = "Extensie de aplicație";

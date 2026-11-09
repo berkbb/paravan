@@ -162,6 +162,10 @@ struct MapLocation: Equatable {
     let city: String?
     let region: String
     let coordinate: Countries.Coordinate
+
+    static let unknownKey = "?unknown"
+    /// Atlas Okyanusu'nun ortası: hiçbir ülkenin üstüne düşmez.
+    static let unknownCoordinate = Countries.Coordinate(latitude: 30, longitude: -40)
 }
 
 extension AppModel {
@@ -223,12 +227,17 @@ extension AppModel {
             let city = place.city.isEmpty ? nil : place.city
             return MapLocation(key: place.key, country: place.country, city: city, region: place.region, coordinate: Countries.Coordinate(latitude: place.latitude, longitude: place.longitude))
         }
-        guard let code = countryCode(for: address), let center = Countries.coordinate(for: code) else { return nil }
+        guard let code = countryCode(for: address), let center = Countries.coordinate(for: code) else {
+            // Konumu bilinmeyen herkese açık sunucular haritadan düşmez: Atlas Okyanusu'nda tek bir yer tutucuda toplanır.
+            guard !address.isEmpty, AddressKind.classify(address) == nil, IPAddress.parse(address) != nil else { return nil }
+            return MapLocation(key: MapLocation.unknownKey, country: "", city: nil, region: "", coordinate: MapLocation.unknownCoordinate)
+        }
         return MapLocation(key: code, country: code, city: nil, region: "", coordinate: center)
     }
 
     /// Düğüm başlığı: "Şehir, Ülke" ya da ülke adı.
     func mapTitle(_ location: MapLocation) -> String {
+        if location.key == MapLocation.unknownKey { return t(.mapUnknownLocation) }
         let country = countryName(location.country)
         guard let city = location.city else { return country }
         return city + ", " + country

@@ -8,6 +8,9 @@ struct StatusMenuView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.dismiss) private var dismiss
     @State private var focus: ClosedRange<Date>?
     /// Ayrı pencerede (menüden ayrılmış) gösteriliyor mu?
     var detached = false
@@ -100,7 +103,37 @@ struct StatusMenuView: View {
             .controlSize(.small)
         }
         .padding(14)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !detached { detachHandle }
+        }
         .frame(width: 340)
+        .onAppear {
+            // Menü çubuğu simgesine tıklanınca ayrılmış pencere kapanır: panel menüye geri takılır.
+            if !detached { dismissWindow(id: WindowID.controlCenter) }
+        }
+    }
+
+    /// Sürüm satırı tutamaktır: sürüklenince panel menüden ayrılıp kendi penceresinde açılır.
+    private var detachHandle: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "line.3.horizontal").font(.caption2)
+            Text(settings.t(.ccVersionLine, AppInfo.version)).font(.caption2)
+        }
+        .foregroundStyle(.tertiary)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 6)
+        .contentShape(Rectangle())
+        .help(settings.t(.ccDragToDetach))
+        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+            guard abs(value.translation.width) > 30 || value.translation.height > 30 else { return }
+            openWindow(id: WindowID.controlCenter)
+            dismiss()
+        })
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: settings.t(.ccDetach)) {
+            openWindow(id: WindowID.controlCenter)
+            dismiss()
+        }
     }
 
     private var statusLine: String {

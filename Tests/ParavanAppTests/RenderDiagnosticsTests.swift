@@ -50,6 +50,11 @@ import Testing
         let alert = Self.render(ConnectionAlertView(flow: FlowDescriptor(process: ProcessIdentity(path: "/Applications/Test.app/Contents/MacOS/Test"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "cdn.example.com", remoteAddress: "203.0.113.5", remotePort: 443)).environment(model).environment(settings), size: NSSize(width: 540, height: 400))
         let adBlocker = Self.render(AdBlockerView().environment(model).environment(settings), size: NSSize(width: 900, height: 700))
         #expect(adBlocker.colors > 6 && adBlocker.fitting.width <= 900)
+        settings.setupCompleted = false
+        // Sihirbaz bir sayfada pencere arka planı üzerinde çizilir; testte o arka plan verilir.
+        let wizard = Self.render(SetupWizardView().environment(model).environment(settings).background(Color(nsColor: .windowBackgroundColor)), size: NSSize(width: 520, height: 400))
+        // Ekran dışı çizim bu görünümü (içinde sayfa sunumu var) boş yakalıyor; burada yalnızca yerleşim denetlenir.
+        #expect(wizard.fitting.width <= 520 && wizard.fitting.height > 150)
         let ring = Self.render(TrafficRing(bytesIn: 300, bytesOut: 100).environment(settings).frame(width: 60, height: 60), size: NSSize(width: 60, height: 60))
         #expect(ring.colors > 3)
         model.controlCenterWidgets = [.trafficRatio, .sent24h]

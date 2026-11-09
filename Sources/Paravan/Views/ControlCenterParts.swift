@@ -22,6 +22,10 @@ struct ControlCenterWidgets: View {
                         .toggleStyle(.checkbox)
                         Spacer()
                         if shown {
+                            Button { model.toggleWidgetWidth(widget) } label: {
+                                Image(systemName: model.isWide(widget) ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                            }
+                            .help(settings.t(model.isWide(widget) ? .ccNarrow : .ccWiden)).accessibilityLabel(settings.t(model.isWide(widget) ? .ccNarrow : .ccWiden))
                             Button { model.moveWidget(widget, by: -1) } label: { Image(systemName: "chevron.up") }
                                 .help(settings.t(.ccMoveUp)).accessibilityLabel(settings.t(.ccMoveUp))
                             Button { model.moveWidget(widget, by: 1) } label: { Image(systemName: "chevron.down") }
@@ -29,26 +33,25 @@ struct ControlCenterWidgets: View {
                         }
                     }
                     .buttonStyle(.borderless)
+                    // Satırlar sürüklenerek de sıralanabilir.
+                    .draggable(widget.rawValue)
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let raw = items.first, let dragged = ControlCenterWidget(rawValue: raw) else { return false }
+                        model.moveWidget(dragged, before: widget)
+                        return true
+                    }
                 }
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(model.controlCenterWidgets) { widget in
-                        Button { model.openWidget(widget) } label: {
-                            if widget == .trafficRatio {
-                                let total = model.traffic(since: Date().addingTimeInterval(-AppModel.widgetWindow))
-                                VStack(spacing: 4) {
-                                    TrafficRing(bytesIn: total.received, bytesOut: total.sent, lineWidth: 6).frame(width: 44, height: 44)
-                                    Text(model.widgetTitle(widget)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(8)
-                                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                            } else {
-                                StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
+                // Üç sütunlu ızgara: geniş kutu iki sütun kaplar; satırlar sırayla doldurulur.
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    ForEach(Array(model.widgetRows.enumerated()), id: \.offset) { _, row in
+                        GridRow {
+                            ForEach(row, id: \.self) { widget in
+                                tile(widget).gridCellColumns(model.isWide(widget) ? 2 : 1)
                             }
+                            let used = row.reduce(0) { $0 + (model.isWide($1) ? 2 : 1) }
+                            if used < 3 { Color.clear.frame(height: 1).gridCellColumns(3 - used) }
                         }
-                        .buttonStyle(.plain)
-                        .help(model.widgetTitle(widget))
                     }
                 }
             }
@@ -58,6 +61,32 @@ struct ControlCenterWidgets: View {
                     .buttonStyle(.borderless)
                     .font(.caption)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ widget: ControlCenterWidget) -> some View {
+        Button { model.openWidget(widget) } label: {
+            if widget == .trafficRatio {
+                let total = model.traffic(since: Date().addingTimeInterval(-AppModel.widgetWindow))
+                VStack(spacing: 4) {
+                    TrafficRing(bytesIn: total.received, bytesOut: total.sent, lineWidth: 6).frame(width: 44, height: 44)
+                    Text(model.widgetTitle(widget)).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            } else {
+                StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
+            }
+        }
+        .buttonStyle(.plain)
+        .help(model.widgetTitle(widget))
+        .contextMenu {
+            Button(settings.t(.ccOpenWidget)) { model.openWidget(widget) }
+            Button(settings.t(model.isWide(widget) ? .ccNarrow : .ccWiden)) { model.toggleWidgetWidth(widget) }
+            Divider()
+            Button(settings.t(.ccRemoveWidget), role: .destructive) { model.toggleWidget(widget) }
         }
     }
 

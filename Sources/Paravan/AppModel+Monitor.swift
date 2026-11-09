@@ -142,6 +142,7 @@ extension AppModel {
             filtered = filtered.filter { $0.startedAt <= range.upperBound && ($0.endedAt ?? Date()) >= range.lowerBound }
         }
         if monitorFavoritesOnly { filtered = filtered.filter(isFavorite) }
+        if !settings.monitorShowNetworkExtensions { filtered = filtered.filter { !$0.process.isNetworkExtension } }
         // Başka kullanıcıların süreçleri (kullanıcısı bilinen ve bu kullanıcı olmayan kayıtlar) istenirse gizlenir.
         if !settings.monitorShowOtherUsers {
             let me = NSUserName()

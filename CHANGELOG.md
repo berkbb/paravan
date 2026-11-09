@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Ad Blocker page:** blocklists have their own sidebar page (toggle all lists, entries, blocked in 24 hours, suggestions, most blocked domains); their entries no longer appear in the rule scopes or counts. Sidebar and settings icons are monochrome. "Run Setup Again…" in Settings › General and the Help menu.
+- **Multi-user Macs:** rules can apply to anyone, to you, to system accounts or to a specific user; rules that affect everyone can require an administrator; "Hide my connections from other users" keeps your connections out of other users' Paravan; the monitor can hide other users' connections; `paravan-cli users` and `restore --map old=new`.
+- **Control Center:** wide widgets, drag to reorder in edit mode, a context menu per widget, and dragging the version line opens the Control Center in its own window (clicking the menu bar icon attaches it again).
+- **Monitor and map:** servers without a known location gather in an "Unknown location" point instead of disappearing; "Show Network Extensions" option; simulator, network-extension and app-extension processes are labelled.
+- **Setup:** the first-launch wizard starts with a short free-software (GPL-3.0) note with the license and notices.
+
 - **Packet counts:** observation mode reads packets from `nettop`; rate pills in the monitor and map show packets per second and the inspector shows sent and received packets.
 - **Sent/received ratio:** a ring in the monitor summary and an optional Control Center widget.
 - **Your own geolocation database:** a MaxMind DB (`.mmdb`) reader; a MaxMind GeoLite2 / GeoIP2 or DB-IP database you downloaded is copied into Paravan's folder and used first for country, city, location and organization.

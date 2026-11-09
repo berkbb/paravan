@@ -9,8 +9,13 @@ struct SetupWizardView: View {
     @State private var step = 0
     @State private var mode: OperationMode = .silentAllow
     @State private var blockAds = true
+    @State private var license: LicenseViewerItem?
 
-    private let stepCount = 3
+    /// İlk açılışta lisans bilgisi de gösterilir; yeniden çalıştırmada atlanır.
+    private var steps: [Step] { settings.setupCompleted ? [.mode, .block, .done] : [.license, .mode, .block, .done] }
+    private var stepCount: Int { steps.count }
+
+    enum Step { case license, mode, block, done }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,10 +25,11 @@ struct SetupWizardView: View {
                 Text(settings.t(.setupStep, step + 1, stepCount)).font(.caption).foregroundStyle(.secondary)
             }
             Group {
-                switch step {
-                case 0: modeStep
-                case 1: blockStep
-                default: doneStep
+                switch steps[min(step, stepCount - 1)] {
+                case .license: licenseStep
+                case .mode: modeStep
+                case .block: blockStep
+                case .done: doneStep
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
@@ -50,6 +56,7 @@ struct SetupWizardView: View {
         .padding(24)
         .frame(width: 520)
         .interactiveDismissDisabled()
+        .sheet(item: $license) { LicenseViewerSheet(item: $0) }
         .onAppear {
             // Yeniden çalıştırmada seçimler şimdiki ayarlardan başlar.
             if settings.setupCompleted {
@@ -58,6 +65,23 @@ struct SetupWizardView: View {
             }
         }
         .accessibilityIdentifier("paravan.setup")
+    }
+
+    /// Lisans bilgisi: Paravan özgür yazılımdır; kabul gerektirmez, metni okunabilir.
+    private var licenseStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(settings.t(.setupLicenseTitle), systemImage: "checkmark.seal").font(.headline)
+            Text(settings.t(.setupLicenseBody)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(settings.t(.aboutAppLicense)) {
+                    if let text = LicenseDocument.app.text() { license = LicenseViewerItem(document: .app, text: text) }
+                }
+                Button(settings.t(.aboutNotices)) {
+                    if let text = LicenseDocument.notices.text() { license = LicenseViewerItem(document: .notices, text: text) }
+                }
+            }
+            .controlSize(.small)
+        }
     }
 
     private var modeStep: some View {

@@ -216,6 +216,11 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case monitorShowNetworkExtensions, chipSimulator, chipNetworkExtension, chipAppExtension
+    case setupLicenseTitle, setupLicenseBody
+    case mapUnknownLocation
+    case ccVersionLine, ccDragToDetach
+    case ccWiden, ccNarrow, ccOpenWidget, ccRemoveWidget
     case cliQuitAppFirst, cliRestored
     case ownerTitle, ownerAnyone, ownerMe, ownerSystem, ownerOther, ownerGlobalReason, securityAdminGlobal, securityAdminGlobalNote, privacyHideFromOthers, privacyHideFromOthersNote, monitorShowOtherUsers
     case setupRestart, setupRestartHelp
