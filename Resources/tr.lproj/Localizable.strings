@@ -817,3 +817,11 @@
 "mapRouteRepeat" = "×%ld";
 "mapRouteClose" = "Bağlantı Ayrıntılarını Kapat";
 "settingsLockedBanner" = "Ayarlar kilitli. Değiştirmek için Güvenlik bölmesinde düzenlemenin kilidini açın.";
+"appUpdateDownloading" = "Güncelleme indiriliyor…";
+"appUpdateVerified" = "Güncelleme indirildi ve doğrulandı. Kurmak için disk görüntüsünü açın.";
+"appUpdateVerifyFailed" = "İndirilen güncelleme yayımlanan sağlama ya da imzayla eşleşmedi ve silindi.";
+"alertProfileActive" = "“%@” profilinde";
+"alertProfileAll" = "Tüm profillerde";
+"dnsTestResolvedTo" = "%@ olarak çözüldü";
+"dnsIncompleteServer" = "Şifrelemeyi açmadan önce özel DNS sunucusunun adresini girin. Sistem ayarları değiştirilmedi.";
+"dnsTestFailed" = "çözülemedi";

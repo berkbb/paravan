@@ -216,6 +216,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case dnsIncompleteServer, dnsTestFailed
+    case appUpdateDownloading, appUpdateVerified, appUpdateVerifyFailed, alertProfileActive, alertProfileAll, dnsTestResolvedTo
     case settingsLockedBanner
     case mapRouteTitle, mapRouteSummary, mapRouteRepeat, mapRouteClose
     case originIdentityCheck, ruleRevokeDenial, ruleRevokeDenialTitle, ruleRevokeDenialMessage, ruleIdentityDenialHelp, alertModifiedHeadline, alertAcceptModification, alertWildcardSkipped, signatureAdHocFormat

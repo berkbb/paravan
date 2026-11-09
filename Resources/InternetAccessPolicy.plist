@@ -121,7 +121,7 @@
 			<key>Name</key>
 			<string>IAPServiceLocationName</string>
 			<key>Identifier</key>
-			<string>com.apple.locationd</string>
+			<string>com.apple.CoreLocation</string>
 			<key>Purpose</key>
 			<string>IAPServiceLocationPurpose</string>
 		</dict>

@@ -817,3 +817,11 @@
 "mapRouteRepeat" = "×%ld";
 "mapRouteClose" = "Close Connection Details";
 "settingsLockedBanner" = "Settings are locked. Unlock editing in Security to change them.";
+"appUpdateDownloading" = "Downloading the update…";
+"appUpdateVerified" = "Update downloaded and verified. Open the disk image to install it.";
+"appUpdateVerifyFailed" = "The downloaded update did not match its published checksum or signature and was deleted.";
+"alertProfileActive" = "In “%@”";
+"alertProfileAll" = "In all profiles";
+"dnsTestResolvedTo" = "resolved to %@";
+"dnsIncompleteServer" = "Enter the address of the custom DNS server before turning encryption on. The system settings were left unchanged.";
+"dnsTestFailed" = "could not be resolved";

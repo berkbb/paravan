@@ -817,3 +817,11 @@
 "mapRouteRepeat" = "×%ld";
 "mapRouteClose" = "Închide detaliile conexiunii";
 "settingsLockedBanner" = "Configurările sunt blocate. Deblocați editarea în Securitate pentru a le modifica.";
+"appUpdateDownloading" = "Se descarcă actualizarea…";
+"appUpdateVerified" = "Actualizarea a fost descărcată și verificată. Deschideți imaginea de disc pentru instalare.";
+"appUpdateVerifyFailed" = "Actualizarea descărcată nu corespunde sumei de control sau semnăturii publicate și a fost ștearsă.";
+"alertProfileActive" = "În „%@”";
+"alertProfileAll" = "În toate profilurile";
+"dnsTestResolvedTo" = "rezolvat la %@";
+"dnsIncompleteServer" = "Introduceți adresa serverului DNS personalizat înainte de a activa criptarea. Configurările sistemului nu au fost modificate.";
+"dnsTestFailed" = "nu a putut fi rezolvat";
