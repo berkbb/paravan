@@ -951,3 +951,5 @@
 "ccFocus" = "Focus: hover over the chart to see who caused a peak (⌘ 30 s, ⌥ 50 s, ⌥⌘ 5 min); click to analyze it in the monitor.";
 "ccFocusTitle" = "Traffic in the Selected Interval";
 "toastImportedSkipped" = "Imported %1$ld rules; %2$ld could not be converted.";
+"managedBanner" = "Some settings are managed by your organization with a configuration profile.";
+"managedSettingToast" = "Managed by your organization";

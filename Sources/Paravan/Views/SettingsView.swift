@@ -139,6 +139,9 @@ private struct GeneralSettingsView: View {
         @Bindable var settings = settings
         SettingsPane(title: settings.t(.settingsGeneral), subtitle: settings.t(.settingsNetworkFilterNote), systemImage: "gearshape", tint: Theme.outbound) {
             Form {
+                if !model.managed.isEmpty {
+                    Label(settings.t(.managedBanner), systemImage: "building.2").font(.callout).foregroundStyle(.secondary)
+                }
                 Section {
                     if model.extensionStatus.isRunning || model.extensionStatus == .installedDisabled {
                         Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) {
@@ -551,11 +554,13 @@ private struct SecuritySettingsView: View {
                 Section(settings.t(.settingsSecurityOther)) {
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle(settings.t(.securityDenyUnsigned), isOn: $settings.securityDenyUnsigned)
+                            .disabled(model.managed.isManaged(ManagedConfiguration.denyUnsigned))
                             .onChange(of: settings.securityDenyUnsigned) { model.pushConfiguration() }
                         Text(settings.t(.securityDenyUnsignedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)
+                            .disabled(model.managed.isManaged(ManagedConfiguration.verifyServerNames))
                             .onChange(of: settings.securityVerifyServerNames) { model.pushConfiguration() }
                         Text(settings.t(.securityVerifyNamesNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }

@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored var revocationChecked: Set<String> = []
     var revokedPaths: Set<String> = []
     @ObservationIgnored var lockMarker = EditingLockMarker()
+    /// Yapılandırma profiliyle zorunlu kılınan ayarlar (MDM).
+    var managed = ManagedConfiguration(forcedKeys: [], ruleGroupURLs: [])
     /// Okunan bağlantı açıklamaları (yol + dil → politika ya da yok).
     @ObservationIgnored var accessPolicyCache: [String: InternetAccessPolicy?] = [:]
     /// Düzenleme kilidinin yönetici korumalı işareti var mı?
@@ -161,6 +163,7 @@ final class AppModel {
         lockMarkerPresent = store.fileURL == RuleStore.defaultURL && lockMarker.isPresent
         editingLock = settings.securityLockEditing || lockMarkerPresent ? .locked : .unlocked
         loadDocument()
+        applyManagedConfiguration(ManagedConfiguration(defaults: settings.defaults))
         signatureTracker = signatureStore.load()
         signatureChanges = signatureTracker.changes
     }
@@ -291,6 +294,11 @@ final class AppModel {
     /// Kilidi açmak için yönetici kimlik doğrulaması (Touch ID ya da parola).
     func unlockEditing(untilQuit: Bool) async {
         guard editingLock == .locked else { return }
+        // Kuruluş kilidi zorunlu kıldıysa yalnızca bu oturum için açılabilir.
+        if !untilQuit, managed.isManaged(ManagedConfiguration.lockEditing), settings.securityLockEditing {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
         // Kalıcı açma, korumalı işareti siler: yönetici parolası penceresinin kendisi kimlik doğrulamasıdır.
         if !untilQuit, lockMarkerPresent {
             guard await runAsAdministrator(lockMarker.removeCommand, failure: .securityLockFailed) != nil else { return }

@@ -48,6 +48,8 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Identity and conditions:** per-rule identity level, helper-process (via) and user conditions, and explanations for unsigned, broken, library-invalidated, revoked, developer and unreadable programs.
 - **Housekeeping:** first-launch wizard, unused-rule cleanup, expired temporary rules kept as suggestions, known networks with per-profile operation mode, and daily automatic backups (plus one before every restore).
 - **Command-line tool:** `Paravan.app/Contents/MacOS/paravan-cli` lists rules, tests a connection (`check --app … --host … --port …`, exit code 0 allow / 1 deny / 2 no rule), backs up and exports.
+- **Context for decisions:** apps' own Internet Access Policy explanations, warnings for translocated apps, look-alike domains and suspicious signatures, and Control Center widgets with a focus frame and a detachable window.
+- **Interoperability and management:** import JSON rule groups from other firewalls, and manage settings and rule groups with a configuration profile (see `Support/ManagedConfiguration-Example.mobileconfig`); the editing lock is protected by an administrator-only marker.
 - **Trilingual Localization:** 100% native Turkish (default), English and Romanian tables with 1:1 key parity, enforced by tests.
 - **Console-style Log Window** (⌥⌘L) mirroring events to Apple Unified Logging (`com.babadogantech.paravan`) and `~/Library/Logs/Paravan/Paravan.log`.
 - **Finder services:** "Block Internet Access with Paravan" and "Show Connections in Paravan" on application bundles; dropping an app on the rules window creates a deny rule.

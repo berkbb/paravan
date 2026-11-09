@@ -54,6 +54,10 @@ extension AppModel {
 
     /// Ayarlar › Genel: ağ süzgeci anahtarı. Uzantı yüklüyse yapılandırma açılıp kapatılır.
     func setFilterEnabled(_ enabled: Bool) {
+        guard !managed.isManaged(ManagedConfiguration.filterEnabled) else {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
         settings.filterEnabled = enabled
         log.info(.filter, "Network filter turned \(enabled ? "on" : "off")")
         Task {
@@ -69,6 +73,10 @@ extension AppModel {
     }
 
     func setOperationMode(_ mode: OperationMode) {
+        guard !managed.isManaged(ManagedConfiguration.operationMode) else {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
         settings.operationMode = mode
         log.info(.filter, "Operation mode: \(mode.rawValue)")
         pushConfiguration()

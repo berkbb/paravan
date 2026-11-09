@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Developer explanations (Internet Access Policy):** Paravan reads the `InternetAccessPolicy.plist` that apps ship (with localized strings, nested XPC services, frameworks and plug-ins, and single executables with an embedded Info.plist) and shows what a connection is for and what happens if it is denied, in the alert, the monitor inspector and the rule inspector. Only correctly signed apps are trusted; nothing is downloaded.
+- **More alert warnings:** App Translocation, international (look-alike) domain names with their Punycode form, ad-hoc signatures, certificate chains that do not lead to Apple, and processes that ended before their signature could be examined.
+- **Control Center widgets:** choose and order counters (open connections, denied / blocked by lists / traffic / sent / received in the last 24 hours, traffic rate, suggestions, unapproved rules); clicking a widget opens the related connections or rules. A focus frame on the traffic chart (⌘ 30 s, ⌥ 50 s, ⌥⌘ 5 min) lists the processes of that interval and opens it in the monitor, and the Control Center can be opened in its own window.
+- **Rule group import:** the JSON rule group format used by other firewalls (`rules` with process paths or code IDs, `via`, `remote-*`, ports, protocol, priority, plus the short `denied-remote-*` lists) can be imported and subscribed to as a remote rule group.
+- **Managed deployment:** a configuration profile (`Support/ManagedConfiguration-Example.mobileconfig`) can force the operation mode, the filter, the editing lock, unsigned-process denial and server-name verification, and distribute rule groups that users cannot remove or turn off.
+
+### Fixed
+- **Security:** the editing lock is backed by a root-owned marker (`/Library/Application Support/Paravan/editing-lock`) that only an administrator can remove, so it can no longer be turned off with `defaults write`.
+
 - **Control Center:** the status menu lists the busiest processes with five-minute Allow/Deny buttons and a countdown badge for temporary rules, and the recently denied connections grouped by process with actions (allow for five minutes, show the rules, show the blocklist entry, copy).
 - **Alert keyboard shortcuts:** 1/F allow, 2/→ and 3/← deny, 0 allow once, Q deny once, R/L/O choose the lifetime, ↑/↓/S step the scope, P priority, 4/5 five-minute decisions, ⌘M minimize; armed only after the alert has been visible briefly.
 - **Connection log and long-term chart:** a live connection log (⌘G) in the monitor, and a traffic chart that keeps minute buckets for up to 30 days; dragging across the chart selects a time range that filters the list and the map.

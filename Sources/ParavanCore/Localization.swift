@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case managedBanner, managedSettingToast
     case toastImportedSkipped
     case widgetDenied24h, widgetShadowDenied24h, widgetBlocked24h, widgetTraffic24h, widgetSent24h, widgetReceived24h, widgetRate, widgetUnapproved, ccEditWidgets, ccDoneEditing, ccMoveUp, ccMoveDown, ccDetach, ccWindowTitle, ccFocus, ccFocusTitle
     case problemAdHoc, problemNotAppleRoot, problemProcessEnded, warningTranslocated, warningInternationalDomain

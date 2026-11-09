@@ -381,7 +381,7 @@ final class AppSettings {
         ]
     }
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private(set) var defaults: UserDefaults
     @ObservationIgnored let strings: StringTable
 
     var language: AppLanguage {

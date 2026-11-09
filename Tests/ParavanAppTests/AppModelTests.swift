@@ -334,6 +334,29 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
             #expect(hosting.fittingSize.width >= 0)
         }
     }
+
+    @Test func managedConfigurationLocksSettingsAndRuleGroups() throws {
+        let (model, defaults, folder) = try makeModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let url = URL(string: "https://example.com/group.json")!
+        model.applyManagedConfiguration(ManagedConfiguration(forcedKeys: [ManagedConfiguration.operationMode, ManagedConfiguration.ruleGroups], ruleGroupURLs: [url]))
+        let before = model.settings.operationMode
+        model.setOperationMode(before == .alert ? .silentDeny : .alert)
+        #expect(model.settings.operationMode == before)
+        let managedList = try #require(model.blocklists.first { $0.url == url })
+        #expect(managedList.isManaged)
+        model.removeBlocklist(managedList.id)
+        model.setBlocklistEnabled(false, managedList.id)
+        #expect(model.blocklists.first { $0.url == url }?.isEnabled == true)
+        // Profil artık listeyi dağıtmıyor: liste kaldırılır.
+        model.applyManagedConfiguration(ManagedConfiguration(forcedKeys: [], ruleGroupURLs: []))
+        #expect(model.blocklists.contains { $0.url == url })
+        model.applyManagedConfiguration(ManagedConfiguration(forcedKeys: [ManagedConfiguration.ruleGroups], ruleGroupURLs: []))
+        #expect(!model.blocklists.contains { $0.url == url })
+    }
 }
 
 private func identityFor(_ name: String) -> ProcessIdentity {

@@ -46,12 +46,15 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     /// Kullanıcının kapattığı girdiler (alan adı, ana makine ya da adres; yanlış alarmlar). Güncellemede ve liste
     /// açılıp kapanınca kapalı kalırlar.
     public var disabledEntries: [String]
+    /// Kuruluşun yapılandırma profiliyle (MDM) dağıttığı liste: kullanıcı kaldıramaz ve kapatamaz.
+    public var isManaged: Bool
 
     public init(
         id: UUID = UUID(), name: String, url: URL, format: Format = .automatic, updateInterval: UpdateInterval = .weekly,
         isEnabled: Bool = true, lastUpdated: Date? = nil, lastError: String? = nil, entryCount: Int = 0, isRuleGroup: Bool = false,
-        isBuiltin: Bool = false, disabledEntries: [String] = []
+        isBuiltin: Bool = false, disabledEntries: [String] = [], isManaged: Bool = false
     ) {
+        self.isManaged = isManaged
         self.id = id
         self.name = name
         self.url = url
@@ -67,7 +70,7 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, url, format, updateInterval, isEnabled, lastUpdated, lastError, entryCount, isRuleGroup, isBuiltin, disabledEntries
+        case id, name, url, format, updateInterval, isEnabled, lastUpdated, lastError, entryCount, isRuleGroup, isBuiltin, disabledEntries, isManaged
     }
 
     /// Eski belgelerde bulunmayan alanlar varsayılanlarını alır.
@@ -85,6 +88,7 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
         isRuleGroup = try container.decodeIfPresent(Bool.self, forKey: .isRuleGroup) ?? false
         isBuiltin = try container.decodeIfPresent(Bool.self, forKey: .isBuiltin) ?? false
         disabledEntries = try container.decodeIfPresent([String].self, forKey: .disabledEntries) ?? []
+        isManaged = try container.decodeIfPresent(Bool.self, forKey: .isManaged) ?? false
     }
 
     /// Engel listesi kuralının girdisi (kapatma listesindeki anahtar): alan adı, ana makine ya da adres.

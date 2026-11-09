@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Example configuration profile for Paravan. Deploy it with an MDM solution; values set here are forced and
+     cannot be changed in the app. Remove the keys you do not want to manage. -->
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadType</key><string>com.babadogantech.paravan</string>
+			<key>PayloadIdentifier</key><string>com.example.paravan.settings</string>
+			<key>PayloadUUID</key><string>6E0B0C66-2C5B-4E8C-9C6B-2B7B8F0E4A11</string>
+			<key>PayloadVersion</key><integer>1</integer>
+			<!-- alert, silentAllow or silentDeny -->
+			<key>operationMode</key><string>alert</string>
+			<key>filterEnabled</key><true/>
+			<key>securityLockEditing</key><true/>
+			<key>securityDenyUnsigned</key><true/>
+			<key>securityVerifyServerNames</key><true/>
+			<!-- https rule groups or blocklists that users cannot remove or turn off -->
+			<key>ManagedRuleGroups</key>
+			<array>
+				<string>https://example.com/paravan/company-rules.json</string>
+			</array>
+		</dict>
+	</array>
+	<key>PayloadDisplayName</key><string>Paravan Settings</string>
+	<key>PayloadIdentifier</key><string>com.example.paravan</string>
+	<key>PayloadScope</key><string>System</string>
+	<key>PayloadType</key><string>Configuration</string>
+	<key>PayloadUUID</key><string>0D3F4C2A-8B1E-4E55-A7C2-5D6E7F809A12</string>
+	<key>PayloadVersion</key><integer>1</integer>
+</dict>
+</plist>

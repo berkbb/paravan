@@ -43,3 +43,14 @@ import Testing
         #expect(BlocklistParser.parse(json, format: .automatic).rules.count == 8)
     }
 }
+
+@Suite struct ManagedConfigurationTests {
+    @Test func reconcileAddsAdoptsAndRemovesManagedLists() {
+        let a = URL(string: "https://example.com/a.json")!, b = URL(string: "https://example.com/b.json")!
+        var lists = [Blocklist(name: "Mine", url: a, isEnabled: false), Blocklist(name: "Old", url: URL(string: "https://old.example/x")!, isManaged: true)]
+        let result = ManagedConfiguration(forcedKeys: [ManagedConfiguration.ruleGroups], ruleGroupURLs: [a, b]).reconcile(&lists)
+        #expect(result.added == 1 && result.removed.count == 1)
+        #expect(lists.map(\.url) == [a, b] && lists.allSatisfy { $0.isManaged && $0.isEnabled })
+        #expect(ManagedConfiguration(defaults: .standard).ruleGroupURLs.isEmpty)
+    }
+}

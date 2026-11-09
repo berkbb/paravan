@@ -28,8 +28,26 @@ extension AppModel {
         Task { await updateBlocklist(fresh.id) }
     }
 
+    /// Yapılandırma profilindeki kural gruplarını listeye uydurur (açılışta).
+    func applyManagedConfiguration(_ configuration: ManagedConfiguration) {
+        managed = configuration
+        guard !configuration.isEmpty else { return }
+        var lists = blocklists
+        let result = configuration.reconcile(&lists)
+        if result.added > 0 || !result.removed.isEmpty || lists != blocklists {
+            blocklists = lists
+            rules.removeAll { $0.groupID.map(result.removed.contains) == true }
+            documentChanged()
+        }
+        log.info(.rules, "Managed configuration: \(configuration.forcedKeys.count) forced setting(s), \(configuration.ruleGroupURLs.count) rule group(s)")
+    }
+
     func removeBlocklist(_ id: UUID) {
         guard requireEditing() else { return }
+        guard blocklists.first(where: { $0.id == id })?.isManaged != true else {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
         blocklists.removeAll { $0.id == id }
         rules.removeAll { $0.groupID == id }
         if case .blocklist(let selected) = selectedSection, selected == id { selectedSection = .allRules }
@@ -39,6 +57,10 @@ extension AppModel {
 
     func setBlocklistEnabled(_ enabled: Bool, _ id: UUID) {
         guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+        guard !blocklists[index].isManaged else {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
         blocklists[index].isEnabled = enabled
         // Kullanıcının kapattığı girdiler liste açılınca da kapalı kalır.
         let disabled = Set(blocklists[index].disabledEntries)
