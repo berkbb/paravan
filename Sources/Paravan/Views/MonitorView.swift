@@ -362,6 +362,7 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorDirection), settings.t(record.direction == .outgoing ? .directionOutgoing : record.direction == .incoming ? .directionIncoming : .directionAny))
                 if let host = record.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), record.remoteAddress)
+                if let kind = model.addressKindText(for: record.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }
                 if let code = model.countryCode(for: record.remoteAddress) { row(settings.t(.inspectorCountry), Countries.flag(code) + " " + model.countryName(code)) }
                 if let place = model.place(for: record.remoteAddress), !place.city.isEmpty {
                     row(settings.t(.inspectorCity), place.region.isEmpty ? place.city : place.city + ", " + place.region)
@@ -384,7 +385,7 @@ struct MonitorSummaryView: View {
                     Text(model.problemText(problem)).font(.caption).foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost).enumerated()), id: \.offset) { _, warning in
+                ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost, address: record.remoteAddress).enumerated()), id: \.offset) { _, warning in
                     Text(model.warningText(warning)).font(.caption).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -272,7 +272,7 @@ struct ConnectionAlertView: View {
                             .foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost).enumerated()), id: \.offset) { _, warning in
+                    ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost, address: flow.remoteAddress).enumerated()), id: \.offset) { _, warning in
                         Label(model.warningText(warning), systemImage: "exclamationmark.bubble")
                             .font(.caption)
                             .foregroundStyle(Theme.caution)
@@ -423,6 +423,7 @@ struct ConnectionAlertView: View {
                 row(settings.t(.inspectorPID), String(flow.pid))
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
+                if let kind = model.addressKindText(for: flow.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }
                 if let organization = model.organization(for: flow.remoteAddress) { row(settings.t(.inspectorOrganization), organization.label) }
                 if flow.remoteHost == nil, let name = model.reverseName(for: flow.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 row(settings.t(.columnPort), flow.remotePort.map(String.init) ?? "–")

@@ -8,9 +8,12 @@ public enum AlertWarning: Equatable, Sendable {
     case translocated
     /// Alan adı uluslararası karakterler içeriyor; iki biçimi de gösterilir.
     case internationalizedDomain(unicode: String, ascii: String)
+    /// Karşı uç internette görülmemesi gereken özel bir adres (belgelendirme, deneme, ayrılmış …).
+    case unusualAddress(address: String, kind: AddressKind, range: String)
 
-    public static func warnings(processPath: String, host: String?) -> [AlertWarning] {
+    public static func warnings(processPath: String, host: String?, address: String = "") -> [AlertWarning] {
         var list: [AlertWarning] = []
+        if let special = AddressKind.classify(address), special.kind.isUnusual { list.append(.unusualAddress(address: address, kind: special.kind, range: special.range)) }
         if isTranslocated(processPath) { list.append(.translocated) }
         if let host, let forms = IDN.forms(of: host) { list.append(.internationalizedDomain(unicode: forms.unicode, ascii: forms.ascii)) }
         return list

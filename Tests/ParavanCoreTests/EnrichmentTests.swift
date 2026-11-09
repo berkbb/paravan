@@ -128,3 +128,16 @@ import Testing
         #expect(ServiceCategory.table.count > 3_000)
     }
 }
+
+@Suite struct AddressKindTests {
+    @Test func classifiesSpecialRangesAndWarnsAboutUnusualOnes() {
+        #expect(AddressKind.classify("100.72.1.1")?.kind == .carrierGradeNAT)
+        #expect(AddressKind.classify("192.0.2.10")?.kind == .documentation)
+        #expect(AddressKind.classify("2001:db8::1")?.range == "2001:db8::/32")
+        #expect(AddressKind.classify("fd12::1")?.kind == .uniqueLocal)
+        #expect(AddressKind.classify("255.255.255.255")?.kind == .broadcast)
+        #expect(AddressKind.classify("93.184.216.34") == nil)
+        #expect(AlertWarning.warnings(processPath: "/x", host: nil, address: "198.18.0.5") == [.unusualAddress(address: "198.18.0.5", kind: .benchmarking, range: "198.18.0.0/15")])
+        #expect(AlertWarning.warnings(processPath: "/x", host: nil, address: "192.168.1.1").isEmpty)
+    }
+}

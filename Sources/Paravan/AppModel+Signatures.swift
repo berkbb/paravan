@@ -225,6 +225,7 @@ extension AppModel {
         switch warning {
         case .translocated: t(.warningTranslocated)
         case .internationalizedDomain(let unicode, let ascii): t(.warningInternationalDomain, unicode, ascii)
+        case .unusualAddress(let address, let kind, let range): t(.warningUnusualAddress, address, addressKindTitle(kind), range)
         }
     }
 
