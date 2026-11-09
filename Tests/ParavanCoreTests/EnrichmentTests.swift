@@ -160,3 +160,27 @@ import Testing
         #expect(Pinger.measure("nope") == .failure(.invalidAddress))
     }
 }
+
+@Suite struct NotificationLogTests {
+    @Test func storeRoundTripsAndKeepsTheNewest() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-notify-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = NotificationLogStore(fileURL: url)
+        #expect(store.load().isEmpty)
+        let entries = (0..<(NotificationLogStore.limit + 5)).map { LoggedNotification(title: "T\($0)", body: "B") }
+        try store.save(entries)
+        let loaded = store.load()
+        #expect(loaded.count == NotificationLogStore.limit && loaded.last?.title == "T\(NotificationLogStore.limit + 4)")
+    }
+
+    @Test func webhookAcceptsOnlyHTTPSAndSendsJSON() throws {
+        #expect(Webhook.isAcceptable("http://example.com/x") == nil)
+        #expect(Webhook.isAcceptable("https://") == nil)
+        let url = try #require(Webhook.isAcceptable(" https://ntfy.example/topic "))
+        let request = try Webhook.request(for: LoggedNotification(date: Date(timeIntervalSince1970: 0), title: "Hi", body: "There"), url: url, version: "1.0")
+        #expect(request.httpMethod == "POST" && request.value(forHTTPHeaderField: "User-Agent") == "Paravan/1.0")
+        let body = try #require(request.httpBody)
+        let payload = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(payload == ["app": "Paravan", "title": "Hi", "message": "There", "date": "1970-01-01T00:00:00Z"])
+    }
+}

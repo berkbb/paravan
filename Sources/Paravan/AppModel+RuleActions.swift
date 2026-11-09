@@ -16,7 +16,7 @@ extension AppModel {
         if rule.playsSoundOnMatch { Notifications.playSound(named: allowed ? "Pop" : "Basso") }
         if rule.notifiesOnMatch, settings.notifyRuleMatches {
             let title = observed ? t(.notifyRuleObservedTitle) : t(allowed ? .notifyRuleAllowedTitle : .notifyRuleDeniedTitle)
-            Notifications.post(title: title, body: t(.notifyRuleBody, processName(record.process), record.remoteDisplay, ruleSummary(rule)))
+            notify(title: title, body: t(.notifyRuleBody, processName(record.process), record.remoteDisplay, ruleSummary(rule)))
         }
     }
 

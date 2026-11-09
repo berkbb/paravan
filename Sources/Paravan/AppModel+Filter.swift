@@ -209,7 +209,7 @@ extension AppModel {
         let action = settings.alertAutoConfirmAction
         decide(flow, action: action, template: nil, once: true)
         if settings.notifyAlertTimeout {
-            Notifications.post(title: t(.notifyTimeoutTitle), body: t(action == .allow ? .notifyTimeoutAllowed : .notifyTimeoutDenied, flow.process.displayName, flow.remoteDisplay))
+            notify(title: t(.notifyTimeoutTitle), body: t(action == .allow ? .notifyTimeoutAllowed : .notifyTimeoutDenied, flow.process.displayName, flow.remoteDisplay))
         }
     }
 

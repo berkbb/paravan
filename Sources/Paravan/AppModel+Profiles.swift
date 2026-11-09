@@ -56,7 +56,7 @@ extension AppModel {
         let name = activeProfile?.name ?? "-"
         log.info(.filter, "Profile activated\(automatic ? " automatically" : "")", detail: name)
         if automatic, settings.notifyProfileSwitch, let profile = activeProfile {
-            Notifications.post(title: t(.notifyProfileTitle), body: t(.notifyProfileBody, profile.name))
+            notify(title: t(.notifyProfileTitle), body: t(.notifyProfileBody, profile.name))
         }
     }
 

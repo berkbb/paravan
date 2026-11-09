@@ -1047,3 +1047,14 @@
 "latencyMilliseconds" = "%.1f ms";
 "latencyFailed" = "Yanıt yok";
 "latencyHelp" = "Sunucuya üç ICMP yankı isteği (ping) gönderir ve ortalama gidiş-dönüş süresini gösterir; birçok sunucu ping'e yanıt vermez.";
+"webhookSection" = "Uzak Bildirimler";
+"webhookOption" = "Bildirimleri bir web adresine de gönder";
+"webhookNote" = "Her bildirim aşağıdaki https adresine JSON olarak (uygulama, başlık, ileti, tarih) gönderilir; örneğin bir ntfy konusu ya da Home Assistant webhook'u; dakikada en çok 30. Bu, bu Mac'ten veri gönderir; bu yüzden varsayılan olarak kapalıdır.";
+"webhookURL" = "Adres";
+"webhookInvalid" = "Bir https adresi girin.";
+"webhookTest" = "Deneme Gönder";
+"webhookTestTitle" = "Paravan denemesi";
+"webhookTestBody" = "Uzak bildirimler çalışıyor.";
+"notificationHistorySection" = "Bildirim Geçmişi";
+"notificationHistoryEmpty" = "Henüz bildirim yok.";
+"notificationHistoryClear" = "Geçmişi Temizle";

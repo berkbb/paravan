@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case webhookSection, webhookOption, webhookNote, webhookURL, webhookInvalid, webhookTest, webhookTestTitle, webhookTestBody, notificationHistorySection, notificationHistoryEmpty, notificationHistoryClear
     case inspectorLatency, latencyMeasure, latencyMilliseconds, latencyFailed, latencyHelp
     case addressKindThisNetwork, addressKindPrivateUse, addressKindCarrierGradeNAT, addressKindLoopback, addressKindLinkLocal, addressKindProtocolAssignments, addressKindDocumentation, addressKindBenchmarking, addressKindMulticast, addressKindReserved, addressKindBroadcast, addressKindUnspecified, addressKindIpv4Mapped, addressKindNat64, addressKindDiscardOnly, addressKindOrchid, addressKindUniqueLocal, addressKindSiteLocal, inspectorAddressKind, warningUnusualAddress
     case categoryWeb, categoryEmail, categoryChat, categoryMedia, categoryFiles, categoryStorage, categoryDatabase, categoryRemote, categoryManagement, categoryDiscovery, categoryNetwork, categoryVpn, categoryIdentity, categoryPrinting, categoryGaming, categorySecurity, categoryDevelopment, categoryMiddleware, categoryLicensing, categoryIndustrial, inspectorCategory, groupByCategory, categoryOther

@@ -743,6 +743,7 @@ private struct DNSSettingsView: View {
 
 private struct NotificationSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var settings = settings
@@ -770,6 +771,43 @@ private struct NotificationSettingsView: View {
                     row(settings.t(.notifyProfileOption), settings.t(.notifyProfileOptionNote), $settings.notifyProfileSwitch)
                     row(settings.t(.notifyBlocklistOption), settings.t(.notifyBlocklistOptionNote), $settings.notifyBlocklistUpdates)
                     row(settings.t(.notifyBlocklistFailedOption), settings.t(.notifyBlocklistFailedOptionNote), $settings.notifyBlocklistFailures)
+                }
+                Section {
+                    row(settings.t(.webhookOption), settings.t(.webhookNote), $settings.webhookEnabled)
+                    TextField(settings.t(.webhookURL), text: $settings.webhookURL, prompt: Text(verbatim: "https://"))
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .disabled(!settings.webhookEnabled)
+                    HStack {
+                        if settings.webhookEnabled, !settings.webhookURL.isEmpty, Webhook.isAcceptable(settings.webhookURL) == nil {
+                            Label(settings.t(.webhookInvalid), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.caution)
+                        }
+                        Spacer()
+                        Button(settings.t(.webhookTest)) { model.sendTestWebhook() }
+                            .disabled(!settings.webhookEnabled || Webhook.isAcceptable(settings.webhookURL) == nil)
+                    }
+                } header: {
+                    Text(settings.t(.webhookSection))
+                }
+                Section {
+                    if model.notificationLog.isEmpty {
+                        Text(settings.t(.notificationHistoryEmpty)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(model.notificationLog.suffix(100).reversed()) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(entry.title).font(.callout.weight(.medium))
+                                Spacer()
+                                Text(settings.date(entry.date)).font(.caption2).foregroundStyle(.tertiary)
+                            }
+                            Text(entry.body).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if !model.notificationLog.isEmpty {
+                        Button(settings.t(.notificationHistoryClear), role: .destructive) { model.clearNotificationLog() }
+                    }
+                } header: {
+                    Text(settings.t(.notificationHistorySection))
                 }
             }
             .formStyle(.grouped)

@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Bildirimler: geçmiş ve uzak bildirim
+
+    static var notificationLogURL: URL { RuleStore.defaultDirectory.appendingPathComponent("notifications.json") }
+
+    var notificationLogStore: NotificationLogStore? {
+        store.fileURL == RuleStore.defaultURL ? NotificationLogStore(fileURL: Self.notificationLogURL) : nil
+    }
+
+    func loadNotificationLog() {
+        notificationLog = notificationLogStore?.load() ?? []
+    }
+
+    /// Bütün bildirimler buradan geçer: geçmişe yazılır, sisteme iletilir, açıksa uzak adrese gönderilir.
+    func notify(title: String, body: String, now: Date = Date()) {
+        let entry = LoggedNotification(date: now, title: title, body: body)
+        notificationLog.append(entry)
+        if notificationLog.count > NotificationLogStore.limit { notificationLog.removeFirst(notificationLog.count - NotificationLogStore.limit) }
+        scheduleNotificationLogSave()
+        Notifications.post(title: title, body: body)
+        sendWebhook(entry, now: now)
+    }
+
+    func clearNotificationLog() {
+        notificationLog.removeAll()
+        scheduleNotificationLogSave()
+    }
+
+    private func scheduleNotificationLogSave() {
+        guard let logStore = notificationLogStore else { return }
+        notificationSaveTask?.cancel()
+        let entries = notificationLog
+        notificationSaveTask = Task { [log] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            do { try logStore.save(entries) } catch { log.warning(.app, "Notification history could not be saved", detail: error.localizedDescription) }
+        }
+    }
+
+    /// Uzak bildirim: dakikada en çok 30; hata günlüğe yazılır.
+    func sendWebhook(_ entry: LoggedNotification, now: Date = Date(), session: URLSession = .shared) {
+        guard settings.webhookEnabled, let url = Webhook.isAcceptable(settings.webhookURL) else { return }
+        webhookSentAt.removeAll { now.timeIntervalSince($0) > 60 }
+        guard webhookSentAt.count < 30 else { return }
+        webhookSentAt.append(now)
+        guard let request = try? Webhook.request(for: entry, url: url, version: AppInfo.version) else { return }
+        Task { [log] in
+            do {
+                let (_, response) = try await session.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if !(200..<300).contains(status) { log.warning(.app, "Remote notification was rejected (HTTP \(status))") }
+            } catch {
+                log.warning(.app, "Remote notification could not be sent", detail: error.localizedDescription)
+            }
+        }
+    }
+
+    func sendTestWebhook() {
+        sendWebhook(LoggedNotification(title: t(.webhookTestTitle), body: t(.webhookTestBody)))
+    }
+}

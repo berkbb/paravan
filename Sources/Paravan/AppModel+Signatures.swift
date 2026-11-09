@@ -19,7 +19,7 @@ extension AppModel {
         let after = signatureSummary(change.current)
         log.warning(.filter, "Code signature changed for \(change.displayName)", detail: change.path + ": " + before + " → " + after)
         if settings.notifySignatureChanges {
-            Notifications.post(title: t(.notifySignatureTitle), body: t(.notifySignatureBody, change.displayName, after, before))
+            notify(title: t(.notifySignatureTitle), body: t(.notifySignatureBody, change.displayName, after, before))
         }
         showToast(t(.toastSignatureChanged, change.displayName), systemImage: "exclamationmark.shield.fill")
         switch effectiveSignatureResponse {

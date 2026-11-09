@@ -1047,3 +1047,14 @@
 "latencyMilliseconds" = "%.1f ms";
 "latencyFailed" = "No reply";
 "latencyHelp" = "Sends three ICMP echo requests (ping) to the server and shows the average round-trip time; many servers do not answer pings.";
+"webhookSection" = "Remote Notifications";
+"webhookOption" = "Also send notifications to a web address";
+"webhookNote" = "Each notification is sent as JSON (app, title, message, date) to the https address below, for example an ntfy topic or a Home Assistant webhook; at most 30 a minute. This sends data from this Mac, so it is off by default.";
+"webhookURL" = "Address";
+"webhookInvalid" = "Enter an https address.";
+"webhookTest" = "Send Test";
+"webhookTestTitle" = "Paravan test";
+"webhookTestBody" = "Remote notifications work.";
+"notificationHistorySection" = "Notification History";
+"notificationHistoryEmpty" = "No notifications yet.";
+"notificationHistoryClear" = "Clear History";

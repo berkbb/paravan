@@ -534,6 +534,23 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.watchNotifiedAt["volume|" + record.process.matchKey] != nil)
     }
 
+    @Test func notificationsAreLoggedAndWebhookStaysOff() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.notify(title: "A", body: "B")
+        #expect(model.notificationLog.map(\.title) == ["A"])
+        #expect(model.webhookSentAt.isEmpty)
+        model.settings.webhookEnabled = true
+        model.settings.webhookURL = "http://insecure.example"
+        model.notify(title: "C", body: "D")
+        #expect(model.webhookSentAt.isEmpty)
+        model.clearNotificationLog()
+        #expect(model.notificationLog.isEmpty)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

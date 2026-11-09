@@ -70,12 +70,12 @@ extension AppModel {
     func connectionObserved(_ record: ConnectionRecord, now: Date = Date()) {
         if settings.notifyFlagged, let list = flaggingList(for: record) {
             notifyOnce("flag|" + list.id.uuidString + "|" + record.domain, now: now) {
-                Notifications.post(title: t(.notifyFlaggedTitle), body: t(.notifyFlaggedBody, processName(record.process), record.remoteDisplay, list.name))
+                notify(title: t(.notifyFlaggedTitle), body: t(.notifyFlaggedBody, processName(record.process), record.remoteDisplay, list.name))
             }
         }
         if settings.notifyFavorites, isFavorite(record) {
             notifyOnce("fav|" + record.process.matchKey + "|" + record.domain, now: now) {
-                Notifications.post(title: t(.notifyFavoriteTitle), body: t(.notifyFavoriteBody, processName(record.process), record.remoteDisplay))
+                notify(title: t(.notifyFavoriteTitle), body: t(.notifyFavoriteBody, processName(record.process), record.remoteDisplay))
             }
         }
     }
@@ -97,7 +97,7 @@ extension AppModel {
             rateOverCount = rate >= rateLimit ? rateOverCount + 1 : 0
             if rateOverCount >= 5 {
                 notifyOnce("rate", interval: 15 * 60, now: now) {
-                    Notifications.post(title: t(.notifyRateTitle), body: t(.notifyRateBody, settings.rate(rate), settings.rate(rateLimit)))
+                    notify(title: t(.notifyRateTitle), body: t(.notifyRateBody, settings.rate(rate), settings.rate(rateLimit)))
                 }
             }
         }
@@ -117,7 +117,7 @@ extension AppModel {
             guard used >= volumeLimit else { continue }
             let name = connections.records.last(where: { $0.process.matchKey == key }).map { processName($0.process) } ?? key
             notifyOnce("volume|" + key, now: now) {
-                Notifications.post(title: t(.notifyVolumeTitle), body: t(.notifyVolumeBody, name, settings.bytes(used), settings.bytes(volumeLimit)))
+                notify(title: t(.notifyVolumeTitle), body: t(.notifyVolumeBody, name, settings.bytes(used), settings.bytes(volumeLimit)))
             }
         }
     }

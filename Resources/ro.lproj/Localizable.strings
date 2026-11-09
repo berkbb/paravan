@@ -1047,3 +1047,14 @@
 "latencyMilliseconds" = "%.1f ms";
 "latencyFailed" = "Niciun răspuns";
 "latencyHelp" = "Trimite serverului trei cereri ICMP echo (ping) și afișează timpul mediu dus-întors; multe servere nu răspund la ping.";
+"webhookSection" = "Notificări la distanță";
+"webhookOption" = "Trimite notificările și la o adresă web";
+"webhookNote" = "Fiecare notificare este trimisă ca JSON (aplicație, titlu, mesaj, dată) la adresa https de mai jos, de exemplu un subiect ntfy sau un webhook Home Assistant; cel mult 30 pe minut. Aceasta trimite date de pe acest Mac, de aceea este dezactivată implicit.";
+"webhookURL" = "Adresă";
+"webhookInvalid" = "Introduceți o adresă https.";
+"webhookTest" = "Trimite un test";
+"webhookTestTitle" = "Test Paravan";
+"webhookTestBody" = "Notificările la distanță funcționează.";
+"notificationHistorySection" = "Istoricul notificărilor";
+"notificationHistoryEmpty" = "Încă nu există notificări.";
+"notificationHistoryClear" = "Șterge istoricul";

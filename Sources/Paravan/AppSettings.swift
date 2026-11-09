@@ -346,6 +346,8 @@ final class AppSettings {
         static let notifyFavorites = "notifyFavorites"
         static let notifyProcessTrafficMB = "notifyProcessTrafficMB"
         static let notifyRateMBps = "notifyRateMBps"
+        static let webhookEnabled = "webhookEnabled"
+        static let webhookURL = "webhookURL"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -385,7 +387,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -478,6 +480,9 @@ final class AppSettings {
     var notifyProcessTrafficMB: Int { didSet { defaults.set(notifyProcessTrafficMB, forKey: Key.notifyProcessTrafficMB) } }
     /// Toplam hız bu kadar MB/s'yi aşınca bildirim (0: kapalı).
     var notifyRateMBps: Int { didSet { defaults.set(notifyRateMBps, forKey: Key.notifyRateMBps) } }
+    /// Bildirimler ayrıca bu https adresine JSON olarak gönderilir (varsayılan kapalı).
+    var webhookEnabled: Bool { didSet { defaults.set(webhookEnabled, forKey: Key.webhookEnabled) } }
+    var webhookURL: String { didSet { defaults.set(webhookURL, forKey: Key.webhookURL) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -583,6 +588,8 @@ final class AppSettings {
         notifyFavorites = defaults.object(forKey: Key.notifyFavorites) as? Bool ?? false
         notifyProcessTrafficMB = defaults.object(forKey: Key.notifyProcessTrafficMB) as? Int ?? 0
         notifyRateMBps = defaults.object(forKey: Key.notifyRateMBps) as? Int ?? 0
+        webhookEnabled = defaults.object(forKey: Key.webhookEnabled) as? Bool ?? false
+        webhookURL = defaults.string(forKey: Key.webhookURL) ?? ""
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -669,6 +676,8 @@ final class AppSettings {
         notifyFavorites = false
         notifyProcessTrafficMB = 0
         notifyRateMBps = 0
+        webhookEnabled = false
+        webhookURL = ""
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

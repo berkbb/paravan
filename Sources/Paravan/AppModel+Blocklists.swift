@@ -141,13 +141,13 @@ extension AppModel {
             documentChanged()
             log.info(.rules, "Blocklist updated: \(fresh.count) entries (was \(previousCount)), \(result.skippedLines) lines skipped")
             if settings.notifyBlocklistUpdates, fresh.count != previousCount {
-                Notifications.post(title: t(.notifyBlocklistUpdatedTitle), body: t(.notifyBlocklistUpdatedBody, blocklist.name, fresh.count))
+                notify(title: t(.notifyBlocklistUpdatedTitle), body: t(.notifyBlocklistUpdatedBody, blocklist.name, fresh.count))
             }
         } catch {
             if let index = blocklists.firstIndex(where: { $0.id == id }) { blocklists[index].lastError = error.localizedDescription }
             log.error(.rules, "Blocklist update failed", detail: blocklist.url.absoluteString + " — " + error.localizedDescription)
             if settings.notifyBlocklistFailures {
-                Notifications.post(title: t(.notifyBlocklistFailedTitle), body: t(.notifyBlocklistFailedBody, blocklist.name))
+                notify(title: t(.notifyBlocklistFailedTitle), body: t(.notifyBlocklistFailedBody, blocklist.name))
             }
             documentChanged()
         }

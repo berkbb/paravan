@@ -160,6 +160,10 @@ final class AppModel {
     var reverseNames: [String: String?] = [:]
     /// Kullanıcının istediği gecikme ölçümleri (adres → durum).
     var latencies: [String: LatencyState] = [:]
+    /// Gönderilen bildirimlerin geçmişi (en yeni sonda).
+    var notificationLog: [LoggedNotification] = []
+    @ObservationIgnored var notificationSaveTask: Task<Void, Never>?
+    @ObservationIgnored var webhookSentAt: [Date] = []
     @ObservationIgnored var reverseLookupsInFlight: Set<String> = []
     var cityUpdating = false
     /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.
@@ -188,6 +192,7 @@ final class AppModel {
         enforceLockSnapshot()
         applyManagedConfiguration(ManagedConfiguration(defaults: settings.defaults))
         signatureTracker = signatureStore.load()
+        loadNotificationLog()
         signatureChanges = signatureTracker.changes
     }
 
@@ -200,7 +205,7 @@ final class AppModel {
         didLaunch = true
         if lockRestoreNotice {
             showToast(t(.lockRestoredToast), systemImage: "lock.shield")
-            Notifications.post(title: t(.securityLockedTitle), body: t(.lockRestoredToast))
+            notify(title: t(.securityLockedTitle), body: t(.lockRestoredToast))
         }
         let system = ProcessInfo.processInfo
         let os = system.operatingSystemVersion
