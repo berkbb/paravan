@@ -13,6 +13,7 @@ struct RuleEditorSheet: View {
     @State private var remoteText: String
     @State private var portText: String
     @State private var localPortText: String
+    @State private var userText: String
     @State private var validationKey: LKey?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
@@ -53,6 +54,7 @@ struct RuleEditorSheet: View {
         _remoteText = State(initialValue: rule.remote.valueText ?? "")
         _portText = State(initialValue: rule.ports == .any ? "" : rule.ports.text)
         _localPortText = State(initialValue: rule.localPorts == .any ? "" : rule.localPorts.text)
+        _userText = State(initialValue: rule.user ?? "")
         _validationKey = State(initialValue: nil)
     }
 
@@ -77,6 +79,24 @@ struct RuleEditorSheet: View {
                             Button(settings.t(.processAnyApple)) { rule.process = .anyAppleProcess }
                         }
                         .fixedSize()
+                    }
+                    LabeledContent(settings.t(.inspectorVia)) {
+                        HStack {
+                            Text(rule.via.map(model.processName) ?? settings.t(.editorViaAny)).foregroundStyle(rule.via == nil ? .secondary : .primary)
+                            Menu(settings.t(.editorChooseProcess)) {
+                                Button(settings.t(.editorChooseApplication)) {
+                                    if let identity = model.chooseApplication() { rule.via = identity }
+                                }
+                                if rule.via != nil { Button(settings.t(.editorViaClear)) { rule.via = nil } }
+                            }
+                            .fixedSize()
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        TextField(settings.t(.inspectorUser), text: $userText, prompt: Text(settings.t(.editorUserPrompt)))
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                        Text(settings.t(.editorViaNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -204,6 +224,8 @@ struct RuleEditorSheet: View {
         guard let ports = PortSpec.parse(portText), let localPorts = PortSpec.parse(localPortText) else { return nil }
         draft.ports = ports
         draft.localPorts = localPorts
+        let user = userText.trimmingCharacters(in: .whitespaces)
+        draft.user = user.isEmpty ? nil : user
         return draft
     }
 

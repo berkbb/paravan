@@ -888,3 +888,12 @@
 "profileOperationMode" = "Operation mode";
 "profileModeUnchanged" = "Leave unchanged";
 "backupsShow" = "Show Automatic Backups";
+"inspectorVia" = "Via";
+"inspectorUser" = "User";
+"editorViaAny" = "Any helper";
+"editorViaClear" = "Remove Helper Condition";
+"editorUserPrompt" = "Any user";
+"editorViaNote" = "Helper: the rule matches only when this helper opens the connection for the app. User: only when the process runs as this user. Both are known only while the network extension filters.";
+"ruleVia" = "via %@";
+"ruleUser" = "user %@";
+"monitorRuleForHelper" = "Rule for This Helper…";

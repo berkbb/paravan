@@ -29,8 +29,13 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     public var decidedByRule: Bool
     /// Gözlem kipinde kurallar uygulansaydı verilecek karar ("gölge süzme"); gerçek süzgeç karar verdiyse nil.
     public var shadowOutcome: Outcome?
+    /// Aracı (yardımcı) süreç ve süreci çalıştıran kullanıcı (`FlowDescriptor`).
+    public var via: ProcessIdentity?
+    public var user: String?
 
     public init(flow: FlowDescriptor, outcome: Outcome, ruleID: UUID? = nil) {
+        via = flow.via
+        user = flow.user
         id = flow.id
         process = flow.process
         pid = flow.pid
@@ -52,7 +57,7 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, process, pid, direction, ipProtocol, remoteHost, remoteAddress, remotePort, localPort, startedAt, endedAt
-        case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome
+        case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome, via, user
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,6 +79,8 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
         ruleID = try container.decodeIfPresent(UUID.self, forKey: .ruleID)
         decidedByRule = try container.decodeIfPresent(Bool.self, forKey: .decidedByRule) ?? (ruleID != nil)
         shadowOutcome = try container.decodeIfPresent(Outcome.self, forKey: .shadowOutcome)
+        via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
+        user = try container.decodeIfPresent(String.self, forKey: .user)
     }
 
     public var isOpen: Bool { endedAt == nil && outcome == .allowed }

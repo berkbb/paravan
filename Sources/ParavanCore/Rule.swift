@@ -356,15 +356,28 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var createdAt: Date
     public var lastUsedAt: Date?
     public var useCount: Int
+    /// Aracı süreç koşulu: kural yalnızca bağlantıyı bu yardımcı süreç açtığında uyar (nil: koşul yok).
+    public var via: ProcessIdentity?
+    /// Kullanıcı koşulu: kural yalnızca süreç bu kullanıcıyla çalışırken uyar (nil: her kullanıcı).
+    public var user: String?
 
     public init(
         id: UUID = UUID(), process: ProcessIdentity, action: RuleAction, direction: ConnectionDirection = .outgoing,
         ipProtocol: IPProtocol = .any, ports: PortSpec = .any, localPorts: PortSpec = .any, remote: RemoteSpec = .any,
         lifetime: RuleLifetime = .forever, isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "",
         notifiesOnMatch: Bool = false, playsSoundOnMatch: Bool = false, profileID: UUID? = nil, groupID: UUID? = nil,
-        origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0
+        origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0,
+        via: ProcessIdentity? = nil, user: String? = nil
     ) {
         self.id = id
+        self.via = via.map { identity in
+            var copy = identity
+            copy.hasSignatureIssue = nil
+            if !copy.isAdHocSigned { copy.codeHash = nil }
+            return copy
+        }
+        let trimmedUser = user?.trimmingCharacters(in: .whitespaces)
+        self.user = trimmedUser?.isEmpty == false ? trimmedUser : nil
         // Gözlemden gelen durum bilgisi (imza sorunu) kural kimliğine taşınmaz. Kod sağlaması yalnızca ad-hoc imzalı
         // programlarda kalır: kural o derlemeye bağlanır (yeniden derlenen program kurala uymaz).
         var identity = process
@@ -422,12 +435,14 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let profileID: UUID?
         /// Ad-hoc kurallarda derleme (CDHash); aynı tanımlayıcının farklı derlemeleri ayrı kuraldır.
         public let codeHash: String?
+        public let viaKey: String?
+        public let user: String?
     }
 
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
-            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash
+            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user
         )
     }
 
@@ -436,6 +451,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
+        case via, user
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -463,6 +479,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
         useCount = try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+        via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
+        user = try container.decodeIfPresent(String.self, forKey: .user)
     }
 }
 

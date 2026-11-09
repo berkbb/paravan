@@ -207,6 +207,9 @@ struct MonitorView: View {
                 if let id = ids.first, let record = model.connections.records.first(where: { $0.id == id }) {
                     Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }
                     Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }
+                    if record.via != nil || record.user != nil {
+                        Button(settings.t(.monitorRuleForHelper)) { model.beginHelperRule(from: record) }
+                    }
                     Divider()
                     Button(settings.t(.monitorCopyEndpoint)) {
                         NSPasteboard.general.clearContents()
@@ -364,6 +367,8 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorStarted), settings.date(record.startedAt))
                 if let ended = record.endedAt { row(settings.t(.inspectorEnded), settings.date(ended)) }
                 row(settings.t(.inspectorPID), String(record.pid))
+                if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
+                if let user = record.user { row(settings.t(.inspectorUser), user) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -413,6 +418,9 @@ struct MonitorSummaryView: View {
         HStack {
             Button(settings.t(.ruleAllow)) { model.createRule(from: record, action: .allow, scope: .domain) }
             Button(settings.t(.ruleDeny)) { model.createRule(from: record, action: .deny, scope: .domain) }
+            if record.via != nil || record.user != nil {
+                Button(settings.t(.monitorRuleForHelper)) { model.beginHelperRule(from: record) }
+            }
         }
         .buttonStyle(.glass)
         .controlSize(.small)

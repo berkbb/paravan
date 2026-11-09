@@ -52,6 +52,8 @@ extension AppModel {
             "path": [rule.process.path],
             "bundle": [rule.process.bundleIdentifier ?? ""],
             "notes": [rule.notes],
+            "via": [rule.via.map(processName) ?? "", rule.via?.path ?? ""],
+            "user": [rule.user ?? ""],
         ]
     }
 
@@ -124,6 +126,8 @@ extension AppModel {
         if rule.ports != .any { qualifiers.append(t(.rulePort, rule.ports.text)) }
         if rule.localPorts != .any { qualifiers.append(t(.ruleLocalPort, rule.localPorts.text)) }
         if rule.ipProtocol != .any { qualifiers.append(rule.ipProtocol.shortName) }
+        if let via = rule.via { qualifiers.append(t(.ruleVia, processName(via))) }
+        if let user = rule.user { qualifiers.append(t(.ruleUser, user)) }
         if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
         return parts.joined(separator: " ")
     }
@@ -177,6 +181,19 @@ extension AppModel {
         if case .profile(let id) = selectedSection { rule.profileID = id }
         editingRule = rule
         isNewRule = true
+    }
+
+    /// Kayıttaki yardımcı süreç ("via") ve kullanıcı koşullarıyla yeni kural taslağı (düzenleyicide açılır).
+    func beginHelperRule(from record: ConnectionRecord) {
+        guard requireEditing() else { return }
+        let base = RuleTemplate(remoteScope: .domain, portScope: .any, lifetime: .forever, profileID: nil)
+            .rule(for: Insights.flow(for: record), action: .allow, origin: .monitor, approved: true)
+        var rule = base
+        rule.via = Rule(process: .anyProcess, action: .allow, via: record.via).via
+        rule.user = record.user
+        editingRule = rule
+        isNewRule = true
+        presentMainWindow()
     }
 
     func beginEditing(_ rule: Rule) {

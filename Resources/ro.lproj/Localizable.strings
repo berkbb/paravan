@@ -888,3 +888,12 @@
 "profileOperationMode" = "Mod de funcționare";
 "profileModeUnchanged" = "Nu modifica";
 "backupsShow" = "Afișează copiile de rezervă automate";
+"inspectorVia" = "Proces intermediar";
+"inspectorUser" = "Utilizator";
+"editorViaAny" = "Orice proces intermediar";
+"editorViaClear" = "Elimină condiția procesului intermediar";
+"editorUserPrompt" = "Orice utilizator";
+"editorViaNote" = "Proces intermediar: regula se aplică doar când acest proces ajutător deschide conexiunea pentru aplicație. Utilizator: doar când procesul rulează ca acest utilizator. Ambele sunt cunoscute doar cât timp extensia de rețea filtrează.";
+"ruleVia" = "prin %@";
+"ruleUser" = "utilizatorul %@";
+"monitorRuleForHelper" = "Regulă pentru acest proces intermediar…";

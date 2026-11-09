@@ -15,6 +15,8 @@ public enum SamplingParsers {
         public var remoteAddress: String?
         public var remotePort: UInt16?
         public var state: String?
+        /// Süreci çalıştıran kullanıcı (`-F ...L`).
+        public var user: String? = nil
 
         /// Dinleyen ya da bağlı olmayan yuvalar karşı uçsuzdur.
         public var isConnected: Bool { remoteAddress != nil }
@@ -26,15 +28,20 @@ public enum SamplingParsers {
         var pid: Int32 = 0
         var command = ""
         var proto: IPProtocol = .any
+        var user: String?
         for line in text.split(whereSeparator: \.isNewline) {
             guard let type = line.first else { continue }
             let value = String(line.dropFirst())
             switch type {
-            case "p": pid = Int32(value) ?? 0
+            case "p":
+                pid = Int32(value) ?? 0
+                user = nil
+            case "L": user = value.isEmpty ? nil : value
             case "c": command = value
             case "P": proto = value == "TCP" ? .tcp : value == "UDP" ? .udp : .any
             case "n":
-                guard let socket = socket(pid: pid, command: command, proto: proto, name: value) else { continue }
+                guard var socket = socket(pid: pid, command: command, proto: proto, name: value) else { continue }
+                socket.user = user
                 sockets.append(socket)
             case "T":
                 // `-F ...T`: TCP durumu ayrı alanda gelir ("TST=LISTEN"); son yuvaya aittir.
@@ -241,7 +248,8 @@ public struct SamplingState: Sendable {
                 let incoming = socket.ipProtocol == .tcp && socket.localPort.map { listening.contains(ListenKey(pid: socket.pid, port: $0)) } == true
                 let flow = FlowDescriptor(
                     id: id, process: identities(socket.pid, socket.command), pid: socket.pid, direction: incoming ? .incoming : .outgoing,
-                    ipProtocol: socket.ipProtocol, remoteAddress: remote, remotePort: socket.remotePort, localPort: socket.localPort, date: now
+                    ipProtocol: socket.ipProtocol, remoteAddress: remote, remotePort: socket.remotePort, localPort: socket.localPort, date: now,
+                    user: socket.user
                 )
                 var record = ConnectionRecord(flow: flow, outcome: .allowed)
                 record.decidedByRule = true // Gözlem kipi: karar işletim sistemine ait; "onaylanmamış" sayılmaz.

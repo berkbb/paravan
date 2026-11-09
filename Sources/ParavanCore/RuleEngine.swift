@@ -14,11 +14,19 @@ public struct FlowDescriptor: Codable, Hashable, Sendable, Identifiable {
     public var remotePort: UInt16?
     public var localPort: UInt16?
     public var date: Date
+    /// Bağlantıyı asıl açan yardımcı süreç, `process`ten farklıysa (ör. Safari için WebKit ağ süreci). Kurallar "via"
+    /// koşuluyla buna bağlanabilir.
+    public var via: ProcessIdentity?
+    /// Süreci çalıştıran kullanıcının kısa adı (bilinmiyorsa nil).
+    public var user: String?
 
     public init(
         id: UUID = UUID(), process: ProcessIdentity, pid: Int32, direction: ConnectionDirection, ipProtocol: IPProtocol,
-        remoteHost: String? = nil, remoteAddress: String, remotePort: UInt16? = nil, localPort: UInt16? = nil, date: Date = Date()
+        remoteHost: String? = nil, remoteAddress: String, remotePort: UInt16? = nil, localPort: UInt16? = nil, date: Date = Date(),
+        via: ProcessIdentity? = nil, user: String? = nil
     ) {
+        self.via = via
+        self.user = user
         self.id = id
         self.process = process
         self.pid = pid
@@ -143,6 +151,10 @@ public struct RuleEngine: Sendable {
         guard rule.ipProtocol == .any || rule.ipProtocol == flow.ipProtocol else { return false }
         guard rule.ports.matches(flow.remotePort) else { return false }
         guard rule.localPorts.matches(flow.localPort) else { return false }
+        if let via = rule.via {
+            guard let actual = flow.via, via.matches(actual) else { return false }
+        }
+        if let user = rule.user, flow.user != user { return false }
         return matches(rule.remote, flow: flow)
     }
 
@@ -175,7 +187,8 @@ public struct RuleEngine: Sendable {
     /// 3. aynı türde darlık: daha dar adres aralığı, daha çok etiketli alan adı (engel listesi girdileri iki etiketli
     ///    alan adı sayılır);
     /// 4. daha az bağlantı noktası (önce karşı uç, sonra yerel);
-    /// 5. belirli protokol; 6. belirli süreç (herhangi bir macOS süreci arada); 7. belirli yön.
+    /// 5. belirli protokol; 6. belirli süreç (herhangi bir macOS süreci arada); 7. aracı süreç koşulu;
+    /// 8. kullanıcı koşulu; 9. belirli yön.
     /// Hepsi eşitse `evaluate` reddi seçer.
     public func specificity(of rule: Rule) -> Specificity {
         let tier = rule.origin == .identityCheck ? 2 : rule.isPriority ? 1 : 0
@@ -201,7 +214,7 @@ public struct RuleEngine: Sendable {
         let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : 2
         return Specificity(values: [
             tier, kind, narrowness, -rule.ports.portCount, -rule.localPorts.portCount, rule.ipProtocol == .any ? 0 : 1, process,
-            rule.direction == .any ? 0 : 1,
+            rule.via == nil ? 0 : 1, rule.user == nil ? 0 : 1, rule.direction == .any ? 0 : 1,
         ])
     }
 }

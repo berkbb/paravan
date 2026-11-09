@@ -44,10 +44,18 @@ final class FilterDataProvider: NEFilterDataProvider {
         let info = flow.sourceAppAuditToken.flatMap { CodeSignature.info(auditToken: $0) }
         let path = info?.path ?? ""
         let identity = CodeSignature.identity(from: info, fallbackPath: path)
+        // Bağlantıyı bir sistem yardımcısı açtıysa (ör. WebKit ağ süreci) asıl süreç "via" olarak kaydedilir.
+        var via: ProcessIdentity?
+        if let processToken = flow.sourceProcessAuditToken, processToken != flow.sourceAppAuditToken,
+           AuditToken.pid(processToken) != AuditToken.pid(flow.sourceAppAuditToken) {
+            let helper = CodeSignature.info(auditToken: processToken)
+            via = CodeSignature.identity(from: helper, fallbackPath: helper?.path ?? "")
+        }
         let descriptor = FlowDescriptor(
-            process: identity, pid: pid(from: flow.sourceAppAuditToken), direction: socket.direction == .inbound ? .incoming : .outgoing,
+            process: identity, pid: AuditToken.pid(flow.sourceAppAuditToken), direction: socket.direction == .inbound ? .incoming : .outgoing,
             ipProtocol: IPProtocol.from(number: socket.socketProtocol) ?? .any, remoteHost: socket.remoteHostname,
-            remoteAddress: remote.host, remotePort: remote.port, localPort: local?.port
+            remoteAddress: remote.host, remotePort: remote.port, localPort: local?.port, via: via,
+            user: AuditToken.userID(flow.sourceAppAuditToken).map(AuditToken.userName)
         )
         lock.withLock { flowIDs[ObjectIdentifier(flow)] = descriptor.id }
         // Sistem ad bildirmediyse ve istemci önce konuşan bir TLS bağlantı noktasıysa, ad ClientHello'dan okunur.
@@ -104,13 +112,5 @@ final class FilterDataProvider: NEFilterDataProvider {
         timer.setEventHandler { [service] in service.tick() }
         timer.resume()
         self.timer = timer
-    }
-
-    /// Denetim belirtecinden süreç kimliği (audit_token_t'nin 6. sözcüğü pid'dir).
-    private func pid(from token: Data?) -> Int32 {
-        guard let token, token.count >= 8 * 4 else { return 0 }
-        return token.withUnsafeBytes { buffer in
-            Int32(bitPattern: buffer.load(fromByteOffset: 5 * 4, as: UInt32.self))
-        }
     }
 }

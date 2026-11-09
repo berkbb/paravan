@@ -888,3 +888,12 @@
 "profileOperationMode" = "Çalışma kipi";
 "profileModeUnchanged" = "Değiştirme";
 "backupsShow" = "Otomatik Yedekleri Göster";
+"inspectorVia" = "Aracı süreç";
+"inspectorUser" = "Kullanıcı";
+"editorViaAny" = "Herhangi bir aracı";
+"editorViaClear" = "Aracı Koşulunu Kaldır";
+"editorUserPrompt" = "Her kullanıcı";
+"editorViaNote" = "Aracı süreç: kural yalnızca bağlantıyı uygulama adına bu yardımcı açtığında uyar. Kullanıcı: yalnızca süreç bu kullanıcıyla çalışırken. İkisi de yalnızca ağ uzantısı süzerken bilinir.";
+"ruleVia" = "%@ aracılığıyla";
+"ruleUser" = "kullanıcı %@";
+"monitorRuleForHelper" = "Bu Aracı İçin Kural…";

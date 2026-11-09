@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case inspectorVia, inspectorUser, editorViaAny, editorViaClear, editorUserPrompt, editorViaNote, ruleVia, ruleUser, monitorRuleForHelper
     case backupsShow
     case navNetworks, networksDescription, networksCurrent, networksLastSeen, networksEmpty, profileOperationMode, profileModeUnchanged
     case scopeUnused, scopeUnusedDescription, unusedPeriod, unusedMonthsFormat, unusedDeleteAll, expiredRulesTitle

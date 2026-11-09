@@ -34,7 +34,7 @@ extension AppModel {
 
     func sampleOnce() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnT"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
         // Baytlar `nettop` akışından gelir (`applyProcessDeltas`); akış yoksa tek seferlik toplam sayaçlar okunur.
         let bytes: [SamplingParsers.ProcessBytes]
         if nettopStream?.isRunning == true {
@@ -148,6 +148,8 @@ extension AppModel {
                 "country": [countryCode(for: record.remoteAddress) ?? ""],
                 "path": [record.process.path],
                 "bundle": [record.process.bundleIdentifier ?? ""],
+                "via": [record.via.map(processName) ?? "", record.via?.path ?? ""],
+                "user": [record.user ?? ""],
             ])
         }
     }
@@ -288,10 +290,7 @@ extension AppModel {
     /// İzleyiciden kural: seçilen kaydın sürecine/alanına izin ya da ret.
     func createRule(from record: ConnectionRecord, action: RuleAction, scope: RuleTemplate.RemoteScope, lifetime: RuleLifetime = .forever) {
         guard requireEditing() else { return }
-        let flow = FlowDescriptor(
-            process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
-            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort
-        )
+        let flow = Insights.flow(for: record)
         let template = RuleTemplate(remoteScope: scope, portScope: .any, lifetime: lifetime, profileID: nil)
         let rule = template.rule(for: flow, action: action, origin: .monitor, approved: !settings.markNewRulesUnapproved)
         guard !rules.contains(where: { $0.signature == rule.signature }) else {
@@ -306,10 +305,7 @@ extension AppModel {
 
     /// Bu bağlantıya uyan kurallar.
     func matchingRules(for record: ConnectionRecord) -> [Rule] {
-        let flow = FlowDescriptor(
-            process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
-            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort
-        )
+        let flow = Insights.flow(for: record)
         return RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges).matchingRules(for: flow, in: rules, activeProfile: activeProfileID)
     }
 

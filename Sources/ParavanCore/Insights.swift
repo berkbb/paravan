@@ -29,7 +29,7 @@ public enum Insights {
         FlowDescriptor(
             id: record.id, process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
             remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort,
-            date: record.startedAt
+            date: record.startedAt, via: record.via, user: record.user
         )
     }
 

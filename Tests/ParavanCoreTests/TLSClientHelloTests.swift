@@ -36,3 +36,70 @@ import Testing
         }
     }
 }
+
+@Suite struct HelperAndUserRuleTests {
+    let safari = identity("Safari", signing: "com.apple.Safari", team: "APPLE")
+    let webkit = identity("WebKit Networking", signing: "com.apple.WebKit.Networking", team: "APPLE")
+    let curl = identity("curl", signing: "com.apple.curl", team: "APPLE")
+
+    @Test func viaAndUserConditionsRestrictMatches() {
+        let engine = RuleEngine()
+        let viaRule = Rule(process: safari, action: .deny, via: webkit)
+        let userRule = Rule(process: safari, action: .deny, user: " root ")
+        #expect(userRule.user == "root")
+        var direct = flow(safari)
+        direct.user = "berk"
+        var helped = direct
+        helped.via = webkit
+        #expect(engine.evaluate(direct, rules: [viaRule]) == .ask)
+        #expect(engine.evaluate(helped, rules: [viaRule]) == .deny(ruleID: viaRule.id))
+        helped.via = curl
+        #expect(engine.evaluate(helped, rules: [viaRule]) == .ask)
+        #expect(engine.evaluate(direct, rules: [userRule]) == .ask)
+        direct.user = "root"
+        #expect(engine.evaluate(direct, rules: [userRule]) == .deny(ruleID: userRule.id))
+    }
+
+    @Test func conditionsAreMoreSpecificAndAnalysed() {
+        let engine = RuleEngine()
+        let plain = Rule(process: safari, action: .allow)
+        let viaRule = Rule(process: safari, action: .deny, via: webkit)
+        #expect(engine.specificity(of: viaRule) > engine.specificity(of: plain))
+        var helped = flow(safari)
+        helped.via = webkit
+        #expect(engine.evaluate(helped, rules: [plain, viaRule]) == .deny(ruleID: viaRule.id))
+        #expect(RuleAnalysis.covers(plain, viaRule, engine: engine))
+        #expect(!RuleAnalysis.covers(viaRule, plain, engine: engine))
+        #expect(!RuleAnalysis.mayOverlap(Rule(process: safari, action: .allow, user: "a"), Rule(process: safari, action: .deny, user: "b"), engine: engine))
+        #expect(plain.signature != viaRule.signature)
+    }
+
+    @Test func fieldsRoundTripAndOldDocumentsDecode() throws {
+        let rule = Rule(process: safari, action: .allow, via: webkit, user: "berk")
+        let decoded = try RuleDocument.decoder().decode(Rule.self, from: RuleDocument.encoder().encode(rule))
+        #expect(decoded == rule)
+        var record = ConnectionRecord(flow: flow(safari), outcome: .allowed)
+        record.via = webkit
+        record.user = "berk"
+        let back = try JSONDecoder().decode(ConnectionRecord.self, from: JSONEncoder().encode(record))
+        #expect(back.via == webkit && back.user == "berk")
+        #expect(Insights.flow(for: back).via == webkit)
+    }
+
+    @Test func lsofLoginNamesReachSampledFlows() {
+        let sockets = SamplingParsers.parseLsof("p100\ncsshd\nLroot\nPTCP\nn10.0.0.2:50000->10.0.0.9:443\np200\nccurl\nPTCP\nn10.0.0.2:50001->10.0.0.9:443\n")
+        #expect(sockets.map(\.user) == ["root", nil])
+        var state = SamplingState()
+        let update = state.apply(sockets: sockets, bytes: [], identities: { _, command in identity(command) }, includeLocal: true)
+        #expect(update.records.compactMap(\.user) == ["root"])
+    }
+
+    @Test func auditTokenWords() {
+        var words: [UInt32] = [0, 501, 0, 0, 0, 4242, 0, 0]
+        let token = Data(bytes: &words, count: 32)
+        #expect(AuditToken.pid(token) == 4242)
+        #expect(AuditToken.userID(token) == 501)
+        #expect(AuditToken.pid(Data([1, 2])) == 0)
+        #expect(AuditToken.userName(0) == "root")
+    }
+}

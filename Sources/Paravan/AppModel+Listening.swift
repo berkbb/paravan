@@ -8,7 +8,7 @@ extension AppModel {
     /// `lsof` ile dinleyen yuvaları okur (uzantı çalışırken de; süzgeç bu bilgiyi vermez).
     func refreshListeningSockets() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        guard let output = try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnT"], timeout: 15) else {
+        guard let output = try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15) else {
             log.warning(.monitor, "lsof could not list listening sockets")
             return
         }
