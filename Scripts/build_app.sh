@@ -86,10 +86,12 @@ if [ -n "$APP_PROFILE" ]; then cp "$APP_PROFILE" "$APP/Contents/embedded.provisi
 if [ "$SIGN_IDENTITY" = "-" ]; then
   echo "▸ Ad-hoc imzalanıyor (gözlem kipi; ağ süzgeci uzantısı yüklenmez)…"
   # Ad-hoc imzada kısıtlı yetkiler eklenmez: eklenirse macOS uygulamayı başlatmaz.
+  codesign --force --sign - "$APP/Contents/MacOS/paravan-cli"
   codesign --force --sign - "$SYSEXT"
   codesign --force --sign - "$APP"
 else
   echo "▸ İmzalanıyor: $SIGN_IDENTITY"
+  codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/paravan-cli"
   codesign "${SIGN_ARGS[@]}" --entitlements "$ENT_DIR/ext.entitlements" "$SYSEXT"
   codesign "${SIGN_ARGS[@]}" --entitlements "$ENT_DIR/app.entitlements" "$APP"
 fi

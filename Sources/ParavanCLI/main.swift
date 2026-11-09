@@ -8,9 +8,10 @@ let appURL = sequence(first: executable.deletingLastPathComponent()) { url in
     url.path == "/" ? nil : url.deletingLastPathComponent()
 }.first { $0.pathExtension == "app" }
 let bundle = appURL.flatMap(Bundle.init(url:)) ?? .main
-let defaults = UserDefaults(suiteName: "com.babadogantech.paravan")
 var arguments = Array(CommandLine.arguments.dropFirst())
-var languageChoice = AppLanguage(rawValue: defaults?.string(forKey: "language") ?? "") ?? .system
+// Uygulamanın dil ayarı (paket içinden çalışırken kendi alanı olduğundan UserDefaults takımı kullanılmaz).
+let savedLanguage = CFPreferencesCopyAppValue("language" as CFString, ParavanIPC.appBundleIdentifier as CFString) as? String
+var languageChoice = AppLanguage(rawValue: savedLanguage ?? "") ?? .system
 if let index = arguments.firstIndex(of: "--language"), index + 1 < arguments.count {
     languageChoice = AppLanguage(rawValue: arguments[index + 1]) ?? languageChoice
     arguments.removeSubrange(index...(index + 1))
