@@ -920,3 +920,7 @@
 "identityWeakenTitle" = "Weaken the Identity Check?";
 "identityWeakenMessage" = "With “%@”, another program at the same path or with the same identifier could use this rule.";
 "identityWeakenConfirm" = "Weaken";
+"securityLockProtected" = "Protected by an administrator: a user cannot turn the lock off without an administrator password.";
+"securityLockUnprotected" = "The lock is only stored in your preferences and could be turned off from Terminal. Protect it with an administrator password.";
+"securityLockProtect" = "Protect with Administrator Password";
+"securityLockFailed" = "The lock could not be changed.";

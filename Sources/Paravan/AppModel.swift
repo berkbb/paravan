@@ -40,6 +40,9 @@ final class AppModel {
     /// İptal denetimi yapılmış yollar (yol + takım) ve iptal edildiği görülen yürütülebilir dosyalar.
     @ObservationIgnored var revocationChecked: Set<String> = []
     var revokedPaths: Set<String> = []
+    @ObservationIgnored var lockMarker = EditingLockMarker()
+    /// Düzenleme kilidinin yönetici korumalı işareti var mı?
+    var lockMarkerPresent = false
     @ObservationIgnored let historyStore: HistoryStore
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var listeningTask: Task<Void, Never>?
@@ -152,7 +155,9 @@ final class AppModel {
         self.extensionManager = extensionManager ?? ExtensionManager()
         self.loginItem = loginItem ?? SMAppServiceLoginItem()
         if let section = SidebarSection(id: settings.lastSelectedSection) { selectedSection = section }
-        editingLock = settings.securityLockEditing ? .locked : .unlocked
+        // Yönetici korumalı işaret varsa tercihteki bayrak ne derse desin kilitlidir (yalnızca gerçek pakette).
+        lockMarkerPresent = store.fileURL == RuleStore.defaultURL && lockMarker.isPresent
+        editingLock = settings.securityLockEditing || lockMarkerPresent ? .locked : .unlocked
         loadDocument()
         signatureTracker = signatureStore.load()
         signatureChanges = signatureTracker.changes
@@ -284,6 +289,16 @@ final class AppModel {
     /// Kilidi açmak için yönetici kimlik doğrulaması (Touch ID ya da parola).
     func unlockEditing(untilQuit: Bool) async {
         guard editingLock == .locked else { return }
+        // Kalıcı açma, korumalı işareti siler: yönetici parolası penceresinin kendisi kimlik doğrulamasıdır.
+        if !untilQuit, lockMarkerPresent {
+            guard await runAsAdministrator(lockMarker.removeCommand, failure: .securityLockFailed) != nil else { return }
+            lockMarkerPresent = lockMarker.isPresent
+            guard !lockMarkerPresent else { return }
+            editingLock = .unlocked
+            settings.securityLockEditing = false
+            log.info(.app, "Editing unlocked; the protected lock marker was removed")
+            return
+        }
         let ok = await LocalAuthenticator.authenticate(reason: t(.securityUnlockReason))
         if ok {
             editingLock = untilQuit ? .unlockedUntilQuit : .unlocked
@@ -295,6 +310,15 @@ final class AppModel {
     func lockEditing() {
         settings.securityLockEditing = true
         editingLock = .locked
+        Task { await protectLock() }
+    }
+
+    /// Kilidi yönetici korumalı işaretle sağlamlaştırır (yönetici parolası sorulur; vazgeçilirse kilit tercihte kalır).
+    func protectLock() async {
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier, !lockMarkerPresent else { return }
+        guard await runAsAdministrator(lockMarker.createCommand, failure: .securityLockFailed) != nil else { return }
+        lockMarkerPresent = lockMarker.isPresent
+        if lockMarkerPresent { log.info(.app, "Editing lock protected by an administrator marker") }
     }
 
     /// Kilitliyse uyarı gösterip false döndürür.

@@ -920,3 +920,7 @@
 "identityWeakenTitle" = "Slăbiți verificarea identității?";
 "identityWeakenMessage" = "Cu „%@”, un alt program de la aceeași cale sau cu același identificator ar putea folosi această regulă.";
 "identityWeakenConfirm" = "Slăbește";
+"securityLockProtected" = "Protejat de un administrator: un utilizator nu poate dezactiva blocarea fără parola unui administrator.";
+"securityLockUnprotected" = "Blocarea este stocată doar în preferințele dvs. și ar putea fi dezactivată din Terminal. Protejați-o cu parola unui administrator.";
+"securityLockProtect" = "Protejează cu parola administratorului";
+"securityLockFailed" = "Blocarea nu a putut fi modificată.";

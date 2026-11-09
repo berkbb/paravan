@@ -69,18 +69,18 @@ extension AppModel {
 
     /// Sabit `pfctl` komutunu `osascript` ile yönetici parolası sorarak çalıştırır. Vazgeçilirse sessizce nil; başka
     /// hatada hata gösterilir.
-    private func runAsAdministrator(_ command: String) async -> String? {
+    func runAsAdministrator(_ command: String, failure: LKey = .pfFailed) async -> String? {
         let runner = CommandRunner(path: "/usr/bin/osascript")
         do {
             let result = try await runner.run(["-e", PacketFilter.administratorScript(command)], timeout: 180)
             if result.exitCode == 0 { return result.stdout }
             // -128: kullanıcı parola penceresini kapattı.
             if result.stderr.contains("-128") { return nil }
-            log.error(.filter, "pfctl failed", detail: result.stderr + result.stdout)
-            showError(t(.pfFailed), detail: (result.stderr + result.stdout).trimmingCharacters(in: .whitespacesAndNewlines))
+            log.error(.filter, "Privileged command failed", detail: result.stderr + result.stdout)
+            showError(t(failure), detail: (result.stderr + result.stdout).trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
-            log.error(.filter, "pfctl could not be started", detail: String(describing: error))
-            showError(t(.pfFailed), detail: error.localizedDescription)
+            log.error(.filter, "Privileged command could not be started", detail: String(describing: error))
+            showError(t(failure), detail: error.localizedDescription)
         }
         return nil
     }

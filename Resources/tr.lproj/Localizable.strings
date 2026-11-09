@@ -920,3 +920,7 @@
 "identityWeakenTitle" = "Kimlik Denetimi Gevşetilsin mi?";
 "identityWeakenMessage" = "“%@” ile aynı yoldaki ya da aynı tanımlayıcıyı taşıyan başka bir program bu kuralı kullanabilir.";
 "identityWeakenConfirm" = "Gevşet";
+"securityLockProtected" = "Yönetici korumalı: kullanıcı kilidi yönetici parolası olmadan kapatamaz.";
+"securityLockUnprotected" = "Kilit yalnızca tercihlerinizde saklanıyor ve Terminal'den kapatılabilir. Yönetici parolasıyla koruyun.";
+"securityLockProtect" = "Yönetici Parolasıyla Koru";
+"securityLockFailed" = "Kilit değiştirilemedi.";

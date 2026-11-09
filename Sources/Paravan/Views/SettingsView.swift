@@ -526,10 +526,20 @@ private struct SecuritySettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(settings.t(model.canEdit ? .securityUnlockedTitle : .securityLockedTitle)).font(.headline)
                             Text(settings.t(.securityLockNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            if model.editingLock == .locked {
+                                Label(settings.t(model.lockMarkerPresent ? .securityLockProtected : .securityLockUnprotected),
+                                      systemImage: model.lockMarkerPresent ? "checkmark.shield" : "exclamationmark.triangle")
+                                    .font(.footnote)
+                                    .foregroundStyle(model.lockMarkerPresent ? Color.secondary : Theme.caution)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         Spacer()
                         if model.canEdit {
                             Button(settings.t(.securityLock)) { model.lockEditing() }
+                        } else if !model.lockMarkerPresent {
+                            Button(settings.t(.securityLockProtect)) { Task { await model.protectLock() } }
+                            Button(settings.t(.securityUnlock)) { Task { await model.unlockEditing(untilQuit: false) } }
                         } else {
                             Button(settings.t(.securityUnlock)) { Task { await model.unlockEditing(untilQuit: false) } }
                             Button(settings.t(.securityUnlockUntilQuit)) { Task { await model.unlockEditing(untilQuit: true) } }
