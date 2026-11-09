@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored var revocationChecked: Set<String> = []
     var revokedPaths: Set<String> = []
     @ObservationIgnored var lockMarker = EditingLockMarker()
+    /// Okunan bağlantı açıklamaları (yol + dil → politika ya da yok).
+    @ObservationIgnored var accessPolicyCache: [String: InternetAccessPolicy?] = [:]
     /// Düzenleme kilidinin yönetici korumalı işareti var mı?
     var lockMarkerPresent = false
     @ObservationIgnored let historyStore: HistoryStore

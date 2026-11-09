@@ -336,6 +336,18 @@ struct ConnectionAlertView: View {
             .padding(12)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
 
+            if let policy = model.accessPolicy(for: flow.process) {
+                let matching = model.accessPolicyDescriptions(for: flow, policy: policy)
+                if !matching.isEmpty || showDetails {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(settings.t(.iapTitle), systemImage: "text.bubble").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        AccessPolicyView(policy: policy, connections: matching, showsApplication: showDetails || matching.isEmpty)
+                    }
+                    .padding(10)
+                    .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                }
+            }
+
             if showDetails {
                 details
             }

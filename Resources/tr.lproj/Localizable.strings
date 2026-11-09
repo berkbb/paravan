@@ -924,3 +924,8 @@
 "securityLockUnprotected" = "Kilit yalnızca tercihlerinizde saklanıyor ve Terminal'den kapatılabilir. Yönetici parolasıyla koruyun.";
 "securityLockProtect" = "Yönetici Parolasıyla Koru";
 "securityLockFailed" = "Kilit değiştirilemedi.";
+"iapTitle" = "Geliştiricinin Açıklaması";
+"iapIfDenied" = "Reddedilirse: %@";
+"iapFrom" = "Kaynak: %@";
+"iapServices" = "Kullandığı Hizmetler";
+"iapEssential" = "zorunlu";

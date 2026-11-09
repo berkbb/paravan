@@ -108,6 +108,11 @@ struct RuleInspectorView: View {
                 Text(settings.t(.inspectorProcessSection))
             }
         }
+        if let policy = model.accessPolicy(for: rule.process) {
+            GroupBox(settings.t(.iapTitle)) {
+                AccessPolicyView(policy: policy)
+            }
+        }
         GroupBox {
             TextEditor(text: $notes)
                 .font(.callout)

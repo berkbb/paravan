@@ -372,6 +372,11 @@ struct MonitorSummaryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        if let policy = model.accessPolicy(for: record.process) {
+            GroupBox(settings.t(.iapTitle)) {
+                AccessPolicyView(policy: policy, connections: model.accessPolicyDescriptions(for: Insights.flow(for: record), policy: policy))
+            }
+        }
         GroupBox(settings.t(.inspectorProcessSection)) {
             VStack(alignment: .leading, spacing: 6) {
                 row(settings.t(.inspectorPath), record.process.path)

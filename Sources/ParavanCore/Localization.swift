@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case iapTitle, iapIfDenied, iapFrom, iapServices, iapEssential
     case securityLockProtected, securityLockUnprotected, securityLockProtect, securityLockFailed
     case problemUnsigned, problemInvalid, problemLibraryInvalidated, problemRevoked, problemDeveloperBuild, problemUnreadable, identityLevelTitle, identityLevelSignature, identityLevelCodeIdentifier, identityLevelPath, identityLevelNote, identityWeakenTitle, identityWeakenMessage, identityWeakenConfirm
     case cliUsage, cliUnknownCommand, cliNoDocument, cliDisabled, cliVerdictAllow, cliVerdictDeny, cliVerdictNoRule, cliBackupWritten, cliExported

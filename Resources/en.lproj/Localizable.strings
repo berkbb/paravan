@@ -924,3 +924,8 @@
 "securityLockUnprotected" = "The lock is only stored in your preferences and could be turned off from Terminal. Protect it with an administrator password.";
 "securityLockProtect" = "Protect with Administrator Password";
 "securityLockFailed" = "The lock could not be changed.";
+"iapTitle" = "Developer’s Explanation";
+"iapIfDenied" = "If denied: %@";
+"iapFrom" = "Source: %@";
+"iapServices" = "Services Used";
+"iapEssential" = "essential";

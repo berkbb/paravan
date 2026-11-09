@@ -924,3 +924,8 @@
 "securityLockUnprotected" = "Blocarea este stocată doar în preferințele dvs. și ar putea fi dezactivată din Terminal. Protejați-o cu parola unui administrator.";
 "securityLockProtect" = "Protejează cu parola administratorului";
 "securityLockFailed" = "Blocarea nu a putut fi modificată.";
+"iapTitle" = "Explicația dezvoltatorului";
+"iapIfDenied" = "Dacă este refuzată: %@";
+"iapFrom" = "Sursa: %@";
+"iapServices" = "Servicii folosite";
+"iapEssential" = "esențială";
