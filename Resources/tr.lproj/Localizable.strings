@@ -929,3 +929,8 @@
 "iapFrom" = "Kaynak: %@";
 "iapServices" = "Kullandığı Hizmetler";
 "iapEssential" = "zorunlu";
+"problemAdHoc" = "Ad-hoc imza: sertifika yok, geliştiricinin kimliği bilinmiyor.";
+"problemNotAppleRoot" = "Sertifika zinciri Apple'a dayanmıyor (ör. kendinden imzalı sertifika): böyle bir imza hiç imza olmamasından iyi değildir.";
+"problemProcessEnded" = "Süreç, kod imzası incelenemeden sona erdi; bu uyarıyı güvenle kapatabilirsiniz.";
+"warningTranslocated" = "macOS bu uygulamayı düzgün taşınmadığı için rastgele bir konumdan çalıştırıyor (App Translocation); kalıcı kuralları çalışmayabilir. Uygulamayı Uygulamalar klasörüne taşıyıp yeniden açın.";
+"warningInternationalDomain" = "Uluslararası alan adı: %1$@, %2$@ olarak yazılır. Başka alfabelerden benzer harfler tanıdık bir alan adını taklit edebilir.";

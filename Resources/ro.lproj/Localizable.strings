@@ -929,3 +929,8 @@
 "iapFrom" = "Sursa: %@";
 "iapServices" = "Servicii folosite";
 "iapEssential" = "esențială";
+"problemAdHoc" = "Semnătură ad-hoc: nu există certificat, deci dezvoltatorul este necunoscut.";
+"problemNotAppleRoot" = "Lanțul de certificate nu duce la Apple (de exemplu un certificat autosemnat): o astfel de semnătură nu este mai bună decât niciuna.";
+"problemProcessEnded" = "Procesul s-a încheiat înainte ca semnătura de cod să poată fi examinată; puteți închide în siguranță această alertă.";
+"warningTranslocated" = "macOS rulează această aplicație dintr-o locație aleatorie (App Translocation) deoarece nu a fost mutată corect în Aplicații; regulile permanente pentru ea s-ar putea să nu funcționeze. Mutați aplicația în dosarul Aplicații și deschideți-o din nou.";
+"warningInternationalDomain" = "Nume de domeniu internațional: %1$@ se scrie %2$@. Literele asemănătoare din alte alfabete pot imita un domeniu cunoscut.";

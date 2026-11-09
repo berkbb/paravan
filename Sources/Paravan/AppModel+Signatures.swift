@@ -215,6 +215,16 @@ extension AppModel {
         case .revoked: t(.problemRevoked)
         case .developerBuild: t(.problemDeveloperBuild)
         case .unreadable: t(.problemUnreadable)
+        case .adHoc: t(.problemAdHoc)
+        case .notAppleRoot: t(.problemNotAppleRoot)
+        case .processEnded: t(.problemProcessEnded)
+        }
+    }
+
+    func warningText(_ warning: AlertWarning) -> String {
+        switch warning {
+        case .translocated: t(.warningTranslocated)
+        case .internationalizedDomain(let unicode, let ascii): t(.warningInternationalDomain, unicode, ascii)
         }
     }
 

@@ -272,6 +272,12 @@ struct ConnectionAlertView: View {
                             .foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost).enumerated()), id: \.offset) { _, warning in
+                        Label(model.warningText(warning), systemImage: "exclamationmark.bubble")
+                            .font(.caption)
+                            .foregroundStyle(Theme.caution)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 if let remaining, !countdownCancelled {

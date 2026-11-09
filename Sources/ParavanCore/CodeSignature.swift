@@ -70,13 +70,22 @@ public enum CodeSignature {
     }
 
     /// Sorun türü: imza bilgisi, diskteki ve çalışan kodun geçerliliği ile yaprak sertifikanın adından.
-    static func problem(signed: Bool, staticValid: Bool, dynamicValid: Bool?, leafCertificate: String?) -> SignatureProblem? {
+    static func problem(
+        signed: Bool, staticValid: Bool, dynamicValid: Bool?, leafCertificate: String?, hasCertificates: Bool = true, appleAnchored: Bool = true
+    ) -> SignatureProblem? {
         if !signed { return .unsigned }
         if let dynamicValid, !dynamicValid { return staticValid ? .libraryInvalidated : .invalid }
         if !staticValid { return .invalid }
+        if !hasCertificates { return .adHoc }
+        if !appleAnchored { return .notAppleRoot }
         if let leafCertificate, isDevelopmentCertificate(leafCertificate) { return .developerBuild }
         return nil
     }
+
+    nonisolated(unsafe) private static let appleGenericAnchor: SecRequirement? = {
+        var requirement: SecRequirement?
+        return SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess ? requirement : nil
+    }()
 
     static func info(staticCode: SecStaticCode, dynamic: SecCode?) -> Info? {
         var pathRef: CFURL?
@@ -101,10 +110,17 @@ public enum CodeSignature {
         let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
         // Çalışan süreç geçersizse diskteki imzaya da bakılır: ikisi ayrışıyorsa sürece sonradan kod yüklenmiştir.
         let staticValid = dynamic == nil || valid ? valid : SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
-        let leaf = (dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
-            .flatMap { SecCertificateCopySubjectSummary($0) as String? }
+        let certificates = dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate] ?? []
+        let leaf = certificates.first.flatMap { SecCertificateCopySubjectSummary($0) as String? }
+        // Sertifikalı geçerli imzada zincirin Apple'a dayanıp dayanmadığı ("anchor apple generic": Developer ID, App Store,
+        // geliştirme sertifikaları).
+        var anchored = true
+        if valid, !certificates.isEmpty, let requirement = appleGenericAnchor {
+            anchored = SecStaticCodeCheckValidity(staticCode, [], requirement) == errSecSuccess
+        }
         let problem = isPlatform ? nil : Self.problem(
-            signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf
+            signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf,
+            hasCertificates: !certificates.isEmpty, appleAnchored: anchored
         )
         return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem)
     }
@@ -132,8 +148,15 @@ public enum CodeSignature {
             // İmza bilgisi okunabildiyse ama geçersizse (imzasız dahil) sorunlu; okunamadıysa (süreç bitti) bilinmez.
             hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform },
             codeHash: info?.isAdHoc == true ? info?.codeHash : nil,
-            signatureProblem: info?.problem ?? (info == nil && !path.isEmpty && !FileManager.default.isReadableFile(atPath: path) ? .unreadable : nil)
+            signatureProblem: info?.problem ?? Self.missingInfoProblem(path: path, infoMissing: info == nil)
         )
+    }
+
+    /// İmza bilgisi okunamadıysa ve dosya da okunamıyorsa `unreadable`. (Okunabilen dosyada sebep bilinmez: gözlem
+    /// kipinde başka kullanıcının süreci olabilir. Biten süreci yalnızca uzantı, denetim belirteciyle bildirir.)
+    static func missingInfoProblem(path: String, infoMissing: Bool) -> SignatureProblem? {
+        guard infoMissing, !path.isEmpty, !FileManager.default.isReadableFile(atPath: path) else { return nil }
+        return .unreadable
     }
 
     /// Yürütülebilir dosyayı saran en dış `.app` paketi (yardımcı XPC hizmetleri için ana uygulama).

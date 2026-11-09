@@ -135,9 +135,15 @@ public enum SignatureProblem: String, Codable, CaseIterable, Sendable {
     case developerBuild
     /// Yürütülebilir dosya okunamıyor (izin yok ya da silinmiş).
     case unreadable
+    /// Ad-hoc imza: sertifika yok, geliştiricinin kimliği bilinmez.
+    case adHoc
+    /// Sertifika zinciri Apple'a dayanmıyor (ör. kendinden imzalı sertifika).
+    case notAppleRoot
+    /// Süreç, imzası incelenemeden sona erdi.
+    case processEnded
 
-    /// Bağlantının "imza sorunu" sayılıp sayılmadığı (geliştirici derlemesi yalnızca bilgi amaçlıdır).
-    public var isIssue: Bool { self != .developerBuild }
+    /// Bağlantının "imza sorunu" sayılıp sayılmadığı (geliştirici derlemesi, ad-hoc imza ve biten süreç yalnızca bilgidir).
+    public var isIssue: Bool { ![.developerBuild, .adHoc, .processEnded].contains(self) }
 }
 
 /// Kuralın kararı.

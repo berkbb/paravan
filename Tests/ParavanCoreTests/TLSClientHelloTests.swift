@@ -144,6 +144,9 @@ import Testing
         #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: "Apple Development: A B (X)") == .developerBuild)
         #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: "Developer ID Application: A (X)") == nil)
         #expect(!SignatureProblem.developerBuild.isIssue && SignatureProblem.revoked.isIssue)
+        #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: nil, hasCertificates: false) == .adHoc)
+        #expect(CodeSignature.problem(signed: true, staticValid: true, dynamicValid: true, leafCertificate: "Me", appleAnchored: false) == .notAppleRoot)
+        #expect(!SignatureProblem.adHoc.isIssue && SignatureProblem.notAppleRoot.isIssue)
         #expect(CodeSignature.isRevocation(errSecCSRevokedNotarization) && !CodeSignature.isRevocation(errSecCSUnsigned))
         // Kural kimliğine gözlem durumu taşınmaz.
         var seen = identity("Tool", path: path, signing: "test.tool", team: "T")
@@ -155,5 +158,24 @@ import Testing
         let identity = CodeSignature.identity(from: nil, fallbackPath: "/nonexistent/paravan-test-binary")
         #expect(identity.signatureProblem == .unreadable)
         #expect(CodeSignature.info(path: "/usr/bin/true")?.problem == nil)
+        #expect(CodeSignature.missingInfoProblem(path: "/usr/bin/true", infoMissing: true) == nil)
+        #expect(CodeSignature.missingInfoProblem(path: "", infoMissing: true) == nil)
+    }
+}
+
+@Suite struct AlertWarningTests {
+    @Test func punycodeRoundTripsRFCSamples() {
+        #expect(Punycode.decode("mnchen-3ya") == "münchen")
+        #expect(Punycode.encode("münchen") == "mnchen-3ya")
+        #expect(Punycode.encode("bücher") == "bcher-kva")
+        #expect(Punycode.decode("80ak6aa92e") == "аррӏе")
+        #expect(Punycode.decode("!!") == nil)
+    }
+
+    @Test func warnsAboutTranslocationAndInternationalNames() {
+        let warnings = AlertWarning.warnings(processPath: "/private/var/folders/x/AppTranslocation/ABC/d/Tool.app/Contents/MacOS/Tool", host: "www.xn--80ak6aa92e.com")
+        #expect(warnings == [.translocated, .internationalizedDomain(unicode: "www.аррӏе.com", ascii: "www.xn--80ak6aa92e.com")])
+        #expect(AlertWarning.warnings(processPath: "/Applications/Tool.app/Contents/MacOS/Tool", host: "apple.com").isEmpty)
+        #expect(IDN.forms(of: "bücher.de")?.ascii == "xn--bcher-kva.de")
     }
 }

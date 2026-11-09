@@ -929,3 +929,8 @@
 "iapFrom" = "Source: %@";
 "iapServices" = "Services Used";
 "iapEssential" = "essential";
+"problemAdHoc" = "Ad-hoc signature: there is no certificate, so the developer is unknown.";
+"problemNotAppleRoot" = "The certificate chain does not lead to Apple (for example a self-signed certificate): such a signature is no better than none.";
+"problemProcessEnded" = "The process ended before its code signature could be examined; you can safely cancel this alert.";
+"warningTranslocated" = "macOS runs this app from a random location (App Translocation) because it was not moved to Applications properly; permanent rules for it may not work. Move the app to the Applications folder and open it again.";
+"warningInternationalDomain" = "International domain name: %1$@ is written %2$@. Look-alike letters from other alphabets can imitate a familiar domain.";

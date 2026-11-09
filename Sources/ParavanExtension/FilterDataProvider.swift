@@ -43,7 +43,9 @@ final class FilterDataProvider: NEFilterDataProvider {
         let local = Self.hostPort(socket.localFlowEndpoint)
         let info = flow.sourceAppAuditToken.flatMap { CodeSignature.info(auditToken: $0) }
         let path = info?.path ?? ""
-        let identity = CodeSignature.identity(from: info, fallbackPath: path)
+        var identity = CodeSignature.identity(from: info, fallbackPath: path)
+        // Denetim belirtecinden kod okunamadı: süreç, imzası incelenemeden bitti.
+        if info == nil, flow.sourceAppAuditToken != nil { identity.signatureProblem = .processEnded }
         // Bağlantıyı bir sistem yardımcısı açtıysa (ör. WebKit ağ süreci) asıl süreç "via" olarak kaydedilir.
         var via: ProcessIdentity?
         if let processToken = flow.sourceProcessAuditToken, processToken != flow.sourceAppAuditToken,

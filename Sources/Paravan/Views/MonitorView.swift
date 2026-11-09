@@ -369,6 +369,13 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorPID), String(record.pid))
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
+                if let problem = model.signatureProblem(of: record.process) {
+                    Text(model.problemText(problem)).font(.caption).foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost).enumerated()), id: \.offset) { _, warning in
+                    Text(model.warningText(warning)).font(.caption).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
