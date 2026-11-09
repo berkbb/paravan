@@ -352,6 +352,9 @@ final class AppSettings {
         static let webhookURL = "webhookURL"
         static let flowCollectorEnabled = "flowCollectorEnabled"
         static let flowCollectorPort = "flowCollectorPort"
+        static let ipfixExportEnabled = "ipfixExportEnabled"
+        static let ipfixExportHost = "ipfixExportHost"
+        static let ipfixExportPort = "ipfixExportPort"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -391,7 +394,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -490,6 +493,10 @@ final class AppSettings {
     /// IPFIX / NetFlow toplayıcı (yönlendiricinin dışa aktardığı akışlar); varsayılan kapalı.
     var flowCollectorEnabled: Bool { didSet { defaults.set(flowCollectorEnabled, forKey: Key.flowCollectorEnabled) } }
     var flowCollectorPort: Int { didSet { defaults.set(flowCollectorPort, forKey: Key.flowCollectorPort) } }
+    /// Bağlantılar (süreç bilgisiyle) bu toplayıcıya IPFIX olarak gönderilir; varsayılan kapalı.
+    var ipfixExportEnabled: Bool { didSet { defaults.set(ipfixExportEnabled, forKey: Key.ipfixExportEnabled) } }
+    var ipfixExportHost: String { didSet { defaults.set(ipfixExportHost, forKey: Key.ipfixExportHost) } }
+    var ipfixExportPort: Int { didSet { defaults.set(ipfixExportPort, forKey: Key.ipfixExportPort) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -599,6 +606,9 @@ final class AppSettings {
         webhookURL = defaults.string(forKey: Key.webhookURL) ?? ""
         flowCollectorEnabled = defaults.object(forKey: Key.flowCollectorEnabled) as? Bool ?? false
         flowCollectorPort = defaults.object(forKey: Key.flowCollectorPort) as? Int ?? 4739
+        ipfixExportEnabled = defaults.object(forKey: Key.ipfixExportEnabled) as? Bool ?? false
+        ipfixExportHost = defaults.string(forKey: Key.ipfixExportHost) ?? ""
+        ipfixExportPort = defaults.object(forKey: Key.ipfixExportPort) as? Int ?? 4739
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -689,6 +699,9 @@ final class AppSettings {
         webhookURL = ""
         flowCollectorEnabled = false
         flowCollectorPort = 4739
+        ipfixExportEnabled = false
+        ipfixExportHost = ""
+        ipfixExportPort = 4739
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

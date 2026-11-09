@@ -37,6 +37,9 @@ When the extension cannot run (ad-hoc build without a team identifier, extension
 - **Categories and address types:** `ServiceCategory.table` (`Resources/ServiceCategories.tsv`, Sniffnet MIT data, "other" omitted) and `AddressKind.classify` (IANA special-purpose ranges; `isUnusual` adds `AlertWarning.unusualAddress`).
 - **Notifications:** every notification goes through `AppModel.notify` (history in `notifications.json`, system notification, optional `Webhook` POST).
 - **Flow collector:** `FlowExportDecoder` (IPFIX templates per exporter/domain/template ID, NetFlow v9 templates, v5 fixed records; bounds-checked `ByteReader`) feeds `FlowCollector` (`NWListener` UDP, local senders only) and `FlowAggregate.merge` (5,000 rows).
+- **Packets:** `nettop -J …,packets_in,packets_out` (columns read by header name) → `ProcessBytes.packets*` → `Update.processPackets` → `AppModel.distributePackets`; `TrafficSample.packets*` encode only when non-zero.
+- **MMDB:** `MMDBReader` (search tree with 24/28/32-bit records, IPv4 subtree at ::/96, data section types incl. pointers, metadata after the `\xAB\xCD\xEFMaxMind.com` marker); `CustomGeoDatabase` maps GeoIP2/DB-IP fields; files live in `CustomGeo/` next to the rule file and take precedence in `countryCode`, `place` and `organization`.
+- **IPFIX export:** `IPFIXEncoder` (templates 256/257, standard IEs only, messages ≤ 1,400 bytes, templates every 10th export); `AppModel.pendingIPFIXRecords` sends per-record deltas since the last export.
 - **Approval:** rules created outside the rules window (alert, monitor, blocklist) are unapproved until selected (setting) or approved with ⌘K.
 - **Factory rules:** local network in/out, ICMP, ICMPv6, mDNS (UDP 5353 to multicast), DHCP (UDP 67–68), DNS to the local network, apple.com and icloud.com for Apple processes. Locked.
 

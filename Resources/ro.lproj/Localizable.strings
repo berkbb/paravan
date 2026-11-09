@@ -1080,3 +1080,8 @@
 "customGeoRemove" = "Elimină";
 "customGeoAdded" = "Bază de date adăugată: %@";
 "customGeoInvalid" = "Fișierul nu este o bază de date MaxMind DB (.mmdb) care poate fi citită.";
+"ipfixExportOption" = "Exportă conexiunile prin IPFIX";
+"ipfixExportNote" = "La fiecare 30 de secunde Paravan trimite colectorului de mai jos (UDP) conexiunile noi și modificate, cu numele aplicației, utilizatorul, numele serverului, decizia, porturile și traficul, folosind elemente IPFIX standard; pentru SIEM și instrumente de monitorizare a rețelei. Aceasta trimite date de pe acest Mac, de aceea este dezactivată implicit.";
+"ipfixExportHost" = "Adresa colectorului";
+"ipfixInvalidTarget" = "Introduceți adresa și portul colectorului.";
+"ipfixLastExport" = "Ultimul export: %@";

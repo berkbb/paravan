@@ -614,6 +614,38 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.customGeoDatabases.isEmpty)
     }
 
+    @Test func ipfixExportReachesTheCollector() async throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            model.settings.flowCollectorEnabled = false
+            model.applyFlowCollectorSetting()
+            model.settings.ipfixExportEnabled = false
+            model.applyIPFIXExportSetting()
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let port = Int.random(in: 50_001...60_000)
+        model.settings.flowCollectorPort = port
+        model.settings.flowCollectorEnabled = true
+        model.applyFlowCollectorSetting()
+        var record = sampleRecord("Exported", signing: "test.exported")
+        record.bytesOut = 1_234
+        model.connections.upsert(record)
+        #expect(model.pendingIPFIXRecords().first?.application == "Exported")
+        #expect(model.pendingIPFIXRecords().isEmpty) // değişmeyen kayıt yeniden gönderilmez
+        model.ipfixExported.removeAll()
+        model.settings.ipfixExportHost = "127.0.0.1"
+        model.settings.ipfixExportPort = port
+        model.settings.ipfixExportEnabled = true
+        model.applyIPFIXExportSetting()
+        for _ in 0..<40 where model.flowAggregates.isEmpty {
+            try await Task.sleep(for: .milliseconds(100))
+            if model.flowAggregates.isEmpty { model.ipfixExported.removeAll(); model.ipfixExportCount = 0; model.exportIPFIX() }
+        }
+        let flow = model.flowAggregates.values.first?.flow
+        #expect(flow?.destination == "203.0.113.7" && flow?.destinationPort == 443 && (flow?.bytes ?? 0) >= 1_234)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

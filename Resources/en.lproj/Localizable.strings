@@ -1080,3 +1080,8 @@
 "customGeoRemove" = "Remove";
 "customGeoAdded" = "Database added: %@";
 "customGeoInvalid" = "The file is not a readable MaxMind DB (.mmdb) database.";
+"ipfixExportOption" = "Export connections over IPFIX";
+"ipfixExportNote" = "Every 30 seconds Paravan sends new and changed connections to the collector below (UDP), with the app name, user, server name, decision, ports and traffic, using standard IPFIX elements; for SIEM and network monitoring tools. This sends data from this Mac, so it is off by default.";
+"ipfixExportHost" = "Collector address";
+"ipfixInvalidTarget" = "Enter the collector's address and port.";
+"ipfixLastExport" = "Last export: %@";

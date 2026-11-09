@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import Foundation
+import Network
 import Observation
 import ParavanCore
 
@@ -172,6 +173,13 @@ final class AppModel {
     var flowAggregates: [String: FlowAggregate] = [:]
     var flowExporters: [String: Date] = [:]
     var flowCollectorError: String?
+    @ObservationIgnored var ipfixConnection: NWConnection?
+    @ObservationIgnored var ipfixTask: Task<Void, Never>?
+    @ObservationIgnored var ipfixSequence: UInt32 = 0
+    @ObservationIgnored var ipfixExportCount = 0
+    @ObservationIgnored var ipfixExported: [UUID: (sent: Int64, received: Int64, closed: Bool)] = [:]
+    var ipfixExportError: String?
+    var ipfixLastExport: Date?
     @ObservationIgnored var reverseLookupsInFlight: Set<String> = []
     var cityUpdating = false
     /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.
@@ -234,6 +242,7 @@ final class AppModel {
         loadCustomGeoDatabases()
         scheduleNetworkTableRefresh()
         applyFlowCollectorSetting()
+        applyIPFIXExportSetting()
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()

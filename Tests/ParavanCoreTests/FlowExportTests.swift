@@ -86,3 +86,35 @@ import Testing
         #expect(table.keys.first == FlowAggregate.key(of: other))
     }
 }
+
+@Suite struct IPFIXExportTests {
+    func record(_ local: String, _ remote: String, app: String = "Safari") -> IPFIXExportRecord {
+        IPFIXExportRecord(
+            localAddress: local, remoteAddress: remote, localPort: 50_000, remotePort: 443, ipProtocol: .tcp, outgoing: true,
+            bytesSent: 1_000, bytesReceived: 9_000, start: Date(timeIntervalSince1970: 1_800_000_000), end: Date(timeIntervalSince1970: 1_800_000_060),
+            denied: false, application: app, user: "berk", host: "www.example.com"
+        )
+    }
+
+    @Test func exportRoundTripsThroughTheCollector() {
+        let records = [record("192.168.1.5", "93.184.216.34"), record("2001:db8::5", "2606:4700::11"), record("192.168.1.5", "2606:4700::11")]
+        let result = IPFIXEncoder.messages(for: records, exportTime: Date(timeIntervalSince1970: 1_800_000_100), sequence: 0, includeTemplates: true)
+        #expect(result.sent == 2) // karışık aileli kayıt atlanır
+        var decoder = FlowExportDecoder()
+        let flows = result.messages.flatMap { decoder.decode($0, from: "127.0.0.1") }
+        #expect(flows.count == 2)
+        #expect(flows[0].source == "192.168.1.5" && flows[0].destination == "93.184.216.34" && flows[0].bytes == 10_000)
+        #expect(flows[1].destination == "2606:4700::11" && flows[1].destinationPort == 443)
+        #expect(flows[0].start == Date(timeIntervalSince1970: 1_800_000_000) && flows[0].end == Date(timeIntervalSince1970: 1_800_000_060))
+    }
+
+    @Test func messagesStayUnderTheMTUAndCountSequence() {
+        let many = (0..<200).map { record("192.168.1.5", "93.184.216.34", app: String(repeating: "A", count: 300) + "\($0)") }
+        let result = IPFIXEncoder.messages(for: many, exportTime: Date(), sequence: 10, includeTemplates: false)
+        #expect(result.messages.count > 10 && result.messages.allSatisfy { $0.count <= IPFIXEncoder.maximumMessageSize })
+        #expect(result.sent == 210)
+        #expect(IPFIXEncoder.variable(String(repeating: "x", count: 300)).prefix(3) == [255, 1, 44])
+        // Yalnızca şablon iletisi.
+        #expect(IPFIXEncoder.messages(for: [], exportTime: Date(), sequence: 0, includeTemplates: true).messages.count == 1)
+    }
+}

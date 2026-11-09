@@ -195,7 +195,7 @@ public struct FlowExportDecoder: Sendable {
                 case 7: sourcePort = UInt16(truncatingIfNeeded: Self.number(value))
                 case 11: destinationPort = UInt16(truncatingIfNeeded: Self.number(value))
                 case 4: proto = IPProtocol.from(number: Int32(truncatingIfNeeded: Self.number(value))) ?? .any
-                case 1, 85: bytes += Int64(truncatingIfNeeded: Self.number(value)) // octetDeltaCount / octetTotalCount
+                case 1, 85, 231, 232: bytes += Int64(truncatingIfNeeded: Self.number(value)) // octet delta/total, initiator/responder octets
                 case 2, 86: packets += Int64(truncatingIfNeeded: Self.number(value))
                 case 150: start = Date(timeIntervalSince1970: TimeInterval(Self.number(value)))
                 case 151: finish = Date(timeIntervalSince1970: TimeInterval(Self.number(value)))

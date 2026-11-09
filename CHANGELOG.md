@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Packet counts:** observation mode reads packets from `nettop`; rate pills in the monitor and map show packets per second and the inspector shows sent and received packets.
+- **Sent/received ratio:** a ring in the monitor summary and an optional Control Center widget.
+- **Your own geolocation database:** a MaxMind DB (`.mmdb`) reader; a MaxMind GeoLite2 / GeoIP2 or DB-IP database you downloaded is copied into Paravan's folder and used first for country, city, location and organization.
+- **IPFIX export:** connections, with app name, user, server name and decision, are sent every 30 seconds to a collector (SIEM) using standard IPFIX elements (`applicationName`, `userName`, `httpRequestHost`, `firewallEvent`, `initiatorOctets` / `responderOctets`); off by default.
+
 - **Service categories:** connections are grouped into web, email, chat, media, files, remote access and 14 other categories (mapping from Sniffnet, MIT License); icons in the monitor, grouping by category and `category:` search.
 - **Address types:** special-purpose ranges (carrier-grade NAT, documentation, benchmarking, ULA, link-local …) are named in the monitor and the alert; connections to addresses that should not appear on the internet are flagged.
 - **Latency:** "Measure" in the monitor inspector sends three ICMP echo requests (no administrator rights needed) and shows the average round-trip time.

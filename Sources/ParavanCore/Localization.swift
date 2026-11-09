@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case ipfixExportOption, ipfixExportNote, ipfixExportHost, ipfixInvalidTarget, ipfixLastExport
     case customGeoTitle, customGeoChoose, customGeoNote, customGeoRemove, customGeoAdded, customGeoInvalid
     case ringAccessibility, widgetRatio
     case packetRate, inspectorPackets, packetsSentReceived

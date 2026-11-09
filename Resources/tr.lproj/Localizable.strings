@@ -1080,3 +1080,8 @@
 "customGeoRemove" = "Kaldır";
 "customGeoAdded" = "Veritabanı eklendi: %@";
 "customGeoInvalid" = "Dosya okunabilir bir MaxMind DB (.mmdb) veritabanı değil.";
+"ipfixExportOption" = "Bağlantıları IPFIX ile dışa aktar";
+"ipfixExportNote" = "Paravan 30 saniyede bir yeni ve değişen bağlantıları aşağıdaki toplayıcıya (UDP) uygulama adı, kullanıcı, sunucu adı, karar, bağlantı noktaları ve trafikle birlikte, standart IPFIX öğeleriyle gönderir; SIEM ve ağ izleme araçları içindir. Bu, bu Mac'ten veri gönderir; bu yüzden varsayılan olarak kapalıdır.";
+"ipfixExportHost" = "Toplayıcı adresi";
+"ipfixInvalidTarget" = "Toplayıcının adresini ve bağlantı noktasını girin.";
+"ipfixLastExport" = "Son gönderim: %@";

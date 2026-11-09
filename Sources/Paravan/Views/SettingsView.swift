@@ -462,6 +462,27 @@ private struct MonitorSettingsView: View {
                             LabeledContent(settings.t(.settingsFlowPort), value: String(settings.flowCollectorPort))
                         }
                         .onChange(of: settings.flowCollectorPort) { model.applyFlowCollectorSetting() }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(settings.t(.ipfixExportOption), isOn: $settings.ipfixExportEnabled)
+                            .onChange(of: settings.ipfixExportEnabled) { model.applyIPFIXExportSetting() }
+                        Text(settings.t(.ipfixExportNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            TextField(settings.t(.ipfixExportHost), text: $settings.ipfixExportHost)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .onSubmit { model.applyIPFIXExportSetting() }
+                            Stepper(value: $settings.ipfixExportPort, in: 1...65_535) {
+                                Text(String(settings.ipfixExportPort)).monospacedDigit()
+                            }
+                            .onChange(of: settings.ipfixExportPort) { model.applyIPFIXExportSetting() }
+                        }
+                        .disabled(!settings.ipfixExportEnabled)
+                        if let error = model.ipfixExportError {
+                            Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.caution)
+                        } else if let last = model.ipfixLastExport {
+                            Text(settings.t(.ipfixLastExport, settings.date(last))).font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(settings.t(.settingsReverseDNSNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 } header: {
