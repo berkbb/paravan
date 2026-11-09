@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import CryptoKit
+import Foundation
+import Security
+
+/// İzleyicinin kalıcı geçmişi: bağlantı kayıtları, trafik örnekleri ve süreç başına toplamlar.
+public struct HistorySnapshot: Codable, Equatable, Sendable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var savedAt: Date
+    public var records: [ConnectionRecord]
+    public var samples: [TrafficSample]
+    public var processBytes: [String: [Int64]]
+
+    public init(savedAt: Date = Date(), records: [ConnectionRecord], samples: [TrafficSample], processBytes: [String: [Int64]] = [:]) {
+        version = Self.currentVersion
+        self.savedAt = PreciseDate.rounded(savedAt)
+        self.records = records
+        self.samples = samples
+        self.processBytes = processBytes
+    }
+
+    private enum CodingKeys: String, CodingKey { case version, savedAt, records, samples, processBytes }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+        savedAt = try container.decodeIfPresent(Date.self, forKey: .savedAt) ?? Date()
+        records = try container.decodeIfPresent([ConnectionRecord].self, forKey: .records) ?? []
+        samples = try container.decodeIfPresent([TrafficSample].self, forKey: .samples) ?? []
+        processBytes = try container.decodeIfPresent([String: [Int64]].self, forKey: .processBytes) ?? [:]
+    }
+
+    /// Saklama sınırları: `days` günden eski kayıtlar ve `limit`i aşan en eski kayıtlar düşer. Açık kalmış bağlantılar
+    /// kaydedildiği anda kapanmış sayılır (yeniden açılışta aynı yuva artık yoktur).
+    public func bounded(days: Int, limit: Int, now: Date = Date()) -> HistorySnapshot {
+        let cutoff = now.addingTimeInterval(-Double(max(1, days)) * 24 * 3600)
+        var kept = records.filter { ($0.endedAt ?? $0.startedAt) >= cutoff }
+        if kept.count > limit { kept.removeFirst(kept.count - limit) }
+        for index in kept.indices where kept[index].endedAt == nil && kept[index].outcome != .denied {
+            kept[index].endedAt = savedAt
+        }
+        // Bekleyen (yanıtlanmamış) uyarılar yeniden açılışta geçerli değildir.
+        kept.removeAll { $0.outcome == .pending }
+        var snapshot = self
+        snapshot.records = kept
+        snapshot.samples = samples.filter { $0.date >= cutoff }
+        return snapshot
+    }
+}
+
+/// Şifreleme anahtarını sağlayan kaynak (Anahtar Zinciri; testlerde bellek içi).
+public protocol HistoryKeyProvider: Sendable {
+    /// Anahtar yoksa `create` true iken oluşturur; false iken nil döndürür.
+    func key(create: Bool) throws -> SymmetricKey?
+    func deleteKey() throws
+}
+
+/// Geçmişi AES-GCM ile şifreleyip (önce LZFSE ile sıkıştırarak) tek dosyada tutar. Biçim: "PRVH" + sürüm baytı +
+/// AES-GCM birleşik kutusu (nonce ‖ şifreli metin ‖ etiket). Anahtar dosyanın yanında değil, Anahtar Zinciri'ndedir.
+public struct HistoryStore: Sendable {
+    public static let magic = Data("PRVH".utf8)
+    public static let formatVersion: UInt8 = 1
+
+    public let fileURL: URL
+    public let keyProvider: any HistoryKeyProvider
+
+    public init(fileURL: URL, keyProvider: any HistoryKeyProvider) {
+        self.fileURL = fileURL
+        self.keyProvider = keyProvider
+    }
+
+    public enum StoreError: Error, Equatable {
+        case badHeader
+        case unsupportedVersion(UInt8)
+        case noKey
+    }
+
+    public func save(_ snapshot: HistorySnapshot) throws {
+        guard let key = try keyProvider.key(create: true) else { throw StoreError.noKey }
+        let json = try Self.encoder.encode(snapshot)
+        let compressed = try (json as NSData).compressed(using: .lzfse) as Data
+        let sealed = try AES.GCM.seal(compressed, using: key)
+        guard let combined = sealed.combined else { throw StoreError.badHeader }
+        var data = Self.magic
+        data.append(Self.formatVersion)
+        data.append(combined)
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try data.write(to: fileURL, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+    }
+
+    /// Dosya yoksa nil. Anahtar yoksa ya da dosya çözülemiyorsa hata fırlatır (çağıran günlüğe yazar ve boş başlar).
+    public func load() throws -> HistorySnapshot? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let data = try Data(contentsOf: fileURL)
+        guard data.count > Self.magic.count + 1, data.prefix(Self.magic.count) == Self.magic else { throw StoreError.badHeader }
+        let version = data[data.startIndex + Self.magic.count]
+        guard version == Self.formatVersion else { throw StoreError.unsupportedVersion(version) }
+        guard let key = try keyProvider.key(create: false) else { throw StoreError.noKey }
+        let box = try AES.GCM.SealedBox(combined: data.dropFirst(Self.magic.count + 1))
+        let compressed = try AES.GCM.open(box, using: key)
+        let json = try (compressed as NSData).decompressed(using: .lzfse) as Data
+        return try Self.decoder.decode(HistorySnapshot.self, from: json)
+    }
+
+    /// Dosyayı ve anahtarı siler (geçmişi temizle).
+    public func erase() {
+        try? FileManager.default.removeItem(at: fileURL)
+        try? keyProvider.deleteKey()
+    }
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = PreciseDate.encoding
+        return encoder
+    }()
+
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = PreciseDate.decoding
+        return decoder
+    }()
+}
+
+/// Anahtarı oturum Anahtar Zinciri'nde genel parola olarak tutar (yalnızca bu Mac, kilit açıkken erişilebilir).
+public struct KeychainHistoryKeyProvider: HistoryKeyProvider {
+    public let service: String
+    public let account: String
+
+    public init(service: String = "com.babadogantech.paravan.history", account: String = "history-key") {
+        self.service = service
+        self.account = account
+    }
+
+    public enum KeychainError: Error, Equatable {
+        case status(OSStatus)
+    }
+
+    public func key(create: Bool) throws -> SymmetricKey? {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account, kSecReturnData: true,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecSuccess, let data = item as? Data, data.count == 32 { return SymmetricKey(data: data) }
+        guard status == errSecItemNotFound else { throw KeychainError.status(status) }
+        guard create else { return nil }
+        let key = SymmetricKey(size: .bits256)
+        let data = key.withUnsafeBytes { Data($0) }
+        let attributes: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account, kSecValueData: data,
+            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, kSecAttrLabel: "Paravan traffic history",
+        ]
+        let added = SecItemAdd(attributes as CFDictionary, nil)
+        guard added == errSecSuccess else { throw KeychainError.status(added) }
+        return key
+    }
+
+    public func deleteKey() throws {
+        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError.status(status) }
+    }
+}
+
+/// Testler ve Anahtar Zinciri'ne erişilemeyen ortamlar için bellek içi anahtar.
+public final class InMemoryHistoryKeyProvider: HistoryKeyProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: SymmetricKey?
+
+    public init(key: SymmetricKey? = nil) {
+        stored = key
+    }
+
+    public func key(create: Bool) throws -> SymmetricKey? {
+        lock.withLock {
+            if stored == nil, create { stored = SymmetricKey(size: .bits256) }
+            return stored
+        }
+    }
+
+    public func deleteKey() throws {
+        lock.withLock { stored = nil }
+    }
+}

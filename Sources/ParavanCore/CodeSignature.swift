@@ -12,6 +12,11 @@ public enum CodeSignature {
         public var isApplePlatform: Bool
         /// İmza geçerli mi (imzasız ya da bozuk ikili dosyalar false)?
         public var isValid: Bool
+        /// Kod sağlaması (CDHash, onaltılık).
+        public var codeHash: String? = nil
+
+        /// Takımsız, Apple dışı, geçerli imza: ad-hoc (ya da kendinden imzalı) program.
+        public var isAdHoc: Bool { isValid && teamIdentifier == nil && !isApplePlatform }
     }
 
     /// Denetim belirtecinden (NEFilterFlow.sourceAppAuditToken) süreç bilgisi.
@@ -60,7 +65,8 @@ public enum CodeSignature {
         // Apple platform ikilileri: `kSecCodeInfoFlags` içinde CS_PLATFORM_BINARY (0x4000000) ya da Apple kök sertifikası.
         let codeFlags = (dictionary[kSecCodeInfoFlags as String] as? UInt32) ?? 0
         let isPlatform = codeFlags & 0x0400_0000 != 0 || (team == nil && valid && (identifier?.hasPrefix("com.apple.") ?? false))
-        return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid)
+        let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
+        return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique)
     }
 
     /// İmza bilgisi ve yoldan kural kimliği. Paket içindeki ikili dosyanın uygulama adı ve paket kimliği bulunur.
@@ -70,7 +76,10 @@ public enum CodeSignature {
         let name = bundle?.name ?? fallbackName ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
         return ProcessIdentity(
             path: path, bundleIdentifier: bundle?.identifier, signingIdentifier: info?.isValid == true ? info?.identifier : nil,
-            teamIdentifier: info?.isValid == true ? info?.teamIdentifier : nil, displayName: name, isAppleSystem: info?.isApplePlatform ?? false
+            teamIdentifier: info?.isValid == true ? info?.teamIdentifier : nil, displayName: name, isAppleSystem: info?.isApplePlatform ?? false,
+            // İmza bilgisi okunabildiyse ama geçersizse (imzasız dahil) sorunlu; okunamadıysa (süreç bitti) bilinmez.
+            hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform },
+            codeHash: info?.isAdHoc == true ? info?.codeHash : nil
         )
     }
 

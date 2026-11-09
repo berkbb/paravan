@@ -251,6 +251,17 @@ public struct ConnectionLog: Sendable, Equatable {
         records = []
     }
 
+    /// Toplu yükleme (kayıtlı geçmiş): aynı kimlik birden çok kez geçerse sonuncusu kalır; sıra korunur, kapasiteyi
+    /// aşan en eski kayıtlar düşer. Kayıt başına `upsert`ün doğrusal aramasından kaçınır.
+    public init(records: [ConnectionRecord], capacity: Int = 50_000) {
+        self.capacity = max(100, capacity)
+        var latest: [UUID: Int] = [:]
+        for (index, record) in records.enumerated() { latest[record.id] = index }
+        var unique = records.enumerated().filter { latest[$0.element.id] == $0.offset }.map(\.element)
+        if unique.count > self.capacity { unique.removeFirst(unique.count - self.capacity) }
+        self.records = unique
+    }
+
     public mutating func upsert(_ record: ConnectionRecord) {
         if let index = records.firstIndex(where: { $0.id == record.id }) {
             records[index] = record

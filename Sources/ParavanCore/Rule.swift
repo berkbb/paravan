@@ -16,10 +16,16 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     public var displayName: String
     /// Apple'ın macOS bileşeni mi (platform ikili dosyası)?
     public var isAppleSystem: Bool
+    /// Görülen süreçte kod imzası yok ya da geçersiz mi? "Herhangi bir süreç" kuralları böyle süreçlere uygulanmaz
+    /// (fabrika kuralları hariç). Kural kimliklerinde nil.
+    public var hasSignatureIssue: Bool?
+    /// Ad-hoc imzalı programların kod sağlaması (CDHash, onaltılık); yeniden derlenen program bununla fark edilir.
+    /// Eşleştirmede kullanılmaz.
+    public var codeHash: String?
 
     public init(
         path: String, bundleIdentifier: String? = nil, signingIdentifier: String? = nil, teamIdentifier: String? = nil,
-        displayName: String? = nil, isAppleSystem: Bool = false
+        displayName: String? = nil, isAppleSystem: Bool = false, hasSignatureIssue: Bool? = nil, codeHash: String? = nil
     ) {
         self.path = path
         self.bundleIdentifier = bundleIdentifier
@@ -27,6 +33,8 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         self.teamIdentifier = teamIdentifier
         self.displayName = displayName ?? URL(fileURLWithPath: path).lastPathComponent
         self.isAppleSystem = isAppleSystem
+        self.hasSignatureIssue = hasSignatureIssue
+        self.codeHash = codeHash
     }
 
     /// Her sürece uyan kimlik.
@@ -254,6 +262,8 @@ public enum RuleOrigin: String, Codable, CaseIterable, Sendable {
     case monitor
     /// Uygulamanın kendi varsayılan kuralları (kilitli, silinemez).
     case factory
+    /// Kimlik denetimi: kod imzası değişen programın bağlantılarını önlem olarak reddeden kural.
+    case identityCheck
     /// Bir engel listesi ya da abone olunan kural grubu.
     case blocklist
 }
@@ -266,6 +276,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var direction: ConnectionDirection
     public var ipProtocol: IPProtocol
     public var ports: PortSpec
+    /// Yerel bağlantı noktası (gelen bağlantılarda dinlenen bağlantı noktası, ör. 22 ya da 8000-8080).
+    public var localPorts: PortSpec
     public var remote: RemoteSpec
     public var lifetime: RuleLifetime
     /// Süreli kuralın bitişi; `RuleLifetime.expiry` ile hesaplanır.
@@ -276,6 +288,10 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     /// Öncelikli kural: aynı özgüllükteki ötekilerden önce gelir.
     public var isPriority: Bool
     public var notes: String
+    /// Kural bir bağlantıya uyunca bildirim gösterilsin mi (Ayarlar › Bildirimler'deki kural bildirimleri açıkken)?
+    public var notifiesOnMatch: Bool
+    /// Kural bir bağlantıya uyunca ses çalınsın mı?
+    public var playsSoundOnMatch: Bool
     /// Kuralın bağlı olduğu profil; nil ise her profilde geçerli.
     public var profileID: UUID?
     /// Engel listesi / kural grubu kimliği (`RuleOrigin.blocklist`).
@@ -287,22 +303,30 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
 
     public init(
         id: UUID = UUID(), process: ProcessIdentity, action: RuleAction, direction: ConnectionDirection = .outgoing,
-        ipProtocol: IPProtocol = .any, ports: PortSpec = .any, remote: RemoteSpec = .any, lifetime: RuleLifetime = .forever,
-        isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "", profileID: UUID? = nil,
-        groupID: UUID? = nil, origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0
+        ipProtocol: IPProtocol = .any, ports: PortSpec = .any, localPorts: PortSpec = .any, remote: RemoteSpec = .any,
+        lifetime: RuleLifetime = .forever, isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "",
+        notifiesOnMatch: Bool = false, playsSoundOnMatch: Bool = false, profileID: UUID? = nil, groupID: UUID? = nil,
+        origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0
     ) {
         self.id = id
-        self.process = process
+        // Gözlemden gelen durum bilgisi (imza sorunu, kod sağlaması) kural kimliğine taşınmaz.
+        var identity = process
+        identity.hasSignatureIssue = nil
+        identity.codeHash = nil
+        self.process = identity
         self.action = action
         self.direction = direction
         self.ipProtocol = ipProtocol
         self.ports = ports
+        self.localPorts = localPorts
         self.remote = remote
         self.lifetime = lifetime
         self.isEnabled = isEnabled
         self.isApproved = isApproved
         self.isPriority = isPriority
         self.notes = notes
+        self.notifiesOnMatch = notifiesOnMatch
+        self.playsSoundOnMatch = playsSoundOnMatch
         self.profileID = profileID
         self.groupID = groupID
         self.origin = origin
@@ -336,6 +360,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let direction: ConnectionDirection
         public let ipProtocol: IPProtocol
         public let ports: PortSpec
+        public let localPorts: PortSpec
         public let remote: RemoteSpec
         public let profileID: UUID?
     }
@@ -343,15 +368,15 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
-            remote: remote, profileID: profileID
+            localPorts: localPorts, remote: remote, profileID: profileID
         )
     }
 
     // MARK: - Codable (geriye dönük uyumluluk)
 
     private enum CodingKeys: String, CodingKey {
-        case id, process, action, direction, ipProtocol, ports, remote, lifetime, expiresAt, isEnabled, isApproved
-        case isPriority, notes, profileID, groupID, origin, createdAt, lastUsedAt, useCount
+        case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
+        case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -363,6 +388,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         direction = try container.decodeIfPresent(ConnectionDirection.self, forKey: .direction) ?? .outgoing
         ipProtocol = try container.decodeIfPresent(IPProtocol.self, forKey: .ipProtocol) ?? .any
         ports = try container.decodeIfPresent(PortSpec.self, forKey: .ports) ?? .any
+        localPorts = try container.decodeIfPresent(PortSpec.self, forKey: .localPorts) ?? .any
         remote = try container.decodeIfPresent(RemoteSpec.self, forKey: .remote) ?? .any
         lifetime = try container.decodeIfPresent(RuleLifetime.self, forKey: .lifetime) ?? .forever
         expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
@@ -370,6 +396,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         isApproved = try container.decodeIfPresent(Bool.self, forKey: .isApproved) ?? true
         isPriority = try container.decodeIfPresent(Bool.self, forKey: .isPriority) ?? false
         notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        notifiesOnMatch = try container.decodeIfPresent(Bool.self, forKey: .notifiesOnMatch) ?? false
+        playsSoundOnMatch = try container.decodeIfPresent(Bool.self, forKey: .playsSoundOnMatch) ?? false
         profileID = try container.decodeIfPresent(UUID.self, forKey: .profileID)
         groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)
         origin = try container.decodeIfPresent(RuleOrigin.self, forKey: .origin) ?? .user

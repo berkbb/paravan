@@ -5,7 +5,7 @@ import Foundation
 /// bağlantıları, `nettop` süreç başına bayt sayılarını verir. Süzme yapamaz, yalnızca gözlemler; Paravan bu kipte
 /// bunu açıkça söyler.
 public enum SamplingParsers {
-    /// `lsof -i -n -P -F pcPn` çıktısındaki bir bağlantı.
+    /// `lsof -i -n -P -F pcPnT` çıktısındaki bir bağlantı.
     public struct OpenSocket: Hashable, Sendable {
         public var pid: Int32
         public var command: String
@@ -20,7 +20,7 @@ public enum SamplingParsers {
         public var isConnected: Bool { remoteAddress != nil }
     }
 
-    /// `-F` alan biçimi: her alan tek satır, ilk karakter alan türü (p: pid, c: komut, P: protokol, n: ad).
+    /// `-F` alan biçimi: her alan tek satır, ilk karakter alan türü (p: pid, c: komut, P: protokol, n: ad, T: TCP durumu).
     public static func parseLsof(_ text: String) -> [OpenSocket] {
         var sockets: [OpenSocket] = []
         var pid: Int32 = 0
@@ -36,6 +36,11 @@ public enum SamplingParsers {
             case "n":
                 guard let socket = socket(pid: pid, command: command, proto: proto, name: value) else { continue }
                 sockets.append(socket)
+            case "T":
+                // `-F ...T`: TCP durumu ayrı alanda gelir ("TST=LISTEN"); son yuvaya aittir.
+                if value.hasPrefix("ST="), !sockets.isEmpty, sockets[sockets.count - 1].state == nil {
+                    sockets[sockets.count - 1].state = String(value.dropFirst(3))
+                }
             default: continue
             }
         }
@@ -123,6 +128,57 @@ public enum SamplingParsers {
     }
 }
 
+private struct ListenKey: Hashable {
+    let pid: Int32
+    let port: UInt16
+}
+
+/// Dinleyen bir yuva (TCP `LISTEN` ya da karşı ucu olmayan bağlı UDP yuvası) ve onu açan süreç.
+public struct ListeningSocket: Hashable, Sendable, Identifiable {
+    public var id: String { process.matchKey + "|" + ipProtocol.shortName + "|" + localAddress + "|" + String(port) }
+    public var process: ProcessIdentity
+    public var pids: [Int32]
+    public var ipProtocol: IPProtocol
+    /// "*" (tüm arabirimler), "127.0.0.1", "::1" ya da belirli bir adres.
+    public var localAddress: String
+    public var port: UInt16
+
+    public init(process: ProcessIdentity, pids: [Int32], ipProtocol: IPProtocol, localAddress: String, port: UInt16) {
+        self.process = process
+        self.pids = pids
+        self.ipProtocol = ipProtocol
+        self.localAddress = localAddress
+        self.port = port
+    }
+
+    /// Yalnızca bu Mac'ten erişilebilir mi (geri döngü adresi)?
+    public var isLoopbackOnly: Bool {
+        localAddress == "127.0.0.1" || localAddress == "::1" || localAddress.hasPrefix("127.") || localAddress == "localhost"
+    }
+
+    /// Dinleyen yuvaları süreç, protokol, adres ve bağlantı noktasına göre birleştirir (IPv4 ve IPv6 "*" ayrı satır olmasın).
+    public static func collect(_ sockets: [SamplingParsers.OpenSocket], identities: (Int32, String) -> ProcessIdentity) -> [ListeningSocket] {
+        var byKey: [String: ListeningSocket] = [:]
+        for socket in sockets {
+            guard let port = socket.localPort else { continue }
+            let isListening = socket.ipProtocol == .tcp ? socket.state == "LISTEN" : socket.ipProtocol == .udp && !socket.isConnected
+            guard isListening else { continue }
+            let address = socket.localAddress == "*" || socket.localAddress == "[::]" || socket.localAddress == "::" ? "*" : socket.localAddress
+            var entry = ListeningSocket(process: identities(socket.pid, socket.command), pids: [socket.pid], ipProtocol: socket.ipProtocol, localAddress: address, port: port)
+            if let existing = byKey[entry.id] {
+                entry = existing
+                if !entry.pids.contains(socket.pid) { entry.pids.append(socket.pid) }
+            }
+            byKey[entry.id] = entry
+        }
+        return byKey.values.sorted { lhs, rhs in
+            if lhs.isLoopbackOnly != rhs.isLoopbackOnly { return !lhs.isLoopbackOnly }
+            if lhs.port != rhs.port { return lhs.port < rhs.port }
+            return lhs.process.displayName.localizedCaseInsensitiveCompare(rhs.process.displayName) == .orderedAscending
+        }
+    }
+}
+
 /// Örnekleme sonucunu izleyici kayıtlarına çevirir: açık yuvalar bağlantı kayıtlarıdır, nettop farkları trafik örneği.
 public struct SamplingState: Sendable {
     public private(set) var previousBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
@@ -169,6 +225,8 @@ public struct SamplingState: Sendable {
         var records: [ConnectionRecord] = []
         var liveIDs: Set<UUID> = []
         var nextSocketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
+        // Aynı sürecin dinlediği bir bağlantı noktasına gelen bağlı yuva gelen bağlantıdır (sunucu tarafı).
+        let listening = Set(sockets.filter { $0.state == "LISTEN" }.compactMap { socket in socket.localPort.map { ListenKey(pid: socket.pid, port: $0) } })
         for socket in sockets where socket.isConnected {
             guard let remote = socket.remoteAddress, remote != "*" else { continue }
             if !includeLocal, IPAddress.isLocal(remote) { continue }
@@ -180,8 +238,9 @@ public struct SamplingState: Sendable {
             nextSocketIDs[key] = id
             liveIDs.insert(id)
             if socketIDs[key] == nil {
+                let incoming = socket.ipProtocol == .tcp && socket.localPort.map { listening.contains(ListenKey(pid: socket.pid, port: $0)) } == true
                 let flow = FlowDescriptor(
-                    id: id, process: identities(socket.pid, socket.command), pid: socket.pid, direction: .outgoing,
+                    id: id, process: identities(socket.pid, socket.command), pid: socket.pid, direction: incoming ? .incoming : .outgoing,
                     ipProtocol: socket.ipProtocol, remoteAddress: remote, remotePort: socket.remotePort, localPort: socket.localPort, date: now
                 )
                 var record = ConnectionRecord(flow: flow, outcome: .allowed)

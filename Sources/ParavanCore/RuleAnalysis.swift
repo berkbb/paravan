@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Gereksiz kuralların çözümlemesi: başka bir kuralın zaten kapsadığı kurallar ve sonucu değiştirmeyen öncelik işaretleri.
+/// Çözümleme ihtiyatlıdır: emin olamadığı durumda (ör. alan adı ile IP adresi karşılaştırması) kuralı gereksiz saymaz.
+public enum RuleAnalysis {
+    public enum Finding: Hashable, Sendable {
+        /// Kural silinse de hiçbir bağlantının kararı değişmez; `by` aynı kararı veren daha genel kuraldır.
+        case coveredBy(UUID)
+        /// Öncelik kaldırılsa da kural aynı bağlantılarda kazanır.
+        case unnecessaryPriority
+    }
+
+    /// Kural kimliği → bulgular. Kapalı, fabrika ve engel listesi kuralları raporlanmaz (silinemez ya da liste yönetir);
+    /// ama başka kuralları kapsayabilirler.
+    public static func findings(in rules: [Rule], engine: RuleEngine = RuleEngine()) -> [UUID: [Finding]] {
+        let enabled = rules.filter(\.isEnabled)
+        var result: [UUID: [Finding]] = [:]
+        for rule in enabled where rule.origin != .factory && rule.origin != .blocklist {
+            var findings: [Finding] = []
+            if let cover = coveringRule(for: rule, among: enabled, engine: engine) { findings.append(.coveredBy(cover.id)) }
+            if rule.isPriority, !priorityMatters(for: rule, among: enabled, engine: engine) { findings.append(.unnecessaryPriority) }
+            if !findings.isEmpty { result[rule.id] = findings }
+        }
+        return result
+    }
+
+    // MARK: - Kapsama
+
+    /// `rule`u kapsayan ve silinmesini güvenli kılan kural: aynı karar, en az aynı genişlik, en az aynı ömür ve aradaki
+    /// özgüllükte karşıt kararlı bir kural yok.
+    static func coveringRule(for rule: Rule, among rules: [Rule], engine: RuleEngine) -> Rule? {
+        let ruleScore = engine.specificity(of: rule)
+        let candidates = rules.filter { other in
+            other.id != rule.id && other.action == rule.action && covers(other, rule, engine: engine)
+                && (other.profileID == nil || other.profileID == rule.profileID) && outlives(other, rule)
+        }
+        // Birbirinin aynısı iki kural: yalnızca biri (eski olan kalır) gereksiz sayılsın.
+        for candidate in candidates.sorted(by: { engine.specificity(of: $0) > engine.specificity(of: $1) }) {
+            let coverScore = engine.specificity(of: candidate)
+            if coverScore == ruleScore, covers(rule, candidate, engine: engine), rule.createdAt < candidate.createdAt { continue }
+            if coverScore == ruleScore, covers(rule, candidate, engine: engine), rule.createdAt == candidate.createdAt,
+               rule.id.uuidString < candidate.id.uuidString { continue }
+            if !hasConflict(between: rule, ruleScore: ruleScore, cover: candidate, coverScore: coverScore, among: rules, engine: engine) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// `rule` kaldırılınca onun bağlantılarında `cover` yerine karşıt kararlı bir kural kazanabilir mi?
+    static func hasConflict(between rule: Rule, ruleScore: Int, cover: Rule, coverScore: Int, among rules: [Rule], engine: RuleEngine) -> Bool {
+        rules.contains { other in
+            guard other.id != rule.id, other.id != cover.id, other.action != rule.action, sharesProfile(other, rule),
+                  mayOverlap(other, rule, engine: engine) else { return false }
+            let score = engine.specificity(of: other)
+            // Kural varken: `other` kuraldan güçlüyse zaten o kazanıyordu; sonuç değişmez.
+            let beatsRule = score > ruleScore || (score == ruleScore && other.action == .deny)
+            if beatsRule { return false }
+            // Kural yokken: `other` kapsayan kuraldan güçlüyse karar değişir.
+            return score > coverScore || (score == coverScore && other.action == .deny)
+        }
+    }
+
+    /// `outer`, `inner`ın uyduğu her bağlantıya da uyar mı?
+    public static func covers(_ outer: Rule, _ inner: Rule, engine: RuleEngine) -> Bool {
+        covers(outer.process, inner.process)
+            && (outer.direction == .any || outer.direction == inner.direction)
+            && (outer.ipProtocol == .any || outer.ipProtocol == inner.ipProtocol)
+            && covers(outer.ports, inner.ports) && covers(outer.localPorts, inner.localPorts)
+            && covers(outer.remote, inner.remote, engine: engine)
+    }
+
+    static func covers(_ outer: ProcessIdentity, _ inner: ProcessIdentity) -> Bool {
+        if outer.isAnyProcess { return true }
+        if outer.isAnyAppleProcess { return inner.isAnyAppleProcess || (inner.isAppleSystem && !inner.isAnyProcess) }
+        if inner.isAnyProcess || inner.isAnyAppleProcess { return false }
+        return outer.matchKey == inner.matchKey
+    }
+
+    static func covers(_ outer: PortSpec, _ inner: PortSpec) -> Bool {
+        switch (outer, inner) {
+        case (.any, _): return true
+        case (_, .any): return false
+        case (.single(let a), .single(let b)): return a == b
+        case (.single, .range): return false
+        case (.range(let range), .single(let b)): return range.contains(b)
+        case (.range(let a), .range(let b)): return a.lowerBound <= b.lowerBound && b.upperBound <= a.upperBound
+        }
+    }
+
+    static func covers(_ outer: RemoteSpec, _ inner: RemoteSpec, engine: RuleEngine) -> Bool {
+        switch (outer, inner) {
+        case (.any, _): return true
+        case (_, .any): return false
+        case (.domain(let d), .domain(let e)): return DomainName.host(e, isUnder: d)
+        case (.domain(let d), .host(let h)): return DomainName.host(h, isUnder: d)
+        case (.host(let a), .host(let b)): return a.lowercased() == b.lowercased()
+        case (.address(let a), .address(let b)): return IPAddress.parse(a) != nil && IPAddress.parse(a) == IPAddress.parse(b)
+        case (.addressRange(let cidr), .address(let address)):
+            guard let range = IPAddress.parseCIDR(cidr), let value = IPAddress.parse(address) else { return false }
+            return range.contains(value)
+        case (.addressRange(let a), .addressRange(let b)):
+            guard let outerRange = IPAddress.parseCIDR(a), let innerRange = IPAddress.parseCIDR(b) else { return false }
+            return innerRange.prefix >= outerRange.prefix && outerRange.contains(innerRange.network)
+        case (.localNetwork, .localNetwork), (.broadcastMulticast, .broadcastMulticast): return true
+        case (.localNetwork, .address(let address)): return IPAddress.isLocal(address, extra: engine.extraLocalRanges)
+        case (.localNetwork, .addressRange(let cidr)):
+            guard let range = IPAddress.parseCIDR(cidr) else { return false }
+            return (IPAddress.localRanges + engine.extraLocalRanges).contains { local in
+                range.prefix >= local.prefix && local.contains(range.network) && local.network.isIPv4 == range.network.isIPv4
+            }
+        default: return false
+        }
+    }
+
+    /// `outer`, `inner`dan erken bitmez: kalıcı kurallar her şeyi kapsar; süreli kurallar yalnızca daha erken biten
+    /// süreli kuralları.
+    static func outlives(_ outer: Rule, _ inner: Rule) -> Bool {
+        if outer.lifetime == .forever { return true }
+        if inner.lifetime == .forever { return false }
+        if outer.lifetime == inner.lifetime, outer.expiresAt == nil, inner.expiresAt == nil { return true }
+        guard let outerEnd = outer.expiresAt, let innerEnd = inner.expiresAt else { return false }
+        return outerEnd >= innerEnd
+    }
+
+    // MARK: - Örtüşme
+
+    /// İki kural aynı bağlantıya uyabilir mi? Emin olunamazsa true (ihtiyatlı).
+    public static func mayOverlap(_ a: Rule, _ b: Rule, engine: RuleEngine) -> Bool {
+        guard a.process.matches(b.process) || b.process.matches(a.process) || processesMayCoincide(a.process, b.process) else { return false }
+        guard a.direction == .any || b.direction == .any || a.direction == b.direction else { return false }
+        guard a.ipProtocol == .any || b.ipProtocol == .any || a.ipProtocol == b.ipProtocol else { return false }
+        guard portsMayOverlap(a.ports, b.ports), portsMayOverlap(a.localPorts, b.localPorts) else { return false }
+        return remotesMayOverlap(a.remote, b.remote, engine: engine)
+    }
+
+    /// Farklı kimlik biçimleri (ör. biri imzalı, öteki yalnızca yol) aynı süreci gösterebilir.
+    static func processesMayCoincide(_ a: ProcessIdentity, _ b: ProcessIdentity) -> Bool {
+        if a.isAnyAppleProcess { return b.isAppleSystem || b.isAnyProcess }
+        if b.isAnyAppleProcess { return a.isAppleSystem || a.isAnyProcess }
+        if !a.path.isEmpty, a.path == b.path { return true }
+        if let x = a.bundleIdentifier, let y = b.bundleIdentifier, !x.isEmpty, x == y { return true }
+        // Biri imzalı, öteki imzasız ve kimlik alanları ortak değilse aynı süreç olamaz.
+        return false
+    }
+
+    static func portsMayOverlap(_ a: PortSpec, _ b: PortSpec) -> Bool {
+        switch (a, b) {
+        case (.any, _), (_, .any): return true
+        case (.single(let x), .single(let y)): return x == y
+        case (.single(let x), .range(let r)), (.range(let r), .single(let x)): return r.contains(x)
+        case (.range(let r), .range(let s)): return r.overlaps(s)
+        }
+    }
+
+    static func remotesMayOverlap(_ a: RemoteSpec, _ b: RemoteSpec, engine: RuleEngine) -> Bool {
+        switch (a, b) {
+        case (.any, _), (_, .any): return true
+        case (.domain(let d), .domain(let e)): return DomainName.host(d, isUnder: e) || DomainName.host(e, isUnder: d)
+        case (.domain(let d), .host(let h)), (.host(let h), .domain(let d)): return DomainName.host(h, isUnder: d)
+        case (.host(let x), .host(let y)): return x.lowercased() == y.lowercased()
+        case (.address(let x), .address(let y)): return IPAddress.parse(x) == IPAddress.parse(y)
+        case (.address(let x), .addressRange(let cidr)), (.addressRange(let cidr), .address(let x)):
+            guard let range = IPAddress.parseCIDR(cidr), let value = IPAddress.parse(x) else { return true }
+            return range.contains(value)
+        case (.addressRange(let x), .addressRange(let y)):
+            guard let r = IPAddress.parseCIDR(x), let s = IPAddress.parseCIDR(y) else { return true }
+            return r.contains(s.network) || s.contains(r.network)
+        case (.address(let x), .localNetwork), (.localNetwork, .address(let x)): return IPAddress.isLocal(x, extra: engine.extraLocalRanges)
+        case (.broadcastMulticast, .broadcastMulticast), (.localNetwork, .localNetwork): return true
+        case (.address(let x), .broadcastMulticast), (.broadcastMulticast, .address(let x)): return IPAddress.isBroadcastOrMulticast(x)
+        // Alan adı ↔ adres: hangi adrese çözüleceği bilinmez.
+        default: return true
+        }
+    }
+
+    // MARK: - Öncelik
+
+    /// Öncelik kaldırılınca kuralı yenebilecek, örtüşen ve karşıt kararlı bir kural var mı?
+    static func priorityMatters(for rule: Rule, among rules: [Rule], engine: RuleEngine) -> Bool {
+        var plain = rule
+        plain.isPriority = false
+        let plainScore = engine.specificity(of: plain)
+        return rules.contains { other in
+            guard other.id != rule.id, other.action != rule.action, sharesProfile(other, rule), mayOverlap(other, rule, engine: engine) else {
+                return false
+            }
+            let score = engine.specificity(of: other)
+            return score > plainScore || (score == plainScore && other.action == .deny)
+        }
+    }
+
+    /// İki kural aynı anda etkin olabilir mi (profil bakımından)?
+    static func sharesProfile(_ a: Rule, _ b: Rule) -> Bool {
+        a.profileID == nil || b.profileID == nil || a.profileID == b.profileID
+    }
+}

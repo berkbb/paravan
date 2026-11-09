@@ -7,15 +7,30 @@ public enum Insights {
 
     /// Gözlemlenen (gerçekte süzülmeyen) bir bağlantıya kurallar uygulansaydı ne olurdu? `.ask` → kip kararı.
     public static func shadowOutcome(for record: ConnectionRecord, rules: [Rule], engine: RuleEngine, mode: OperationMode, activeProfile: UUID?, now: Date = Date()) -> ConnectionRecord.Outcome {
-        let flow = FlowDescriptor(
-            process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
-            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort, date: record.startedAt
-        )
-        switch engine.evaluate(flow, rules: rules, activeProfile: activeProfile, now: now) {
+        outcome(of: shadowVerdict(for: record, rules: rules, engine: engine, activeProfile: activeProfile, now: now), mode: mode)
+    }
+
+    /// Kararın gölge sonucu: kural yoksa çalışma kipinin kararı.
+    public static func outcome(of verdict: Verdict, mode: OperationMode) -> ConnectionRecord.Outcome {
+        switch verdict {
         case .allow: return .allowed
         case .deny: return .denied
         case .ask: return mode == .silentDeny ? .denied : mode == .alert ? .pending : .allowed
         }
+    }
+
+    /// Kayda kurallar uygulansaydı kural motorunun kararı (kararı veren kuralın kimliğiyle).
+    public static func shadowVerdict(for record: ConnectionRecord, rules: [Rule], engine: RuleEngine, activeProfile: UUID?, now: Date = Date()) -> Verdict {
+        engine.evaluate(flow(for: record), rules: rules, activeProfile: activeProfile, now: now)
+    }
+
+    /// Kayıttan kural motorunun beklediği akış.
+    public static func flow(for record: ConnectionRecord) -> FlowDescriptor {
+        FlowDescriptor(
+            id: record.id, process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
+            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort,
+            date: record.startedAt
+        )
     }
 
     // MARK: - Öneriler

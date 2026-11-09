@@ -93,6 +93,16 @@ public struct RuleEngine: Sendable {
         return best.rule.action == .allow ? .allow(ruleID: best.rule.id) : .deny(ruleID: best.rule.id)
     }
 
+    /// İmza sorunu yüzünden atlanan ve aksi hâlde kazanacak olan "herhangi bir süreç" kuralı (uyarıda açıklama için).
+    public func skippedWildcardRule(for flow: FlowDescriptor, rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> Rule? {
+        guard flow.process.hasSignatureIssue == true else { return nil }
+        var trusted = flow
+        trusted.process.hasSignatureIssue = false
+        guard let id = evaluate(trusted, rules: rules, activeProfile: activeProfile, now: now).ruleID,
+              let rule = rules.first(where: { $0.id == id }), rule.process.isAnyProcess, rule.origin != .factory else { return nil }
+        return rule
+    }
+
     /// Uyan tüm kurallar (denetleyici için: "bu bağlantıya hangi kurallar uyuyor?").
     public func matchingRules(for flow: FlowDescriptor, in rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> [Rule] {
         rules.filter { $0.isActive(at: now, profileID: activeProfile) && matches($0, flow) }
@@ -101,9 +111,13 @@ public struct RuleEngine: Sendable {
 
     public func matches(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
         guard rule.process.matches(flow.process) else { return false }
+        // "Herhangi bir süreç" kuralları imzası olmayan ya da geçersiz süreçlere uygulanmaz: bağlantı kuralsız sayılır
+        // (uyarı kipinde sorulur). Fabrika kuralları macOS'un çalışması için yine uygulanır.
+        if rule.process.isAnyProcess, flow.process.hasSignatureIssue == true, rule.origin != .factory { return false }
         guard rule.direction == .any || rule.direction == flow.direction else { return false }
         guard rule.ipProtocol == .any || rule.ipProtocol == flow.ipProtocol else { return false }
         guard rule.ports.matches(flow.remotePort) else { return false }
+        guard rule.localPorts.matches(flow.localPort) else { return false }
         return matches(rule.remote, flow: flow)
     }
 
@@ -147,6 +161,12 @@ public struct RuleEngine: Sendable {
         case .range: score += 5
         case .any: break
         }
+        // Yerel bağlantı noktası karşı uç bağlantı noktasıyla aynı ağırlıkta (gelen bağlantılarda asıl ayırt edici odur).
+        switch rule.localPorts {
+        case .single: score += 8
+        case .range: score += 5
+        case .any: break
+        }
         if rule.ipProtocol != .any { score += 3 }
         if rule.direction != .any { score += 1 }
         return score
@@ -180,10 +200,13 @@ public struct RuleTemplate: Hashable, Sendable {
         case .host: remote = flow.remoteHost.map { .host($0) } ?? .address(flow.remoteAddress)
         case .domain: remote = flow.remoteHost.map { .domain(DomainName.registrableDomain($0)) } ?? .address(flow.remoteAddress)
         }
-        let ports: PortSpec = portScope == .any ? .any : flow.remotePort.map { .single($0) } ?? .any
+        // Gelen bağlantıda karşı ucun bağlantı noktası geçicidir; kural dinlenen yerel bağlantı noktasına yazılır.
+        let port = flow.direction == .incoming ? flow.localPort : flow.remotePort
+        let spec: PortSpec = portScope == .any ? .any : port.map { .single($0) } ?? .any
         let proto: IPProtocol = portScope == .portAndProtocol ? flow.ipProtocol : .any
         return Rule(
-            process: flow.process, action: action, direction: flow.direction, ipProtocol: proto, ports: ports, remote: remote,
+            process: flow.process, action: action, direction: flow.direction, ipProtocol: proto,
+            ports: flow.direction == .incoming ? .any : spec, localPorts: flow.direction == .incoming ? spec : .any, remote: remote,
             lifetime: lifetime, isApproved: approved, profileID: profileID, origin: origin, createdAt: now
         )
     }
