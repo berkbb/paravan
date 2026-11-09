@@ -1,0 +1,15 @@
+/* Paravan — Internet Access Policy (en) */
+
+"IAPApplicationDescription" = "Paravan is a network monitor and application firewall. It connects to the internet only to check for updates when you allow it, to download the blocklists you subscribe to, and to download the public geolocation data you turn on in Settings › Monitor.";
+"IAPUpdatePurpose" = "Checks the public GitHub Releases list for a newer Paravan version, only after you allow update checks.";
+"IAPUpdateDeny" = "If you deny these connections, Paravan cannot tell you about new versions.";
+"IAPRegistryPurpose" = "Downloads the public statistics of the regional internet registries, which Paravan turns into an offline country map of IP addresses. No addresses you connect to are sent.";
+"IAPRegistryDeny" = "If you deny these connections, the map and the country statistics use the data that came with Paravan.";
+"IAPCityPurpose" = "Downloads the free DB-IP City Lite database once a month, only if you turn on city locations in Settings › Monitor. Lookups happen on your Mac.";
+"IAPCityDeny" = "If you deny these connections, the map shows countries instead of cities.";
+"IAPBlocklistPurpose" = "Downloads the blocklists and rule groups you subscribe to, from the HTTPS addresses you entered.";
+"IAPBlocklistDeny" = "If you deny these connections, your blocklists are not updated.";
+"IAPServiceDNSName" = "Encrypted DNS";
+"IAPServiceDNSPurpose" = "When you turn on DNS encryption, macOS sends name lookups to the DNS server you chose over an encrypted connection. Paravan only configures the setting.";
+"IAPServiceLocationName" = "Location Services";
+"IAPServiceLocationPurpose" = "Only if you turn on “Automatically update my location in the map”, macOS determines the approximate location of this Mac for the map.";

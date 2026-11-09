@@ -1,0 +1,15 @@
+/* Paravan — Internet Access Policy (ro) */
+
+"IAPApplicationDescription" = "Paravan este un monitor de rețea și un firewall de aplicații. Se conectează la internet doar pentru a căuta actualizări când permiteți, pentru a descărca listele de blocare la care v-ați abonat și pentru a descărca datele publice de geolocalizare pe care le activați în Configurări › Monitor.";
+"IAPUpdatePurpose" = "Verifică lista publică GitHub Releases pentru o versiune mai nouă de Paravan, doar după ce permiteți verificarea actualizărilor.";
+"IAPUpdateDeny" = "Dacă refuzați aceste conexiuni, Paravan nu vă poate anunța despre versiunile noi.";
+"IAPRegistryPurpose" = "Descarcă statisticile publice ale registrelor regionale de internet, pe care Paravan le transformă într-o hartă offline a țărilor pentru adresele IP. Nu se trimite nicio adresă la care vă conectați.";
+"IAPRegistryDeny" = "Dacă refuzați aceste conexiuni, harta și statisticile pe țări folosesc datele livrate cu Paravan.";
+"IAPCityPurpose" = "Descarcă baza de date gratuită DB-IP City Lite o dată pe lună, doar dacă activați locațiile orașelor în Configurări › Monitor. Căutările au loc pe Mac-ul dvs.";
+"IAPCityDeny" = "Dacă refuzați aceste conexiuni, harta afișează țări în loc de orașe.";
+"IAPBlocklistPurpose" = "Descarcă listele de blocare și grupurile de reguli la care v-ați abonat, de la adresele HTTPS introduse de dvs.";
+"IAPBlocklistDeny" = "Dacă refuzați aceste conexiuni, listele dvs. de blocare nu sunt actualizate.";
+"IAPServiceDNSName" = "DNS criptat";
+"IAPServiceDNSPurpose" = "Când activați criptarea DNS, macOS trimite căutările de nume către serverul DNS ales printr-o conexiune criptată. Paravan doar configurează setarea.";
+"IAPServiceLocationName" = "Servicii de localizare";
+"IAPServiceLocationPurpose" = "Doar dacă activați „Actualizează automat locația mea pe hartă”, macOS determină locația aproximativă a acestui Mac pentru hartă.";

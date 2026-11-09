@@ -465,7 +465,7 @@
 "settingsEditingSection" = "Editing";
 "securityUnlockedTitle" = "Editing is unlocked";
 "securityLockedTitle" = "Editing is locked";
-"securityLockNote" = "Lock editing to prevent changes to rules, blocklists, profiles and settings without Touch ID or an administrator password.";
+"securityLockNote" = "Lock editing to prevent changes to rules, blocklists, profiles and settings without Touch ID or an administrator password. While locked, connection alerts create only temporary rules (until the program quits).";
 "securityLock" = "Lock";
 "securityUnlock" = "Unlock…";
 "securityUnlockUntilQuit" = "Unlock Until Quit…";
@@ -474,8 +474,8 @@
 "settingsSecurityOther" = "Other";
 "securityDenyUnsigned" = "Deny unsigned processes without asking";
 "securityDenyUnsignedNote" = "Connection attempts from processes without a valid code signature are denied automatically in Alert mode.";
-"securityVerifyNames" = "Prefer hostnames reported by the system";
-"securityVerifyNamesNote" = "Shows the server name the process asked for when macOS can provide it, and the IP address otherwise.";
+"securityVerifyNames" = "Verify server names";
+"securityVerifyNamesNote" = "Programs tell the network filter which server name they connect to. When a rule decision depends on that name, Paravan checks that the name really resolves to the connected address; if it does not, the connection is judged by its address only, so a forged name cannot slip past domain rules.";
 "settingsBackupSection" = "Backup";
 
 "settingsDNSEncryption" = "DNS Encryption";
@@ -594,7 +594,7 @@
 "chartHistoryNote" = "The chart keeps the last %ld minutes of traffic while Paravan is running.";
 "inspectorCountry" = "Country";
 "mapDataDate" = "Registry data from %@";
-"mapLegendHint" = "Select a country to see its connections. Locations are country-level, from the public internet registries.";
+"mapLegendHint" = "Click a country or a line to see which apps connect there. Locations are country-level, from the public internet registries.";
 "mapLegendTitle" = "%ld countries";
 "mapLoading" = "Loading the geolocation database…";
 "mapMyLocation" = "My Location";
@@ -668,7 +668,7 @@
 "inspectorCity" = "City";
 "mapLegendActive" = "%ld live";
 "mapLegendCities" = "%ld cities";
-"mapLegendHintCity" = "Select a city to see its connections. Light dots travel along open connections; new places ripple. City data: DB-IP City Lite.";
+"mapLegendHintCity" = "Click a city or a line to see which apps connect there. Light dots travel along open connections; new places ripple. City data: DB-IP City Lite.";
 "settingsCityBuilding" = "Preparing the database… %@";
 "settingsCityDownload" = "Download Now";
 "settingsCityDownloading" = "Downloading…";
@@ -812,3 +812,8 @@
 "alertAcceptModification" = "Accept Modification";
 "alertWildcardSkipped" = "A rule for any process was not applied because this program's code signature is missing or invalid: %@";
 "signatureAdHocFormat" = "%1$@ (ad-hoc, %2$@)";
+"mapRouteTitle" = "Connections to %@";
+"mapRouteSummary" = "%1$ld apps · %2$ld connections · %3$@";
+"mapRouteRepeat" = "×%ld";
+"mapRouteClose" = "Close Connection Details";
+"settingsLockedBanner" = "Settings are locked. Unlock editing in Security to change them.";

@@ -465,7 +465,7 @@
 "settingsEditingSection" = "Düzenleme";
 "securityUnlockedTitle" = "Düzenleme açık";
 "securityLockedTitle" = "Düzenleme kilitli";
-"securityLockNote" = "Kurallar, engel listeleri, profiller ve ayarlar Touch ID ya da yönetici parolası olmadan değiştirilmesin diye düzenlemeyi kilitleyin.";
+"securityLockNote" = "Kurallar, engel listeleri, profiller ve ayarlar Touch ID ya da yönetici parolası olmadan değiştirilmesin diye düzenlemeyi kilitleyin. Kilitliyken bağlantı uyarıları yalnızca geçici kural oluşturur (program kapanana dek).";
 "securityLock" = "Kilitle";
 "securityUnlock" = "Kilidi Aç…";
 "securityUnlockUntilQuit" = "Çıkana Dek Kilidi Aç…";
@@ -474,8 +474,8 @@
 "settingsSecurityOther" = "Diğer";
 "securityDenyUnsigned" = "İmzasız süreçleri sormadan reddet";
 "securityDenyUnsignedNote" = "Geçerli kod imzası olmayan süreçlerin bağlantı girişimleri Uyarı kipinde kendiliğinden reddedilir.";
-"securityVerifyNames" = "Sistemin bildirdiği ana makine adlarını yeğle";
-"securityVerifyNamesNote" = "macOS sağlayabildiğinde sürecin istediği sunucu adını, sağlayamadığında IP adresini gösterir.";
+"securityVerifyNames" = "Sunucu adlarını doğrula";
+"securityVerifyNamesNote" = "Programlar ağ süzgecine hangi sunucu adına bağlandıklarını kendileri bildirir. Bir kuralın kararı bu ada bağlıysa Paravan adın gerçekten bağlanılan adrese çözüldüğünü denetler; çözülmüyorsa bağlantı yalnızca adresine göre değerlendirilir, böylece sahte bir ad alan adı kurallarından geçemez.";
 "settingsBackupSection" = "Yedek";
 
 "settingsDNSEncryption" = "DNS Şifreleme";
@@ -594,7 +594,7 @@
 "chartHistoryNote" = "Grafik, Paravan açıkken son %ld dakikanın trafiğini tutar.";
 "inspectorCountry" = "Ülke";
 "mapDataDate" = "Kayıt verisi: %@";
-"mapLegendHint" = "Bağlantılarını görmek için bir ülke seçin. Konumlar ülke düzeyindedir; kaynağı herkese açık internet kayıtlarıdır.";
+"mapLegendHint" = "Oraya hangi uygulamaların bağlandığını görmek için bir ülkeye ya da bir hatta tıklayın. Konumlar ülke düzeyindedir; kaynağı herkese açık internet kayıtlarıdır.";
 "mapLegendTitle" = "%ld ülke";
 "mapLoading" = "Coğrafi konum veritabanı yükleniyor…";
 "mapMyLocation" = "Konumum";
@@ -668,7 +668,7 @@
 "inspectorCity" = "Şehir";
 "mapLegendActive" = "%ld canlı";
 "mapLegendCities" = "%ld şehir";
-"mapLegendHintCity" = "Bağlantılarını görmek için bir şehir seçin. Işık noktaları açık bağlantılar boyunca akar; yeni yerler halkayla dalgalanır. Şehir verisi: DB-IP City Lite.";
+"mapLegendHintCity" = "Oraya hangi uygulamaların bağlandığını görmek için bir şehre ya da bir hatta tıklayın. Işık noktaları açık bağlantılar boyunca akar; yeni yerler halkayla dalgalanır. Şehir verisi: DB-IP City Lite.";
 "settingsCityBuilding" = "Veritabanı hazırlanıyor… %@";
 "settingsCityDownload" = "Şimdi İndir";
 "settingsCityDownloading" = "İndiriliyor…";
@@ -812,3 +812,8 @@
 "alertAcceptModification" = "Değişikliği Kabul Et";
 "alertWildcardSkipped" = "Bu programın kod imzası olmadığı ya da geçersiz olduğu için herhangi bir süreç kuralı uygulanmadı: %@";
 "signatureAdHocFormat" = "%1$@ (ad-hoc, %2$@)";
+"mapRouteTitle" = "%@ bağlantıları";
+"mapRouteSummary" = "%1$ld uygulama · %2$ld bağlantı · %3$@";
+"mapRouteRepeat" = "×%ld";
+"mapRouteClose" = "Bağlantı Ayrıntılarını Kapat";
+"settingsLockedBanner" = "Ayarlar kilitli. Değiştirmek için Güvenlik bölmesinde düzenlemenin kilidini açın.";

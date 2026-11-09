@@ -465,7 +465,7 @@
 "settingsEditingSection" = "Editare";
 "securityUnlockedTitle" = "Editarea este deblocată";
 "securityLockedTitle" = "Editarea este blocată";
-"securityLockNote" = "Blocați editarea pentru a împiedica modificarea regulilor, listelor de blocare, profilurilor și configurărilor fără Touch ID sau parola de administrator.";
+"securityLockNote" = "Blocați editarea pentru a împiedica modificarea regulilor, listelor de blocare, profilurilor și configurărilor fără Touch ID sau parola de administrator. Cât timp este blocată, alertele de conexiune creează doar reguli temporare (până la închiderea programului).";
 "securityLock" = "Blochează";
 "securityUnlock" = "Deblochează…";
 "securityUnlockUntilQuit" = "Deblochează până la închidere…";
@@ -474,8 +474,8 @@
 "settingsSecurityOther" = "Altele";
 "securityDenyUnsigned" = "Refuză procesele nesemnate fără a întreba";
 "securityDenyUnsignedNote" = "Încercările de conectare ale proceselor fără semnătură de cod validă sunt refuzate automat în modul Alertă.";
-"securityVerifyNames" = "Preferă numele de gazdă raportate de sistem";
-"securityVerifyNamesNote" = "Afișează numele serverului cerut de proces atunci când macOS îl poate furniza și adresa IP în caz contrar.";
+"securityVerifyNames" = "Verifică numele serverelor";
+"securityVerifyNamesNote" = "Programele îi spun filtrului de rețea la ce nume de server se conectează. Când decizia unei reguli depinde de acest nume, Paravan verifică dacă numele chiar se rezolvă la adresa conectată; dacă nu, conexiunea este evaluată doar după adresă, astfel încât un nume falsificat nu poate trece de regulile de domeniu.";
 "settingsBackupSection" = "Copie de rezervă";
 
 "settingsDNSEncryption" = "Criptare DNS";
@@ -594,7 +594,7 @@
 "chartHistoryNote" = "Graficul păstrează ultimele %ld minute de trafic cât timp Paravan rulează.";
 "inspectorCountry" = "Țară";
 "mapDataDate" = "Date din registre: %@";
-"mapLegendHint" = "Selectați o țară pentru a-i vedea conexiunile. Locațiile sunt la nivel de țară, din registrele publice de internet.";
+"mapLegendHint" = "Faceți clic pe o țară sau pe o linie pentru a vedea ce aplicații se conectează acolo. Locațiile sunt la nivel de țară, din registrele publice de internet.";
 "mapLegendTitle" = "%ld țări";
 "mapLoading" = "Se încarcă baza de date de geolocalizare…";
 "mapMyLocation" = "Locația mea";
@@ -668,7 +668,7 @@
 "inspectorCity" = "Oraș";
 "mapLegendActive" = "%ld în direct";
 "mapLegendCities" = "%ld orașe";
-"mapLegendHintCity" = "Selectați un oraș pentru a-i vedea conexiunile. Punctele luminoase circulă de-a lungul conexiunilor deschise; locurile noi pulsează. Date despre orașe: DB-IP City Lite.";
+"mapLegendHintCity" = "Faceți clic pe un oraș sau pe o linie pentru a vedea ce aplicații se conectează acolo. Punctele luminoase circulă de-a lungul conexiunilor deschise; locurile noi pulsează. Date despre orașe: DB-IP City Lite.";
 "settingsCityBuilding" = "Se pregătește baza de date… %@";
 "settingsCityDownload" = "Descarcă acum";
 "settingsCityDownloading" = "Se descarcă…";
@@ -812,3 +812,8 @@
 "alertAcceptModification" = "Acceptă modificarea";
 "alertWildcardSkipped" = "O regulă pentru orice proces nu a fost aplicată deoarece semnătura de cod a acestui program lipsește sau nu este validă: %@";
 "signatureAdHocFormat" = "%1$@ (ad-hoc, %2$@)";
+"mapRouteTitle" = "Conexiuni către %@";
+"mapRouteSummary" = "%1$ld aplicații · %2$ld conexiuni · %3$@";
+"mapRouteRepeat" = "×%ld";
+"mapRouteClose" = "Închide detaliile conexiunii";
+"settingsLockedBanner" = "Configurările sunt blocate. Deblocați editarea în Securitate pentru a le modifica.";

@@ -1,0 +1,15 @@
+/* Paravan — Internet Access Policy (tr) */
+
+"IAPApplicationDescription" = "Paravan bir ağ izleyici ve uygulama güvenlik duvarıdır. İnternete yalnızca siz izin verdiğinizde güncellemeleri denetlemek, abone olduğunuz engel listelerini indirmek ve Ayarlar › İzleyici'de açtığınız herkese açık konum verilerini indirmek için bağlanır.";
+"IAPUpdatePurpose" = "Yalnızca güncelleme denetimine izin verdikten sonra, daha yeni bir Paravan sürümü için herkese açık GitHub Releases listesine bakar.";
+"IAPUpdateDeny" = "Bu bağlantıları reddederseniz Paravan size yeni sürümleri bildiremez.";
+"IAPRegistryPurpose" = "Bölgesel internet kayıtlarının herkese açık istatistiklerini indirir; Paravan bunları IP adreslerinin çevrim dışı ülke haritasına çevirir. Bağlandığınız hiçbir adres gönderilmez.";
+"IAPRegistryDeny" = "Bu bağlantıları reddederseniz harita ve ülke istatistikleri Paravan ile gelen verileri kullanır.";
+"IAPCityPurpose" = "Ücretsiz DB-IP City Lite veritabanını, yalnızca Ayarlar › İzleyici'de şehir konumlarını açtıysanız ayda bir indirir. Aramalar Mac'inizde yapılır.";
+"IAPCityDeny" = "Bu bağlantıları reddederseniz harita şehirler yerine ülkeleri gösterir.";
+"IAPBlocklistPurpose" = "Abone olduğunuz engel listelerini ve kural gruplarını girdiğiniz HTTPS adreslerinden indirir.";
+"IAPBlocklistDeny" = "Bu bağlantıları reddederseniz engel listeleriniz güncellenmez.";
+"IAPServiceDNSName" = "Şifreli DNS";
+"IAPServiceDNSPurpose" = "DNS şifrelemeyi açtığınızda macOS ad sorgularını seçtiğiniz DNS sunucusuna şifreli bağlantıyla gönderir. Paravan yalnızca ayarı yapar.";
+"IAPServiceLocationName" = "Konum Servisleri";
+"IAPServiceLocationPurpose" = "Yalnızca “Haritadaki konumumu kendiliğinden güncelle”yi açarsanız macOS harita için bu Mac'in yaklaşık konumunu belirler.";

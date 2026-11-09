@@ -49,7 +49,7 @@ private func specifiers(_ text: String) -> [String] {
             "inspectorRemote", "optionOn", "buttonAdd", "settingsMonitor", "editorProcessSection", "inspectorProcessSection",
             "languageSystem", "appearanceSystem", "inspectorNotes", "dnsCustomURL", "dnsExceptionDomain", "profileAll",
             // Romencede İngilizceyle aynı yazılan sözcükler.
-            "scopeActive", "blocklistFormat", "dnsTransport", "dnsTestSection", "listeningPIDs", "signatureAdHocFormat",
+            "scopeActive", "blocklistFormat", "dnsTransport", "dnsTestSection", "listeningPIDs", "signatureAdHocFormat", "mapRouteRepeat",
         ]
         let identical = LKey.allCases.map(\.rawValue).filter { key in
             guard let value = other[key], value == english[key], !sameEverywhere.contains(key) else { return false }
@@ -60,12 +60,34 @@ private func specifiers(_ text: String) -> [String] {
 
     @Test func eachSupportedLanguageHasDedicatedFiles() throws {
         for code in AppLanguage.supportedCodes {
-            for name in ["Localizable", "InfoPlist", "ServicesMenu"] {
+            for name in ["Localizable", "InfoPlist", "ServicesMenu", "InternetAccessPolicy"] {
                 let url = resources.appendingPathComponent("\(code).lproj/\(name).strings")
                 #expect(FileManager.default.fileExists(atPath: url.path), "\(code).lproj/\(name).strings")
                 #expect(!(try Data(contentsOf: url)).isEmpty)
             }
         }
+    }
+
+    /// Paravan'ın kendi İnternet Erişim Politikası: plist'teki metin anahtarları her dilde birebir çevrilmiş olmalı.
+    @Test func internetAccessPolicyIsLocalized() throws {
+        let data = try Data(contentsOf: resources.appendingPathComponent("InternetAccessPolicy.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        var keys: Set<String> = [try #require(plist["ApplicationDescription"] as? String)]
+        for connection in plist["Connections"] as? [[String: String]] ?? [] {
+            #expect(connection["Host"] != nil && connection["Direction"] == nil)
+            keys.formUnion([connection["Purpose"], connection["DenyConsequences"]].compactMap { $0 })
+        }
+        for service in plist["Services"] as? [[String: String]] ?? [] {
+            keys.formUnion([service["Name"], service["Purpose"]].compactMap { $0 })
+        }
+        let english = try table("en", "InternetAccessPolicy")
+        for code in AppLanguage.supportedCodes {
+            let strings = try table(code, "InternetAccessPolicy")
+            #expect(Set(strings.keys) == keys, "\(code) InternetAccessPolicy.strings")
+            if code != "en" { #expect(keys.filter { strings[$0] == english[$0] }.isEmpty, "\(code): untranslated IAP text") }
+        }
+        // Reddetme sonuçları yönergedeki kalıpla başlar.
+        #expect((plist["Connections"] as? [[String: String]] ?? []).compactMap { english[$0["DenyConsequences"] ?? ""] }.allSatisfy { $0.hasPrefix("If you deny these connections") })
     }
 
     @Test func resolvesSystemLanguage() {
