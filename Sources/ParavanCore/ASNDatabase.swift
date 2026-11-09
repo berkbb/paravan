@@ -27,7 +27,7 @@ public struct ASNDatabase: Sendable {
     static let headerSize = 32
     static let ipv4EntrySize = 12
     static let ipv6EntrySize = 20
-    public static let approximateDownloadMegabytes = 10
+    public static let approximateDownloadMegabytes = 7
 
     /// Aylık yayımlanan dosya: `dbip-asn-lite-YYYY-MM.csv.gz`.
     public static func sourceURL(for date: Date, monthsBack: Int = 0) -> URL {
