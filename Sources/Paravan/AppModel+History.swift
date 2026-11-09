@@ -31,7 +31,8 @@ extension AppModel {
 
     var historySnapshot: HistorySnapshot {
         HistorySnapshot(
-            records: connections.records, samples: traffic.samples,
+            // Grafik son `traffic.capacity` örneği gösterir; fazlası saklanmaz.
+            records: connections.records, samples: Array(traffic.samples.suffix(traffic.capacity)),
             processBytes: processBytes.mapValues { [$0.bytesIn, $0.bytesOut] }
         )
         .bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)

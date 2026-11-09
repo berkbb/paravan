@@ -220,7 +220,7 @@ public struct SamplingState: Sendable {
 
     public mutating func apply(
         sockets: [SamplingParsers.OpenSocket], bytes: [SamplingParsers.ProcessBytes], identities: (Int32, String) -> ProcessIdentity,
-        includeLocal: Bool, now: Date = Date()
+        includeLocal: Bool, extraLocalRanges: [IPAddress.Range] = [], now: Date = Date()
     ) -> Update {
         var records: [ConnectionRecord] = []
         var liveIDs: Set<UUID> = []
@@ -229,7 +229,7 @@ public struct SamplingState: Sendable {
         let listening = Set(sockets.filter { $0.state == "LISTEN" }.compactMap { socket in socket.localPort.map { ListenKey(pid: socket.pid, port: $0) } })
         for socket in sockets where socket.isConnected {
             guard let remote = socket.remoteAddress, remote != "*" else { continue }
-            if !includeLocal, IPAddress.isLocal(remote) { continue }
+            if !includeLocal, IPAddress.isLocal(remote, extra: extraLocalRanges) { continue }
             let key = SamplingParsers.OpenSocket(
                 pid: socket.pid, command: socket.command, ipProtocol: socket.ipProtocol, localAddress: socket.localAddress,
                 localPort: socket.localPort, remoteAddress: remote, remotePort: socket.remotePort, state: nil

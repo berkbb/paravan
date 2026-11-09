@@ -197,7 +197,7 @@ struct StatusMenuLabel: View {
     static let outboundColor = NSColor(srgbRed: 0.62, green: 0.38, blue: 0.98, alpha: 1)
     static let inboundColor = NSColor(srgbRed: 0.18, green: 0.78, blue: 0.76, alpha: 1)
 
-    /// Simge 18 pt yüksekliğinde çizilir: son 12 saniyenin aynalı mini eğrisi (üst gönderilen, alt alınan), yanında kip
+    /// Simge 18 pt yüksekliğinde çizilir: son 60 saniyenin aynalı mini eğrisi (üst gönderilen, alt alınan), yanında kip
     /// noktası ve isteğe bağlı hızlar. Tek renkli biçimler şablon resimdir (menü çubuğunun rengini alır).
     @MainActor static func render(state: StatusIconState, style: StatusIconStyle, showsMode: Bool, history: TrafficHistory, text: String?, colored: Bool, now: Date = Date()) -> NSImage? {
         let height: CGFloat = 18
@@ -250,15 +250,28 @@ struct StatusMenuLabel: View {
             }
             if modeWidth > 0 {
                 let color: NSColor = state.operationMode == .alert ? .systemOrange : state.operationMode == .silentAllow ? .systemGreen : .systemRed
-                (isTemplate ? ink : color).setFill()
-                let dot = NSBezierPath(ovalIn: NSRect(x: x, y: (height - 6) / 2, width: 6, height: 6))
-                dot.fill()
-                if isTemplate, state.operationMode != .alert {
-                    // Şablonda renk yok: Sessiz Ret içi boş, Sessiz İzin dolu, Uyarı küçük halka.
-                    if state.operationMode == .silentDeny {
-                        NSColor.white.setFill()
-                        NSBezierPath(ovalIn: NSRect(x: x + 1.5, y: (height - 3) / 2, width: 3, height: 3)).fill()
+                let rect = NSRect(x: x, y: (height - 6) / 2, width: 6, height: 6)
+                if isTemplate {
+                    // Şablonda renk yok, yalnızca saydamlık: Sessiz İzin dolu nokta, Sessiz Ret delikli nokta (çift-tek
+                    // dolgu, delik gerçekten saydam), Uyarı ince halka.
+                    ink.setFill()
+                    ink.setStroke()
+                    switch state.operationMode {
+                    case .silentAllow:
+                        NSBezierPath(ovalIn: rect).fill()
+                    case .silentDeny:
+                        let path = NSBezierPath(ovalIn: rect)
+                        path.append(NSBezierPath(ovalIn: rect.insetBy(dx: 1.6, dy: 1.6)))
+                        path.windingRule = .evenOdd
+                        path.fill()
+                    case .alert:
+                        let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.6, dy: 0.6))
+                        ring.lineWidth = 1.2
+                        ring.stroke()
                     }
+                } else {
+                    color.setFill()
+                    NSBezierPath(ovalIn: rect).fill()
                 }
                 x += modeWidth + 4
             }

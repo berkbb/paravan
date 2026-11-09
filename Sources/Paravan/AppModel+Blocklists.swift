@@ -67,7 +67,7 @@ extension AppModel {
     }
 
     func setBlocklistInterval(_ interval: Blocklist.UpdateInterval, _ id: UUID) {
-        guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
         blocklists[index].updateInterval = interval
         documentChanged()
     }
@@ -100,7 +100,8 @@ extension AppModel {
                     rule.groupID = id
                     rule.origin = .blocklist
                     rule.isApproved = approved
-                    rule.isEnabled = blocklist.isEnabled
+                    // Kullanıcının kapattığı grup kuralları güncellemeden sonra da kapalı kalır.
+                    rule.isEnabled = blocklist.isEnabled && !blocklist.disabledEntries.contains(Blocklist.entryKey(of: rule) ?? "")
                     return rule
                 }
             } else {

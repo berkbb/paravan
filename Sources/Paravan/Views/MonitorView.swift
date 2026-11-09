@@ -152,7 +152,8 @@ struct MonitorView: View {
     }
 
     private func createProcessRule(_ group: AppModel.MonitorGroup, _ action: RuleAction) {
-        guard let record = group.records.first else { return }
+        // Sürecin tümü için kural: gelen bir kayıttan "yalnızca gelen" kural çıkmasın; giden kayıt tercih edilir.
+        guard let record = group.records.first(where: { $0.direction != .incoming }) ?? group.records.first else { return }
         model.createRule(from: record, action: action, scope: .any)
     }
 
@@ -438,9 +439,17 @@ struct ProcessRuleControl: View {
     @Environment(AppSettings.self) private var settings
     let process: ProcessIdentity
 
-    private var blanketRule: Rule? {
-        model.rules.first { $0.process.matchKey == process.matchKey && $0.remote == .any && $0.ports == .any && $0.ipProtocol == .any && $0.direction == .outgoing && $0.isEnabled }
+    /// Bu sürecin "her yere giden" kuralları (etkin profilde geçerli olanlar; açık olan önce).
+    private var blanketRules: [Rule] {
+        model.rules.filter { rule in
+            rule.process.matchKey == process.matchKey && rule.process.codeHash == process.codeHash && rule.remote == .any
+                && rule.ports == .any && rule.localPorts == .any && rule.ipProtocol == .any && rule.direction == .outgoing
+                && (rule.profileID == nil || rule.profileID == model.activeProfileID)
+        }
+        .sorted { $0.isEnabled && !$1.isEnabled }
     }
+
+    private var blanketRule: Rule? { blanketRules.first { $0.isEnabled } }
 
     var body: some View {
         let current = blanketRule
@@ -476,6 +485,12 @@ struct ProcessRuleControl: View {
             } else {
                 model.setAction(action, for: [rule.id])
             }
+            return
+        }
+        // Kapalı aynı kural varsa yenisi eklenmez; o açılır.
+        if let disabled = blanketRules.first {
+            model.setEnabled(true, for: [disabled.id])
+            if disabled.action != action { model.setAction(action, for: [disabled.id]) }
             return
         }
         let rule = Rule(process: process, action: action, direction: .outgoing, remote: .any, isApproved: !settings.markNewRulesUnapproved, origin: .monitor)

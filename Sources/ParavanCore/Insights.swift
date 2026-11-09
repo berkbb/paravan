@@ -47,10 +47,10 @@ public enum Insights {
     }
 
     /// İzleyicide görülen ama hiçbir kuralın (fabrika kuralları dışında) kapsamadığı süreçler.
-    public static func suggestions(records: [ConnectionRecord], rules: [Rule], limitDomains: Int = 5) -> [Suggestion] {
+    public static func suggestions(records: [ConnectionRecord], rules: [Rule], limitDomains: Int = 5, extraLocalRanges: [IPAddress.Range] = []) -> [Suggestion] {
         let covered = Set(rules.filter { $0.origin != .factory && !$0.process.isAnyProcess && !$0.process.isAnyAppleProcess }.map(\.process.matchKey))
         var groups: [String: (process: ProcessIdentity, count: Int, bytes: Int64, domains: [String: Int], last: Date)] = [:]
-        for record in records where !record.process.isAppleSystem && !covered.contains(record.process.matchKey) && !IPAddress.isLocal(record.remoteAddress) {
+        for record in records where !record.process.isAppleSystem && !covered.contains(record.process.matchKey) && !IPAddress.isLocal(record.remoteAddress, extra: extraLocalRanges) {
             var group = groups[record.process.matchKey] ?? (record.process, 0, 0, [:], .distantPast)
             group.count += 1
             group.bytes += record.totalBytes

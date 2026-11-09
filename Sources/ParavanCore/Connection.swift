@@ -157,6 +157,11 @@ public enum TimeRange: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// Bağlantı aralık içinde etkin miydi: aralıkta başladı, aralıkta bitti ya da hâlâ açık.
+    public func overlaps(_ record: ConnectionRecord, now: Date = Date()) -> Bool {
+        contains(record.startedAt, now: now) || contains(record.endedAt ?? (record.isOpen ? now : record.startedAt), now: now)
+    }
+
     public func contains(_ date: Date, now: Date = Date()) -> Bool {
         guard let seconds else { return true }
         return date >= now.addingTimeInterval(-seconds)
@@ -201,7 +206,7 @@ public struct TrafficSummary: Equatable, Sendable {
         records: [ConnectionRecord], range: TimeRange = .all, now: Date = Date(), limit: Int = 5,
         countryOf: ((ConnectionRecord) -> String?)? = nil
     ) {
-        let visible = records.filter { range.contains($0.startedAt, now: now) }
+        let visible = records.filter { range.overlaps($0, now: now) }
         var byProcess: [String: Entry] = [:]
         var byDomain: [String: Entry] = [:]
         var byCountry: [String: Entry] = [:]
@@ -324,7 +329,7 @@ public enum ConnectionFilter: String, CaseIterable, Codable, Sendable, Identifia
     /// Süzgeçler, "şu andan itibaren" kesimi ve zaman aralığı birlikte uygulanır.
     public static func apply(_ filters: Set<ConnectionFilter>, since: Date?, range: TimeRange, to records: [ConnectionRecord], now: Date = Date()) -> [ConnectionRecord] {
         records.filter { record in
-            range.contains(record.startedAt, now: now)
+            range.overlaps(record, now: now)
                 && (since.map { record.startedAt >= $0 } ?? true)
                 && filters.allSatisfy { $0.matches(record) }
         }

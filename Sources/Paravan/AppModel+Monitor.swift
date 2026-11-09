@@ -51,7 +51,7 @@ extension AppModel {
             let identity = CodeSignature.identity(from: CodeSignature.info(pid: pid), fallbackPath: path, fallbackName: command)
             cache[pid] = identity
             return identity
-        }, includeLocal: includeLocal)
+        }, includeLocal: includeLocal, extraLocalRanges: settings.parsedExtraLocalRanges)
         identityCache = cache
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
@@ -69,6 +69,9 @@ extension AppModel {
             let open = connections.records.filter { $0.pid == pid && $0.isOpen }
             guard !open.isEmpty else { continue }
             let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
+            // Bölmenin kalanı ilk bağlantıya yazılır; toplamlar süreç toplamıyla tutar.
+            let restIn = delta.bytesIn - shareIn * Int64(open.count), restOut = delta.bytesOut - shareOut * Int64(open.count)
+            connections.update(id: open[0].id) { $0.bytesIn += restIn; $0.bytesOut += restOut }
             for record in open { connections.update(id: record.id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
             if let identity = cache[pid] {
                 let current = processBytes[identity.matchKey] ?? (0, 0)
@@ -103,6 +106,8 @@ extension AppModel {
             let open = connections.records.filter { $0.pid == pid && $0.isOpen }
             if !open.isEmpty {
                 let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
+                let restIn = delta.bytesIn - shareIn * Int64(open.count), restOut = delta.bytesOut - shareOut * Int64(open.count)
+                connections.update(id: open[0].id) { $0.bytesIn += restIn; $0.bytesOut += restOut }
                 for record in open { connections.update(id: record.id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
             }
             if let identity = identityCache[pid] {
@@ -139,7 +144,7 @@ extension AppModel {
     /// Zaman aralığındaki tüm kayıtların sayısı (süzgeç çubuğundaki "x / y").
     var rangeConnectionCount: Int {
         let now = Date()
-        return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.contains($1.startedAt, now: now) ? 1 : 0) }
+        return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.overlaps($1, now: now) ? 1 : 0) }
     }
 
     var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil }
@@ -293,28 +298,38 @@ extension AppModel {
         StatusIconState(
             filterEnabled: settings.filterEnabled && extensionStatus == .running, operationMode: settings.operationMode,
             recentlyBlocked: settings.statusFlashBlocked && (recentlyBlockedAt.map { Date().timeIntervalSince($0) < 5 } ?? false),
-            inactive: settings.statusInactivityWarning && monitorMode == .off
+            // Süzgeç kapatıldıysa (uzantı çalışsa da) ya da izleme durduysa uyarı üçgeni.
+            inactive: settings.statusInactivityWarning && (monitorMode == .off || (!settings.filterEnabled && extensionStatus != .notInstalled && !extensionStatus.isUnavailable))
         )
     }
 }
 
 extension AppModel {
     /// Kurallar değişince gözlem kipindeki kayıtların gölge kararları yeniden hesaplanır.
+    /// Kurallar değişince: gözlem kipinde gölge kararlar yeniden hesaplanır; süzgeç kipinde "onaylanmamış" (kuralsız
+    /// izin verilmiş) kayıtlar artık bir kurala uyuyorsa onaylı sayılır.
     func refreshShadowOutcomes() {
-        guard monitorMode == .sampling else { return }
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
-        var refreshed = ConnectionLog(capacity: connections.capacity)
-        for var record in connections.records {
-            record.shadowOutcome = Insights.shadowOutcome(for: record, rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
-            refreshed.upsert(record)
+        var records = connections.records
+        var changed = false
+        for index in records.indices {
+            if monitorMode == .sampling {
+                records[index].shadowOutcome = Insights.shadowOutcome(for: records[index], rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
+                changed = true
+            } else if records[index].outcome == .allowed, !records[index].decidedByRule,
+                      let ruleID = Insights.shadowVerdict(for: records[index], rules: rules, engine: engine, activeProfile: activeProfileID).ruleID {
+                records[index].decidedByRule = true
+                records[index].ruleID = ruleID
+                changed = true
+            }
         }
-        connections = refreshed
+        if changed { connections = ConnectionLog(records: records, capacity: connections.capacity) }
     }
 
     /// Gözlemde görülen ama kuralı olmayan süreçler (son 24 saat).
     var suggestions: [Insights.Suggestion] {
         let cutoff = Date().addingTimeInterval(-24 * 3600)
-        return Insights.suggestions(records: connections.records.filter { $0.startedAt > cutoff }, rules: rules)
+        return Insights.suggestions(records: connections.records.filter { $0.startedAt > cutoff }, rules: rules, extraLocalRanges: settings.parsedExtraLocalRanges)
     }
 
     /// Öneri kartından kural: sürecin tümü ya da yalnızca görülen alan adları.
@@ -323,21 +338,23 @@ extension AppModel {
         var created = 0
         if domainsOnly {
             for domain in suggestion.domains where DomainName.isValid(domain) && IPAddress.parse(domain) == nil {
-                let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .domain(domain), isApproved: true, origin: .monitor)
+                let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .domain(domain), isApproved: !settings.markNewRulesUnapproved, origin: .monitor)
                 if !rules.contains(where: { $0.signature == rule.signature }) {
                     rules.append(rule)
                     created += 1
                 }
             }
         } else {
-            let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .any, isApproved: true, origin: .monitor)
+            let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .any, isApproved: !settings.markNewRulesUnapproved, origin: .monitor)
             if !rules.contains(where: { $0.signature == rule.signature }) {
                 rules.append(rule)
                 created += 1
             }
         }
-        documentChanged()
-        refreshShadowOutcomes()
+        if created > 0 {
+            documentChanged()
+            refreshShadowOutcomes()
+        }
         showToast(created > 0 ? t(.toastSuggestionApplied, created) : t(.toastRuleExists), systemImage: created > 0 ? "checkmark.circle.fill" : "info.circle")
         log.info(.rules, "Suggestion applied: \(created) rule(s), \(action.rawValue)")
     }

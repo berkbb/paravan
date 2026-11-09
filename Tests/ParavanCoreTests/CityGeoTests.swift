@@ -166,7 +166,11 @@ import Testing
 
     @Test func applyCombinesFiltersSinceAndRange() {
         let now = Date()
-        let old = record(started: now.addingTimeInterval(-3600))
+        var old = record(started: now.addingTimeInterval(-3600))
+        old.endedAt = now.addingTimeInterval(-3000)
+        // Bir saat önce başlayıp hâlâ açık olan bağlantı aralıkta etkindir, sayılır.
+        let longLived = record(started: now.addingTimeInterval(-3600))
+        #expect(ConnectionFilter.apply([], since: nil, range: .lastTwoMinutes, to: [longLived], now: now).count == 1)
         let before = record(outcome: .denied, started: now.addingTimeInterval(-30))
         let after = record(outcome: .denied, started: now.addingTimeInterval(-5))
         let recent = record(.incoming, started: now.addingTimeInterval(-2))

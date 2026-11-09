@@ -147,7 +147,9 @@ extension AppModel {
     /// Düzenleyiciden gelen kuralı kaydeder; aynı imzalı başka bir kural varsa birleştirmeyi önerir.
     func commitEditing(_ rule: Rule) {
         var rule = rule
-        rule.expiresAt = rule.lifetime.expiry(from: isNewRule ? Date() : rule.createdAt)
+        // Süre yeni kuralda ya da süre değiştirildiğinde şimdiden sayılır (eski bir kural "1 saat" yapılınca hemen dolmasın).
+        let previousLifetime = rules.first { $0.id == rule.id }?.lifetime
+        rule.expiresAt = rule.lifetime.expiry(from: isNewRule || previousLifetime != rule.lifetime ? Date() : rule.createdAt)
         if let duplicate = rules.first(where: { $0.id != rule.id && $0.signature == rule.signature }) {
             alert = AlertItem(
                 title: t(.ruleDuplicateTitle), message: t(.ruleDuplicateMessage, processName(duplicate.process), ruleSummary(duplicate)),
@@ -425,7 +427,8 @@ extension AppModel {
     }
 
     /// Uyarıdan gelen karar: kural oluşturulur (süre "yalnızca bu kez" değilse) ve uzantıya iletilir.
-    func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool) {
+    /// `presentNext`: yanıttan sonra sıradaki uyarı gösterilsin mi ("Tümünü İptal Et" toplu yanıtlarken göstermez).
+    func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool, presentNext: Bool = true) {
         var created: Rule?
         if !once, var template {
             // Düzenleme kilitliyken uyarılar yalnızca geçici kural oluşturabilir (program kapanana dek).
@@ -449,6 +452,7 @@ extension AppModel {
         if action == .deny { recentlyBlockedAt = Date() }
         log.info(.filter, "Alert answered: \(action.rawValue)\(created == nil ? "" : " with a new rule")", detail: flow.process.path + " → " + flow.remoteDisplay)
         alertWindows.dismiss(flow.id)
+        guard presentNext else { return }
         showNextAlertIfNeeded()
         // Uyarıda yanıtlanmamış imza değişikliği kaldıysa artık ayrı panelde sorulur.
         showNextSignatureAlertIfNeeded()

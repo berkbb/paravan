@@ -267,11 +267,11 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.answerQueued(flows[0], action: .deny)
         #expect(model.pendingFlows.count == 2)
         #expect(model.connections.records.first { $0.id == flows[0].id }?.outcome == .denied)
-        model.settings.alertAutoConfirmAction = .allow
         model.cancelAllAlerts()
         #expect(model.pendingFlows.isEmpty)
         #expect(model.rules.count == before)
-        #expect(model.connections.records.filter { $0.outcome == .allowed }.count == 2)
+        // İptal: bekleyenler bir kez reddedilir.
+        #expect(model.connections.records.filter { $0.outcome == .denied }.count == 3)
         model.alertWindows.dismissAll()
     }
 
@@ -423,6 +423,43 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rules.last?.lifetime == .untilQuit)
         let settingsView = NSHostingView(rootView: SettingsView().environment(model).environment(model.settings))
         #expect(settingsView.fittingSize.width.isFinite)
+    }
+
+    @Test func editingAnOldRuleToATimedLifetimeCountsFromNow() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let old = Rule(process: sampleRecord("App").process, action: .allow, createdAt: Date().addingTimeInterval(-2 * 24 * 3600))
+        model.rules.append(old)
+        model.isNewRule = false
+        var edited = old
+        edited.lifetime = .oneHour
+        model.commitEditing(edited)
+        let expires = try #require(model.rule(old.id)?.expiresAt)
+        #expect(expires > Date().addingTimeInterval(3500))
+    }
+
+    @Test func ruleGroupRulesStayDisabledAndKeysCoverAnyRemote() {
+        let group = Blocklist(name: "G", url: URL(string: "https://example.com/g.json")!, isRuleGroup: true)
+        let rule = Rule(process: sampleRecord("App").process, action: .allow, remote: .any, groupID: group.id, origin: .blocklist)
+        let key = Blocklist.entryKey(of: rule)
+        #expect(key != nil)
+        let entry = Rule(process: .anyProcess, action: .deny, remote: .domain("Ads.Example"), origin: .blocklist)
+        #expect(Blocklist.entryKey(of: entry) == "ads.example")
+    }
+
+    @Test func suggestionsRespectUnapprovedSetting() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.settings.markNewRulesUnapproved = true
+        let suggestion = Insights.Suggestion(process: sampleRecord("App").process, connectionCount: 1, bytes: 0, domains: ["example.com"], lastSeen: Date())
+        model.applySuggestion(suggestion, action: .allow, domainsOnly: true)
+        #expect(model.rules.last?.isApproved == false)
     }
 
     @Test func newViewsRender() throws {

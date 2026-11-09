@@ -88,7 +88,13 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     }
 
     /// Engel listesi kuralının girdisi (kapatma listesindeki anahtar): alan adı, ana makine ya da adres.
-    public static func entryKey(of rule: Rule) -> String? { rule.remote.valueText?.lowercased() }
+    /// Kural grubu kurallarında (karşı ucu "her yer" olanlar dahil) anahtar kuralın imzasından türer.
+    public static func entryKey(of rule: Rule) -> String? {
+        if rule.process.isAnyProcess, rule.action == .deny, let value = rule.remote.valueText { return value.lowercased() }
+        let s = rule.signature
+        return ["rule", s.processKey, s.action.rawValue, s.direction.rawValue, String(s.ipProtocol.rawValue), s.ports.text,
+                s.localPorts.text, String(describing: s.remote)].joined(separator: "|")
+    }
 
     public func needsUpdate(now: Date = Date()) -> Bool {
         guard isEnabled, let seconds = updateInterval.seconds else { return false }
