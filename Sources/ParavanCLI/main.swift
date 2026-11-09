@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import Darwin
 import Foundation
 import ParavanCore
 
@@ -25,6 +26,16 @@ let tool = CommandLineTool(
         let info = CodeSignature.info(path: path)
         return CodeSignature.identity(from: info, fallbackPath: info?.path ?? path)
     },
-    output: { print($0) }
+    output: { print($0) },
+    isAppRunning: {
+        // Bu kullanıcının "Paravan" adlı süreci (uygulama) çalışıyor mu?
+        var pids = [pid_t](repeating: 0, count: 4_096)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        for pid in pids.prefix(Int(max(0, count))) where pid > 0 {
+            var name = [CChar](repeating: 0, count: 256)
+            if proc_name(pid, &name, UInt32(name.count)) > 0, String(cString: name) == "Paravan" { return true }
+        }
+        return false
+    }
 )
 exit(tool.run(arguments))

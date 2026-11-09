@@ -71,7 +71,7 @@ struct RuleInspectorView: View {
                 detailRow(settings.t(.inspectorPorts), rule.ports == .any ? settings.t(.portAny) : rule.ports.text)
                 if rule.localPorts != .any { detailRow(settings.t(.inspectorLocalPorts), rule.localPorts.text) }
                 if let via = rule.via { detailRow(settings.t(.inspectorVia), model.processName(via)) }
-                if let user = rule.user { detailRow(settings.t(.inspectorUser), user) }
+                if let user = rule.user { detailRow(settings.t(.inspectorUser), user == UserScope.systemToken ? settings.t(.ownerSystem) : user) }
                 if rule.identityLevel != .signature { detailRow(settings.t(.identityLevelTitle), model.identityLevelTitle(rule.identityLevel)) }
                 detailRow(settings.t(.inspectorProtocol), rule.ipProtocol == .any ? settings.t(.protocolAny) : rule.ipProtocol.shortName)
                 detailRow(settings.t(.inspectorLifetime), model.lifetimeTitle(rule.lifetime))

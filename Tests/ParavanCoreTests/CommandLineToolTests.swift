@@ -53,3 +53,56 @@ import Testing
         #expect(cli.run(["nope"]) == CommandLineTool.ExitCode.usage)
     }
 }
+
+@Suite struct MultiUserTests {
+    @Test func systemTokenMatchesSystemAccountsOnly() {
+        let engine = RuleEngine()
+        let app = identity("Daemon", signing: "test.daemon", team: "T")
+        let rule = Rule(process: app, action: .deny, user: UserScope.systemToken)
+        var root = flow(app)
+        root.user = "root"
+        var service = flow(app)
+        service.user = "_mdnsresponder"
+        var person = flow(app)
+        person.user = "someone-\(UUID().uuidString.prefix(6))"
+        #expect(engine.matches(rule, root) && engine.matches(rule, service) && !engine.matches(rule, person))
+        #expect(UserScope.isGlobal(nil) && UserScope.isGlobal(UserScope.systemToken) && !UserScope.isGlobal("berk"))
+    }
+
+    @Test func privateUsersOnlyReachTheirOwnApp() {
+        var record = ConnectionRecord(flow: flow(identity("App")), outcome: .allowed)
+        record.user = "alice"
+        let event = FilterEvent.connection(record)
+        #expect(UserPrivacy.visible(event, to: "alice", privateUsers: ["alice"]))
+        #expect(!UserPrivacy.visible(event, to: "bob", privateUsers: ["alice"]))
+        #expect(UserPrivacy.visible(event, to: "bob", privateUsers: []))
+        #expect(UserPrivacy.visible(.sample(TrafficSample(date: Date(), bytesIn: 1, bytesOut: 1)), to: "bob", privateUsers: ["alice"]))
+        let config = FilterConfiguration().with { $0.hidesFromOtherUsers = true }
+        let decoded = ParavanIPC.decode(FilterConfiguration.self, from: ParavanIPC.encode(config))
+        #expect(decoded?.hidesFromOtherUsers == true)
+    }
+
+    @Test func restoreMapsUsersAndRefusesWhileAppRuns() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-restore-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let app = identity("Tool", signing: "test.tool", team: "T")
+        let source = folder.appendingPathComponent("old.paravanrules")
+        try RuleDocument(rules: [Rule(process: app, action: .allow, user: "olduser"), Rule(process: app, action: .deny)]).encoded().write(to: source)
+        var lines: [String] = []
+        var running = true
+        func make() -> CommandLineTool {
+            CommandLineTool(
+                store: RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules")), backups: BackupStore(directory: folder.appendingPathComponent("Backups")),
+                strings: StringTable(bundle: .main), language: "en", identify: { identity($0) }, output: { lines.append($0) }, isAppRunning: { running }
+            )
+        }
+        #expect(make().run(["users", source.path]) == 0 && lines == ["olduser"])
+        #expect(make().run(["restore", source.path, "--map", "olduser=newuser"]) == CommandLineTool.ExitCode.failure)
+        running = false
+        #expect(make().run(["restore", source.path, "--map", "bad"]) == CommandLineTool.ExitCode.usage)
+        #expect(make().run(["restore", source.path, "--map", "olduser=newuser"]) == 0)
+        let restored = try #require(RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules")).load())
+        #expect(restored.rules.compactMap(\.user) == ["newuser"])
+    }
+}

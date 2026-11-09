@@ -116,6 +116,7 @@ extension AppModel {
             alertTimeoutAction: settings.alertAutoConfirmAction, denyUnsignedProcesses: settings.securityDenyUnsigned,
             reportsTraffic: true, includesLocalTraffic: settings.monitorIncludeLocal, verifyServerNames: settings.securityVerifyServerNames
         )
+        .with { $0.hidesFromOtherUsers = settings.privacyHideFromOtherUsers }
     }
 
     func pushConfiguration() {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
-/// `paravan-cli` komutları. Araç kural belgesini yalnızca okur (belgeyi uygulama yazar; açıkken yapılan değişiklik
-/// üzerine yazılırdı): kuralları listeler, bir bağlantıyı kurallara göre sınar, yedek alır, dışa aktarır.
+/// `paravan-cli` komutları. Araç kural belgesini okur; yalnızca `restore` yazar, o da Paravan kapalıyken (açıkken
+/// yapılan değişikliğin üzerine yazılırdı): kuralları listeler, bir bağlantıyı kurallara göre sınar, yedek alır, dışa aktarır.
 /// Çıkış kodları: 0 başarı / izin, 1 ret, 2 kural yok (kip karar verir), 64 kullanım hatası, 66 belge yok.
 public struct CommandLineTool {
     public var store: RuleStore
@@ -12,11 +12,14 @@ public struct CommandLineTool {
     /// Yürütülebilir dosyanın kimliği (`check --app`); testlerde sahte kimlik verilir.
     public var identify: (String) -> ProcessIdentity
     public var output: (String) -> Void
+    /// Paravan uygulaması açık mı? Açıkken geri yükleme reddedilir (uygulama kapanırken belgeyi yeniden yazardı).
+    public var isAppRunning: () -> Bool
 
     public init(
         store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
-        identify: @escaping (String) -> ProcessIdentity, output: @escaping (String) -> Void
+        identify: @escaping (String) -> ProcessIdentity, output: @escaping (String) -> Void, isAppRunning: @escaping () -> Bool = { false }
     ) {
+        self.isAppRunning = isAppRunning
         self.store = store
         self.backups = backups
         self.strings = strings
@@ -54,6 +57,14 @@ public struct CommandLineTool {
         case "backups":
             for url in backups.backups() { output(url.path) }
             return 0
+        case "users":
+            guard rest.count == 1 else {
+                output(t(.cliUsage))
+                return ExitCode.usage
+            }
+            return listUsers(in: URL(fileURLWithPath: rest[0]))
+        case "restore":
+            return restore(rest)
         case "export":
             guard rest.count == 1 else {
                 output(t(.cliUsage))
@@ -171,6 +182,66 @@ public struct CommandLineTool {
         } catch {
             output(error.localizedDescription)
             return ExitCode.failure
+        }
+    }
+
+    /// Dosyadaki kuralların kullanıcı koşulları (geri yüklemeden önce eşleme için).
+    private func listUsers(in url: URL) -> Int32 {
+        guard let data = try? Data(contentsOf: url), let document = try? RuleDocument.decode(data) else {
+            output(t(.cliNoDocument, url.path))
+            return ExitCode.noInput
+        }
+        for user in Set(document.rules.compactMap(\.user)).sorted() { output(user) }
+        return 0
+    }
+
+    /// `restore <dosya> [--map eski=yeni]…`: önce şimdiki kurallar yedeklenir; kullanıcı koşulları eşlenir.
+    private func restore(_ arguments: [String]) -> Int32 {
+        guard let path = arguments.first else {
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+        var mapping: [String: String] = [:]
+        var index = 1
+        while index < arguments.count {
+            guard arguments[index] == "--map", index + 1 < arguments.count else {
+                output(t(.cliUsage))
+                return ExitCode.usage
+            }
+            let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+            guard pair.count == 2, !pair[0].isEmpty, !pair[1].isEmpty else {
+                output(t(.cliUsage))
+                return ExitCode.usage
+            }
+            mapping[pair[0]] = pair[1]
+            index += 2
+        }
+        guard !isAppRunning() else {
+            output(t(.cliQuitAppFirst))
+            return ExitCode.failure
+        }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), var document = try? RuleDocument.decode(data) else {
+            output(t(.cliNoDocument, path))
+            return ExitCode.noInput
+        }
+        document.rules = Self.mapUsers(document.rules, mapping)
+        do {
+            if let current = store.load() { try backups.write(current, prefix: "before-restore") }
+            try store.save(document)
+            output(t(.cliRestored, document.rules.count))
+            return 0
+        } catch {
+            output(error.localizedDescription)
+            return ExitCode.failure
+        }
+    }
+
+    static func mapUsers(_ rules: [Rule], _ mapping: [String: String]) -> [Rule] {
+        guard !mapping.isEmpty else { return rules }
+        return rules.map { rule in
+            var copy = rule
+            if let user = rule.user, let mapped = mapping[user] { copy.user = mapped }
+            return copy
         }
     }
 

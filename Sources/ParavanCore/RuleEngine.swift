@@ -154,7 +154,7 @@ public struct RuleEngine: Sendable {
         if let via = rule.via {
             guard let actual = flow.via, via.matches(actual) else { return false }
         }
-        if let user = rule.user, flow.user != user { return false }
+        if let user = rule.user, !UserScope.matches(user, flowUser: flow.user) { return false }
         return matches(rule.remote, flow: flow)
     }
 

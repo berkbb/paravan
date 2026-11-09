@@ -137,7 +137,7 @@ extension AppModel {
         if rule.localPorts != .any { qualifiers.append(t(.ruleLocalPort, rule.localPorts.text)) }
         if rule.ipProtocol != .any { qualifiers.append(rule.ipProtocol.shortName) }
         if let via = rule.via { qualifiers.append(t(.ruleVia, processName(via))) }
-        if let user = rule.user { qualifiers.append(t(.ruleUser, user)) }
+        if let user = rule.user { qualifiers.append(user == UserScope.systemToken ? t(.ownerSystem) : t(.ruleUser, user)) }
         if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
         return parts.joined(separator: " ")
     }

@@ -355,6 +355,9 @@ final class AppSettings {
         static let ipfixExportEnabled = "ipfixExportEnabled"
         static let ipfixExportHost = "ipfixExportHost"
         static let ipfixExportPort = "ipfixExportPort"
+        static let securityAdminForGlobalRules = "securityAdminForGlobalRules"
+        static let monitorShowOtherUsers = "monitorShowOtherUsers"
+        static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -394,7 +397,8 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers,
+            privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -497,6 +501,12 @@ final class AppSettings {
     var ipfixExportEnabled: Bool { didSet { defaults.set(ipfixExportEnabled, forKey: Key.ipfixExportEnabled) } }
     var ipfixExportHost: String { didSet { defaults.set(ipfixExportHost, forKey: Key.ipfixExportHost) } }
     var ipfixExportPort: Int { didSet { defaults.set(ipfixExportPort, forKey: Key.ipfixExportPort) } }
+    /// Herkesi ya da sistemi etkileyen kurallar için yönetici kimliği istenir (çok kullanıcılı Mac).
+    var securityAdminForGlobalRules: Bool { didSet { defaults.set(securityAdminForGlobalRules, forKey: Key.securityAdminForGlobalRules) } }
+    /// İzleyicide başka kullanıcıların süreçlerinin bağlantıları da gösterilir.
+    var monitorShowOtherUsers: Bool { didSet { defaults.set(monitorShowOtherUsers, forKey: Key.monitorShowOtherUsers) } }
+    /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
+    var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -609,6 +619,9 @@ final class AppSettings {
         ipfixExportEnabled = defaults.object(forKey: Key.ipfixExportEnabled) as? Bool ?? false
         ipfixExportHost = defaults.string(forKey: Key.ipfixExportHost) ?? ""
         ipfixExportPort = defaults.object(forKey: Key.ipfixExportPort) as? Int ?? 4739
+        securityAdminForGlobalRules = defaults.object(forKey: Key.securityAdminForGlobalRules) as? Bool ?? false
+        monitorShowOtherUsers = defaults.object(forKey: Key.monitorShowOtherUsers) as? Bool ?? true
+        privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -702,6 +715,9 @@ final class AppSettings {
         ipfixExportEnabled = false
         ipfixExportHost = ""
         ipfixExportPort = 4739
+        securityAdminForGlobalRules = false
+        monitorShowOtherUsers = true
+        privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

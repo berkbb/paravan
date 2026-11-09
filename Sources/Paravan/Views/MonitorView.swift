@@ -669,6 +669,7 @@ struct MonitorSidebarHeader: View {
                 Toggle(settings.t(.monitorShowHidden), systemImage: "eye", isOn: $settings.monitorShowHidden)
                     .disabled(settings.monitorHiddenProcesses.isEmpty)
                 Divider()
+                Toggle(settings.t(.monitorShowOtherUsers), systemImage: "person.2", isOn: $settings.monitorShowOtherUsers)
                 Toggle(settings.t(.monitorFavoritesOnly), systemImage: "star", isOn: Binding(get: { model.monitorFavoritesOnly }, set: { model.monitorFavoritesOnly = $0 }))
                 Toggle(settings.t(.monitorFlaggedOnly), systemImage: "flag", isOn: Binding(get: { model.monitorFlaggedOnly }, set: { model.monitorFlaggedOnly = $0 }))
             } label: {

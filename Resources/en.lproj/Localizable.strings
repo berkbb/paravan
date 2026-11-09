@@ -897,7 +897,7 @@
 "ruleVia" = "via %@";
 "ruleUser" = "user %@";
 "monitorRuleForHelper" = "Rule for This Helper…";
-"cliUsage" = "Usage: paravan-cli <command>\n\n  rules [--json]      List the rules.\n  check --app <path> (--host <name> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <name>]\n                      Test a connection against the rules. Exit code 0: allowed, 1: denied, 2: no rule matches.\n  backup              Write a backup of the rules.\n  backups             List the backups.\n  export <file>       Export the rules to a file.\n\nThe tool only reads the rule file; Paravan writes it.";
+"cliUsage" = "Usage: paravan-cli <command>\n\n  rules [--json]      List the rules.\n  check --app <path> (--host <name> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <name>]\n                      Test a connection against the rules. Exit code 0: allowed, 1: denied, 2: no rule matches.\n  backup              Write a backup of the rules.\n  backups             List the backups.\n  export <file>       Export the rules to a file.\n  users <file>        List the user conditions in a rule file.\n  restore <file> [--map old=new]…\n                      Restore a rule file (Paravan must be quit), mapping user names; the current rules are backed up first.\n\nThe tool reads the rule file; only restore writes it, and only while Paravan is quit.";
 "cliUnknownCommand" = "Unknown command: %@";
 "cliNoDocument" = "No rule file found at %@.";
 "cliDisabled" = "disabled";
@@ -1101,3 +1101,16 @@
 "adBlockerShowEntries" = "Show Entries";
 "setupRestart" = "Run Setup Again…";
 "setupRestartHelp" = "Opens the first-launch setup with your current choices: operation mode and ad and tracker blocking.";
+"ownerTitle" = "Whose processes";
+"ownerAnyone" = "Anyone";
+"ownerMe" = "Me (%@)";
+"ownerSystem" = "System accounts";
+"ownerOther" = "A specific user";
+"ownerGlobalReason" = "change a rule that affects every user";
+"securityAdminGlobal" = "Require an administrator for rules that affect everyone";
+"securityAdminGlobalNote" = "On a Mac shared by several people, creating or changing a rule for anyone or for system accounts asks for an administrator; rules for your own processes do not.";
+"privacyHideFromOthers" = "Hide my connections from other users";
+"privacyHideFromOthersNote" = "The network filter then sends the connections of your processes only to your own Paravan, not to the Paravan of another logged-in user.";
+"monitorShowOtherUsers" = "Show Connections of Other Users";
+"cliQuitAppFirst" = "Quit Paravan before restoring; it would overwrite the rule file when it quits.";
+"cliRestored" = "Restored %ld rules; the previous rules were backed up.";

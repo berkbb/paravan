@@ -142,6 +142,11 @@ extension AppModel {
             filtered = filtered.filter { $0.startedAt <= range.upperBound && ($0.endedAt ?? Date()) >= range.lowerBound }
         }
         if monitorFavoritesOnly { filtered = filtered.filter(isFavorite) }
+        // Başka kullanıcıların süreçleri (kullanıcısı bilinen ve bu kullanıcı olmayan kayıtlar) istenirse gizlenir.
+        if !settings.monitorShowOtherUsers {
+            let me = NSUserName()
+            filtered = filtered.filter { $0.user == nil || $0.user == me || UserScope.isSystemAccount($0.user ?? "") }
+        }
         if monitorFlaggedOnly { filtered = filtered.filter { flaggingList(for: $0) != nil } }
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in

@@ -625,6 +625,11 @@ private struct SecuritySettingsView: View {
                 }
                 Section(settings.t(.settingsSecurityOther)) {
                     VStack(alignment: .leading, spacing: 4) {
+                        Toggle(settings.t(.securityAdminGlobal), isOn: $settings.securityAdminForGlobalRules)
+                        Text(settings.t(.securityAdminGlobalNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Toggle(settings.t(.privacyHideFromOthers), isOn: $settings.privacyHideFromOtherUsers)
+                            .onChange(of: settings.privacyHideFromOtherUsers) { model.pushConfiguration() }
+                        Text(settings.t(.privacyHideFromOthersNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Toggle(settings.t(.securityDenyUnsigned), isOn: $settings.securityDenyUnsigned)
                             .disabled(model.managed.isManaged(ManagedConfiguration.denyUnsigned))
                             .onChange(of: settings.securityDenyUnsigned) { model.pushConfiguration() }

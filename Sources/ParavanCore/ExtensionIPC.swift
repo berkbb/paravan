@@ -49,6 +49,8 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     public var includesLocalTraffic: Bool
     /// Karar sunucu adına bağlıysa ad, bağlanılan adrese çözülüyor mu diye denetlenir (`ServerNameVerifier`).
     public var verifyServerNames: Bool
+    /// Bu yapılandırmayı gönderen kullanıcının bağlantıları başka kullanıcıların Paravan'ına iletilmez.
+    public var hidesFromOtherUsers: Bool = false
 
     public init(
         rules: [Rule] = [], operationMode: OperationMode = .alert, activeProfileID: UUID? = nil, extraLocalRanges: [String] = [],
@@ -69,7 +71,7 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case rules, operationMode, activeProfileID, extraLocalRanges, alertTimeout, alertTimeoutAction, denyUnsignedProcesses
-        case reportsTraffic, includesLocalTraffic, verifyServerNames
+        case reportsTraffic, includesLocalTraffic, verifyServerNames, hidesFromOtherUsers
     }
 
     /// Eski sürümlerin kaydettiği yapılandırmada bulunmayan alanlar varsayılanlarını alır.
@@ -85,6 +87,7 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
         reportsTraffic = try container.decodeIfPresent(Bool.self, forKey: .reportsTraffic) ?? true
         includesLocalTraffic = try container.decodeIfPresent(Bool.self, forKey: .includesLocalTraffic) ?? false
         verifyServerNames = try container.decodeIfPresent(Bool.self, forKey: .verifyServerNames) ?? true
+        hidesFromOtherUsers = try container.decodeIfPresent(Bool.self, forKey: .hidesFromOtherUsers) ?? false
     }
 }
 
@@ -148,4 +151,22 @@ public struct FilterStatus: Codable, Equatable, Sendable {
 @objc public protocol AppXPC {
     func flowNeedsDecision(_ data: Data)
     func filterEvents(_ data: Data)
+}
+
+/// Çok kullanıcılı Mac'te uzantının olay süzgeci: bağlantılarını gizleyen kullanıcıların kayıtları yalnızca kendi
+/// Paravan'larına gider.
+public enum UserPrivacy {
+    public static func visible(_ event: FilterEvent, to appUser: String?, privateUsers: Set<String>) -> Bool {
+        guard case .connection(let record) = event, let owner = record.user, privateUsers.contains(owner) else { return true }
+        return owner == appUser
+    }
+}
+
+extension FilterConfiguration {
+    /// Kopya üzerinde değişiklik (yapıcıda olmayan alanlar için).
+    public func with(_ change: (inout FilterConfiguration) -> Void) -> FilterConfiguration {
+        var copy = self
+        change(&copy)
+        return copy
+    }
 }

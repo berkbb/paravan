@@ -37,6 +37,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
         var appConnection: NSXPCConnection?
         var startedAt: Date?
         var isFiltering = false
+        /// Bağlı uygulamanın kullanıcısı ve bağlantılarını gizleyen kullanıcılar.
+        var appUser: String?
+        var privateUsers: Set<String> = []
     }
 
     private let lock = NSLock()
@@ -303,7 +306,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     private func flush() {
         let events = withState { state -> [FilterEvent] in
             guard state.app != nil, !state.queue.isEmpty else { return [] }
-            let events = state.queue
+            let events = state.queue.filter { UserPrivacy.visible($0, to: state.appUser, privateUsers: state.privateUsers) }
             state.queue.removeAll()
             return events
         }
@@ -368,10 +371,12 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             }
             AppLog.shared.info(.filter, "App disconnected")
         }
+        let user = AuditToken.userName(newConnection.effectiveUserIdentifier)
         withState { state in
             state.appConnection?.invalidate()
             state.app = proxy
             state.appConnection = newConnection
+            state.appUser = user
         }
         newConnection.resume()
         AppLog.shared.info(.filter, "App connected")
@@ -383,9 +388,13 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
 
     func applyConfiguration(_ data: Data) {
         guard let configuration = ParavanIPC.decode(FilterConfiguration.self, from: data) else { return }
+        let sender = NSXPCConnection.current().map { AuditToken.userName($0.effectiveUserIdentifier) }
         withState { state in
             state.configuration = configuration
             state.engine = RuleEngine(extraLocalRanges: configuration.extraLocalRanges.compactMap(IPAddress.parseCIDR))
+            if let sender {
+                if configuration.hidesFromOtherUsers { state.privateUsers.insert(sender) } else { state.privateUsers.remove(sender) }
+            }
         }
         persist(configuration)
         AppLog.shared.info(.filter, "Configuration applied: \(configuration.rules.count) rules, mode \(configuration.operationMode.rawValue)")

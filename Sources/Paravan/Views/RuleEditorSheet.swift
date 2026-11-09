@@ -104,9 +104,24 @@ struct RuleEditorSheet: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        TextField(settings.t(.inspectorUser), text: $userText, prompt: Text(settings.t(.editorUserPrompt)))
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
+                        Picker(settings.t(.ownerTitle), selection: Binding(get: { ownerChoice }, set: { choice in
+                            switch choice {
+                            case .anyone: userText = ""
+                            case .me: userText = NSUserName()
+                            case .system: userText = UserScope.systemToken
+                            case .other: if userText == UserScope.systemToken || userText == NSUserName() || userText.isEmpty { userText = " " }
+                            }
+                        })) {
+                            Text(settings.t(.ownerAnyone)).tag(OwnerChoice.anyone)
+                            Text(settings.t(.ownerMe, NSUserName())).tag(OwnerChoice.me)
+                            Text(settings.t(.ownerSystem)).tag(OwnerChoice.system)
+                            Text(settings.t(.ownerOther)).tag(OwnerChoice.other)
+                        }
+                        if ownerChoice == .other {
+                            TextField(settings.t(.inspectorUser), text: $userText, prompt: Text(settings.t(.editorUserPrompt)))
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                        }
                         Text(settings.t(.editorViaNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -246,7 +261,17 @@ struct RuleEditorSheet: View {
         return draft
     }
 
-    private func save(confirmed: Bool = false) {
+    enum OwnerChoice: Hashable { case anyone, me, system, other }
+
+    private var ownerChoice: OwnerChoice {
+        let user = userText.trimmingCharacters(in: .whitespaces)
+        if userText.isEmpty { return .anyone }
+        if user == UserScope.systemToken { return .system }
+        if user == NSUserName() { return .me }
+        return .other
+    }
+
+    private func save(confirmed: Bool = false, authorized: Bool = false) {
         if remoteKind.needsValue, remoteText.trimmingCharacters(in: .whitespaces).isEmpty {
             validationKey = .validationRemoteRequired
             return
@@ -262,6 +287,13 @@ struct RuleEditorSheet: View {
         // Kimlik denetimi gevşetiliyorsa önce onay istenir.
         if !confirmed, draft.identityLevel.strength < originalLevel.strength {
             confirmsWeakening = true
+            return
+        }
+        // Ayar açıksa herkesi ya da sistemi etkileyen kurallar için yönetici kimliği istenir.
+        if !authorized, settings.securityAdminForGlobalRules, UserScope.isGlobal(draft.user) {
+            Task {
+                if await LocalAuthenticator.authenticate(reason: settings.t(.ownerGlobalReason)) { save(confirmed: true, authorized: true) }
+            }
             return
         }
         model.commitEditing(draft)
