@@ -62,11 +62,24 @@ public enum CodeSignature {
         }
         let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
         let team = dictionary[kSecCodeInfoTeamIdentifier as String] as? String
-        // Apple platform ikilileri: `kSecCodeInfoFlags` içinde CS_PLATFORM_BINARY (0x4000000) ya da Apple kök sertifikası.
+        // Apple kodu: imza Apple'ın kendi sertifika zincirine dayanmalı ("anchor apple"). Tanımlayıcının "com.apple."
+        // ile başlaması yetmez; ad-hoc imzayla herkes böyle bir tanımlayıcı verebilir.
         let codeFlags = (dictionary[kSecCodeInfoFlags as String] as? UInt32) ?? 0
-        let isPlatform = codeFlags & 0x0400_0000 != 0 || (team == nil && valid && (identifier?.hasPrefix("com.apple.") ?? false))
+        let isPlatform = valid && (codeFlags & 0x0400_0000 != 0 || satisfiesAppleAnchor(staticCode: staticCode, dynamic: dynamic))
         let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
         return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique)
+    }
+
+    nonisolated(unsafe) private static let appleAnchor: SecRequirement? = {
+        var requirement: SecRequirement?
+        return SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement) == errSecSuccess ? requirement : nil
+    }()
+
+    /// İmza Apple'ın kök sertifikasıyla (Apple yazılım imzası) doğrulanıyor mu?
+    static func satisfiesAppleAnchor(staticCode: SecStaticCode, dynamic: SecCode?) -> Bool {
+        guard let requirement = appleAnchor else { return false }
+        if let dynamic { return SecCodeCheckValidity(dynamic, [], requirement) == errSecSuccess }
+        return SecStaticCodeCheckValidity(staticCode, [], requirement) == errSecSuccess
     }
 
     /// İmza bilgisi ve yoldan kural kimliği. Paket içindeki ikili dosyanın uygulama adı ve paket kimliği bulunur.

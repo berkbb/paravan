@@ -42,6 +42,9 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     /// Apple'ın tüm macOS bileşenlerine uyan kimlik.
     public static let anyAppleProcess = ProcessIdentity(path: "", displayName: "macOS", isAppleSystem: true)
 
+    /// Takımsız, Apple dışı imza (ad-hoc ya da kendinden imzalı).
+    public var isAdHocSigned: Bool { !(signingIdentifier ?? "").isEmpty && teamIdentifier == nil && !isAppleSystem }
+
     public var isAnyProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && !isAppleSystem }
     public var isAnyAppleProcess: Bool { path.isEmpty && bundleIdentifier == nil && signingIdentifier == nil && isAppleSystem }
 
@@ -55,14 +58,23 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         return "path:" + path
     }
 
-    /// Kuraldaki kimlik bu akışın sürecine uyuyor mu? "Herhangi bir süreç" her şeye uyar. Kod imzası varsa onunla,
-    /// yoksa paket kimliğiyle, o da yoksa yolla karşılaştırılır; iki tarafta da imza varken imzalar tutmuyorsa yol
-    /// aynı olsa bile eşleşmez (değiştirilmiş ikili dosya).
+    /// Kuraldaki kimlik bu akışın sürecine uyuyor mu? "Herhangi bir süreç" her şeye uyar. Kuralda kod imzası varsa
+    /// süreç de aynı imzayı (tanımlayıcı + takım) taşımalıdır: imzasız ya da başka imzalı bir ikili dosya, yolu ya da
+    /// paket kimliği aynı olsa bile eşleşmez (yerine konmuş program). Apple kuralları yalnızca gerçek Apple koduna,
+    /// ad-hoc kurallar yalnızca aynı kod sağlamasına (CDHash) uyar. İmzasız kurallar paket kimliği, o da yoksa yolla
+    /// karşılaştırılır.
     public func matches(_ other: ProcessIdentity) -> Bool {
         if isAnyProcess { return true }
         if isAnyAppleProcess { return other.isAppleSystem }
-        if let mine = signingIdentifier, !mine.isEmpty, let theirs = other.signingIdentifier, !theirs.isEmpty {
-            return mine == theirs && (teamIdentifier ?? "") == (other.teamIdentifier ?? "")
+        if let mine = signingIdentifier, !mine.isEmpty {
+            guard let theirs = other.signingIdentifier, !theirs.isEmpty, mine == theirs,
+                  (teamIdentifier ?? "") == (other.teamIdentifier ?? "") else { return false }
+            if teamIdentifier == nil {
+                // Takımsız imza: Apple kodu ya da ad-hoc. Apple kuralı Apple'a, ad-hoc kural aynı sağlamaya uyar.
+                if isAppleSystem { return other.isAppleSystem }
+                if let hash = codeHash, !hash.isEmpty { return other.codeHash == hash }
+            }
+            return true
         }
         if let mine = bundleIdentifier, !mine.isEmpty, let theirs = other.bundleIdentifier, !theirs.isEmpty {
             return mine == theirs
@@ -309,10 +321,11 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0
     ) {
         self.id = id
-        // Gözlemden gelen durum bilgisi (imza sorunu, kod sağlaması) kural kimliğine taşınmaz.
+        // Gözlemden gelen durum bilgisi (imza sorunu) kural kimliğine taşınmaz. Kod sağlaması yalnızca ad-hoc imzalı
+        // programlarda kalır: kural o derlemeye bağlanır (yeniden derlenen program kurala uymaz).
         var identity = process
         identity.hasSignatureIssue = nil
-        identity.codeHash = nil
+        if !identity.isAdHocSigned { identity.codeHash = nil }
         self.process = identity
         self.action = action
         self.direction = direction
@@ -363,12 +376,14 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let localPorts: PortSpec
         public let remote: RemoteSpec
         public let profileID: UUID?
+        /// Ad-hoc kurallarda derleme (CDHash); aynı tanımlayıcının farklı derlemeleri ayrı kuraldır.
+        public let codeHash: String?
     }
 
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
-            localPorts: localPorts, remote: remote, profileID: profileID
+            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash
         )
     }
 

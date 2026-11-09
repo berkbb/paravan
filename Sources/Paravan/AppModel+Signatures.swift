@@ -95,10 +95,11 @@ extension AppModel {
         var moved = 0
         if !path.isEmpty {
             for index in rules.indices where !rules[index].isLocked && rules[index].process.path == path
-                && rules[index].process.matchKey != rule.process.matchKey {
+                && (rules[index].process.matchKey != rule.process.matchKey || rules[index].process.codeHash != rule.process.codeHash) {
                 rules[index].process.signingIdentifier = rule.process.signingIdentifier
                 rules[index].process.teamIdentifier = rule.process.teamIdentifier
                 rules[index].process.isAppleSystem = rule.process.isAppleSystem
+                rules[index].process.codeHash = rule.process.codeHash
                 moved += 1
             }
             for change in signatureChanges where change.path == path { signatureTracker.dismissChange(change.id) }
@@ -140,6 +141,7 @@ extension AppModel {
             rules[index].process.signingIdentifier = change.current.signingIdentifier
             rules[index].process.teamIdentifier = change.current.teamIdentifier
             rules[index].process.isAppleSystem = change.current.isAppleSystem
+            rules[index].process.codeHash = change.current.isAdHocSigned ? change.current.codeHash : nil
             moved += 1
         }
         if moved > 0 { documentChanged() }

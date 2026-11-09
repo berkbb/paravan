@@ -75,7 +75,7 @@ public enum RuleAnalysis {
         if outer.isAnyProcess { return true }
         if outer.isAnyAppleProcess { return inner.isAnyAppleProcess || (inner.isAppleSystem && !inner.isAnyProcess) }
         if inner.isAnyProcess || inner.isAnyAppleProcess { return false }
-        return outer.matchKey == inner.matchKey
+        return outer.matchKey == inner.matchKey && (outer.codeHash == nil || outer.codeHash == inner.codeHash)
     }
 
     static func covers(_ outer: PortSpec, _ inner: PortSpec) -> Bool {

@@ -78,9 +78,9 @@ import Testing
         let rule = Rule(process: identity("Tool", signing: "com.example.tool", team: "TEAM1"), action: .allow)
         let tampered = identity("Tool", signing: "com.example.tool", team: "OTHER")
         #expect(!engine.matches(rule, flow(tampered)))
+        // İmzalı kural, aynı yoldaki (ve aynı paket kimliğini taşıyan) imzasız ikili dosyaya uymaz: yerine konmuş program.
         let unsigned = identity("Tool")
-        // İmzalı kural, imzasız sürece yolla uymaz (imzasızda kuralın imzası var, sürecinki yok → yol karşılaştırması).
-        #expect(engine.matches(rule, flow(unsigned)))
+        #expect(!engine.matches(rule, flow(unsigned)))
     }
 
     @Test func appleProcessIdentity() {
