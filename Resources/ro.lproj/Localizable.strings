@@ -847,3 +847,10 @@
 "monitorFocusProcess" = "Concentrează-te pe proces";
 "monitorCopyProcessName" = "Copiază numele procesului";
 "monitorCopyHostname" = "Copiază numele gazdei";
+"rulesSortPrecedence" = "Sortează după precedență";
+"rulesFocusOn" = "Concentrează-te pe regulile care afectează „%@”";
+"rulesFocusBanner" = "Reguli care se pot aplica pentru %@, cu precedența cea mai mare sus: decide prima regulă potrivită de sus.";
+"rulesFocusIncludeAny" = "Include regulile pentru orice proces";
+"rulesFocusExit" = "Încheie focalizarea";
+"inspectorDefaultRule" = "Altfel: %@ (modul de funcționare)";
+"ruleShowInList" = "Afișează în lista de reguli";

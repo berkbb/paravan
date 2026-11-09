@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case rulesSortPrecedence, rulesFocusOn, rulesFocusBanner, rulesFocusIncludeAny, rulesFocusExit, inspectorDefaultRule, ruleShowInList
     case monitorViewLog, logHeader, logJumpToNow, chartRangeSelected, chartClearRange, chartDragHint, monitorFocusProcess, monitorCopyProcessName, monitorCopyHostname
     case lifetimeFiveMinutes, ccTopProcesses, ccRecentlyDenied, ccDenyFiveMinutes, ccAllowFiveMinutes, ccCancelTimer, ccShowInMonitor, ccShowRules, ccShowInBlocklist, ccCopyDomain, ccCopyAddress, ccTemporaryDenied, ccTemporaryAllowed
     case dnsIncompleteServer, dnsTestFailed

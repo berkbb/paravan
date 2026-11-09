@@ -27,15 +27,41 @@ extension AppModel {
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
         case .monitor, .suggestions, .overview: scoped = []
         }
+        var scopedRules = scoped
+        if let focus = focusProcess {
+            scopedRules = scopedRules.filter { rule in
+                guard rule.process.matches(focus) else { return false }
+                return focusIncludesAnyProcess || !(rule.process.isAnyProcess || rule.process.isAnyAppleProcess)
+            }
+        }
+        if focusProcess != nil || rulesSortByPrecedence { scopedRules = sortedByPrecedence(scopedRules) }
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return scoped }
-        return scoped.filter { rule in
+        guard !query.isEmpty else { return scopedRules }
+        return scopedRules.filter { rule in
             rule.process.displayName.localizedCaseInsensitiveContains(query)
                 || rule.process.path.localizedCaseInsensitiveContains(query)
                 || (rule.remote.valueText?.localizedCaseInsensitiveContains(query) ?? false)
                 || rule.notes.localizedCaseInsensitiveContains(query)
                 || ruleSummary(rule).localizedCaseInsensitiveContains(query)
         }
+    }
+
+    /// Öncelik sırası: değerlendirmede yukarıdan ilk uyan kural karar verir (eşitlikte ret önce).
+    func sortedByPrecedence(_ list: [Rule]) -> [Rule] {
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        return list.sorted { lhs, rhs in
+            let (a, b) = (engine.specificity(of: lhs), engine.specificity(of: rhs))
+            return a != b ? a > b : (lhs.action == .deny && rhs.action == .allow)
+        }
+    }
+
+    /// Kurallar öncelik sırasıyla düz mü gösteriliyor (odak kipi ya da öncelik sıralaması)?
+    var showsRulesInPrecedenceOrder: Bool { focusProcess != nil || rulesSortByPrecedence }
+
+    func focus(on process: ProcessIdentity) {
+        focusProcess = process
+        selectedSection = .allRules
+        searchText = ""
     }
 
     /// Sürece göre gruplanmış görünür kurallar (tablo bölümleri), süreç adına göre sıralı; "herhangi bir süreç" en üstte.

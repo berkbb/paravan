@@ -380,18 +380,33 @@ struct MonitorSummaryView: View {
         GroupBox(settings.t(.inspectorMatchingRules)) {
             VStack(alignment: .leading, spacing: 6) {
                 if matching.isEmpty { Text(settings.t(.inspectorNoMatchingRules)).font(.caption).foregroundStyle(.tertiary) }
+                // Kural zinciri: öncelik sırasıyla; ilk satır karar verir. Sonda çalışma kipinin varsayılan kararı.
                 ForEach(matching) { rule in
-                    Button {
-                        model.selectedSection = .allRules
-                        model.selectedRuleIDs = [rule.id]
-                        model.presentMainWindow()
+                    Menu {
+                        Button(settings.t(.ruleShowInList)) {
+                            model.selectedSection = .allRules
+                            model.selectedRuleIDs = [rule.id]
+                            model.presentMainWindow()
+                        }
+                        Button(settings.t(.menuEditRule)) { model.beginEditing(rule) }.disabled(rule.isLocked)
+                        Button(settings.t(rule.isPriority ? .ruleRemovePriority : .ruleMakePriority)) { model.setPriority(!rule.isPriority, for: [rule.id]) }
+                            .disabled(rule.isLocked)
+                        Button(settings.t(rule.isEnabled ? .ruleDisable : .ruleEnable)) { model.setEnabled(!rule.isEnabled, for: [rule.id]) }
+                        Divider()
+                        Button(settings.t(.buttonDelete), role: .destructive) { model.requestDelete([rule.id]) }.disabled(rule.isLocked)
                     } label: {
-                        Label(model.ruleSummary(rule), systemImage: rule.action == .allow ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        Label(model.processName(rule.process) + ": " + model.ruleSummary(rule), systemImage: rule.action == .allow ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .font(.caption)
                             .lineLimit(2)
+                            .foregroundStyle(rule.id == matching.first?.id ? Color.primary : Color.secondary)
                     }
+                    .menuStyle(.button)
                     .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
                 }
+                Label(settings.t(.inspectorDefaultRule, settings.t(settings.operationMode == .alert ? .modeAlert : settings.operationMode == .silentAllow ? .modeSilentAllow : .modeSilentDeny)), systemImage: "arrow.turn.down.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

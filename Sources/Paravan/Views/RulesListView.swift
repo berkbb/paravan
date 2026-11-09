@@ -18,8 +18,48 @@ struct RulesListView: View {
                 rulesList
             }
         } else {
-            rulesList
+            VStack(spacing: 0) {
+                orderBar
+                Divider()
+                rulesList
+            }
         }
+    }
+
+    /// Öncelik sıralaması anahtarı ve odak kipi bandı.
+    private var orderBar: some View {
+        @Bindable var model = model
+        return HStack(spacing: 10) {
+            if let focus = model.focusProcess {
+                Image(systemName: "scope").foregroundStyle(Theme.outbound).accessibilityHidden(true)
+                Text(settings.t(.rulesFocusBanner, model.processName(focus))).font(.caption).lineLimit(2)
+                Spacer()
+                Toggle(settings.t(.rulesFocusIncludeAny), isOn: $model.focusIncludesAnyProcess).toggleStyle(.checkbox).font(.caption)
+                Button(settings.t(.rulesFocusExit)) { model.focusProcess = nil }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            } else {
+                Spacer()
+                Toggle(settings.t(.rulesSortPrecedence), isOn: $model.rulesSortByPrecedence).toggleStyle(.checkbox).font(.caption)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .accessibilityIdentifier("paravan.rules.order")
+    }
+
+    /// Öncelik sırasında düz liste: yukarıdan ilk uyan kural karar verir.
+    private var precedenceList: some View {
+        List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
+            ForEach(model.visibleRules) { rule in
+                RuleRow(rule: rule, showsProcess: true)
+                    .tag(rule.id)
+                    .contextMenu { contextMenu(for: rule) }
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .onDeleteCommand { model.requestDelete(model.selectedRuleIDs) }
     }
 
     /// Gereksiz kurallar bölümünün toplu işlemleri.
@@ -49,7 +89,12 @@ struct RulesListView: View {
         .accessibilityIdentifier("paravan.rules.redundancy")
     }
 
+    @ViewBuilder
     private var rulesList: some View {
+        if model.showsRulesInPrecedenceOrder { precedenceList } else { groupedList }
+    }
+
+    private var groupedList: some View {
         let groups = model.groupedRules
         return List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
             ForEach(groups, id: \.process.matchKey) { group in
@@ -88,6 +133,9 @@ struct RulesListView: View {
         let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
         Button(settings.t(.menuEditRule)) { model.beginEditing(rule) }
             .disabled(rule.isLocked)
+        if !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
+            Button(settings.t(.rulesFocusOn, model.processName(rule.process))) { model.focus(on: rule.process) }
+        }
         if rule.origin == .identityCheck {
             Button(settings.t(.ruleRevokeDenial)) { model.requestRevokeDenial(rule) }
         }
@@ -158,10 +206,16 @@ struct RuleRow: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     let rule: Rule
+    /// Düz (öncelik sıralı) listede süreç başlığı yoktur; süreç satırda gösterilir.
+    var showsProcess = false
 
     var body: some View {
         HStack(spacing: 10) {
             VerdictStripe(action: rule.action, isEnabled: rule.isEnabled)
+            if showsProcess {
+                ProcessIcon(process: rule.process, size: 16)
+                Text(model.processName(rule.process)).font(.callout).lineLimit(1).frame(width: 120, alignment: .leading)
+            }
             Toggle(isOn: Binding(get: { rule.isEnabled }, set: { model.setEnabled($0, for: [rule.id]) })) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .accessibilityLabel(settings.t(.ruleEnable))

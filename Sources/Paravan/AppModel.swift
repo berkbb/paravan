@@ -87,6 +87,11 @@ final class AppModel {
         didSet { settings.lastSelectedSection = selectedSection.id }
     }
     var selectedRuleIDs: Set<UUID> = []
+    /// Kurallar öncelik sırasıyla (değerlendirme sırası) düz listelenir.
+    var rulesSortByPrecedence = false
+    /// Odak kipi: yalnızca bu sürece uygulanabilecek kurallar, öncelik sırasıyla.
+    var focusProcess: ProcessIdentity?
+    var focusIncludesAnyProcess = true
     var searchText = ""
     var monitorSearchText = ""
     var monitorFilters: Set<ConnectionFilter> = []

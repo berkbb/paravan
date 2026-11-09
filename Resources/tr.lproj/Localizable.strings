@@ -847,3 +847,10 @@
 "monitorFocusProcess" = "Sürece Odaklan";
 "monitorCopyProcessName" = "Süreç Adını Kopyala";
 "monitorCopyHostname" = "Ana Makine Adını Kopyala";
+"rulesSortPrecedence" = "Önceliğe Göre Sırala";
+"rulesFocusOn" = "“%@” Programını Etkileyen Kurallara Odaklan";
+"rulesFocusBanner" = "%@ için geçerli olabilecek kurallar, en yüksek öncelik üstte: yukarıdan ilk uyan kural karar verir.";
+"rulesFocusIncludeAny" = "Herhangi bir süreç kurallarını da göster";
+"rulesFocusExit" = "Odağı Bitir";
+"inspectorDefaultRule" = "Aksi hâlde: %@ (çalışma kipi)";
+"ruleShowInList" = "Kural Listesinde Göster";

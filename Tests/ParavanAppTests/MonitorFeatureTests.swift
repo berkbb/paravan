@@ -515,6 +515,30 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(chart.fittingSize.width.isFinite)
     }
 
+    @Test func focusModeAndPrecedenceOrder() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let safari = sampleRecord("Safari", signing: "test.safari").process
+        let mail = sampleRecord("Mail", signing: "test.mail").process
+        let broad = Rule(process: .anyProcess, action: .deny, remote: .domain("example.com"))
+        let specific = Rule(process: safari, action: .allow, remote: .host("www.example.com"))
+        let other = Rule(process: mail, action: .allow)
+        model.rules += [broad, specific, other]
+        model.focus(on: safari)
+        #expect(model.visibleRules.map(\.id).prefix(2) == [specific.id, broad.id])
+        #expect(!model.visibleRules.contains { $0.id == other.id })
+        model.focusIncludesAnyProcess = false
+        #expect(model.visibleRules.map(\.id) == [specific.id])
+        model.focusProcess = nil
+        model.rulesSortByPrecedence = true
+        #expect(model.showsRulesInPrecedenceOrder)
+        let view = NSHostingView(rootView: RulesListView().environment(model).environment(model.settings).frame(width: 800, height: 400))
+        #expect(view.fittingSize.width.isFinite)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

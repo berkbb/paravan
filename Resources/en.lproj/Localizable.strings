@@ -847,3 +847,10 @@
 "monitorFocusProcess" = "Focus on Process";
 "monitorCopyProcessName" = "Copy Process Name";
 "monitorCopyHostname" = "Copy Hostname";
+"rulesSortPrecedence" = "Sort by Precedence";
+"rulesFocusOn" = "Focus on Rules Affecting “%@”";
+"rulesFocusBanner" = "Rules that can apply to %@, highest precedence first: the first matching rule from the top decides.";
+"rulesFocusIncludeAny" = "Include rules for Any Process";
+"rulesFocusExit" = "End Focus";
+"inspectorDefaultRule" = "Otherwise: %@ (operation mode)";
+"ruleShowInList" = "Show in Rule List";
