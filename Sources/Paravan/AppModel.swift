@@ -32,9 +32,24 @@ final class AppModel {
     @ObservationIgnored var geoPlaceMisses: Set<String> = []
     @ObservationIgnored var locationProvider: LocationProvider?
     @ObservationIgnored var toastTask: Task<Void, Never>?
+    @ObservationIgnored let signatureStore: SignatureStore
+    @ObservationIgnored var signatureTracker = SignatureTracker()
+    @ObservationIgnored var signatureSaveTask: Task<Void, Never>?
+    /// Sorulmayı bekleyen imza değişiklikleri (yüzen panelde sırayla).
+    @ObservationIgnored var signatureQueue: [SignatureTracker.Change] = []
+    @ObservationIgnored let historyStore: HistoryStore
+    @ObservationIgnored var historyTask: Task<Void, Never>?
+    @ObservationIgnored var listeningTask: Task<Void, Never>?
+    /// Kural bildirimi hız sınırı: "kural|alan" → son bildirim anı.
+    @ObservationIgnored var ruleNotifiedAt: [String: Date] = [:]
+    /// Gereksiz kural çözümlemesinin önbelleği; kurallar değişince (`rulesRevision`) yeniden hesaplanır.
+    @ObservationIgnored var redundancyCache: (revision: Int, findings: [UUID: [RuleAnalysis.Finding]])?
 
     // MARK: Kural belgesi
-    var rules: [Rule] = []
+    var rules: [Rule] = [] {
+        didSet { rulesRevision &+= 1 }
+    }
+    @ObservationIgnored var rulesRevision = 0
     var profiles: [Profile] = []
     var blocklists: [Blocklist] = []
     var activeProfileID: UUID?
@@ -47,11 +62,20 @@ final class AppModel {
     var monitorMode: MonitorMode = .off
     var lastSampleDate: Date?
     var recentlyBlockedAt: Date?
+    /// Dinleyen yuvalar (izleyicinin "Dinleyenler" görünümü; `lsof` ile istenince okunur).
+    var listeningSockets: [ListeningSocket] = []
+    var listeningUpdatedAt: Date?
+    /// Görülen kod imzası değişiklikleri (Ayarlar › Güvenlik ve genel bakış).
+    var signatureChanges: [SignatureTracker.Change] = []
 
     // MARK: Uzantı ve uyarılar
     var extensionStatus: ExtensionStatus = .notInstalled
     var pendingFlows: [FlowDescriptor] = []
     var filterStatus: FilterStatus?
+    /// Son pf uygulamasının planı (çözülemeyen adlar ve oluşturulan pf metni için).
+    var lastPacketFilterPlan: PacketFilter.Plan?
+    /// Bekleyen uyarıların listesi ("Diğerlerini İncele") açık mı?
+    var showAlertQueue = false
 
     // MARK: Arayüz
     var selectedSection: SidebarSection = .overview {
@@ -94,15 +118,23 @@ final class AppModel {
 
     init(
         settings: AppSettings, store: RuleStore = RuleStore(fileURL: RuleStore.defaultURL),
-        extensionManager: ExtensionManager? = nil, loginItem: (any LoginItemService)? = nil
+        extensionManager: ExtensionManager? = nil, loginItem: (any LoginItemService)? = nil, historyKeys: (any HistoryKeyProvider)? = nil
     ) {
         self.settings = settings
         self.store = store
+        // İmza kayıtları ve geçmiş kural belgesinin yanında durur; testlerde geçici klasörde. Anahtar Zinciri yalnızca
+        // gerçek belge konumunda kullanılır (testler kullanıcının Anahtar Zinciri'ne dokunmaz).
+        let folder = store.fileURL.deletingLastPathComponent()
+        signatureStore = SignatureStore(fileURL: folder.appendingPathComponent("signatures.json"))
+        let keys = historyKeys ?? (store.fileURL == RuleStore.defaultURL ? KeychainHistoryKeyProvider() : InMemoryHistoryKeyProvider())
+        historyStore = HistoryStore(fileURL: folder.appendingPathComponent("history.paravanhistory"), keyProvider: keys)
         self.extensionManager = extensionManager ?? ExtensionManager()
         self.loginItem = loginItem ?? SMAppServiceLoginItem()
         if let section = SidebarSection(id: settings.lastSelectedSection) { selectedSection = section }
         editingLock = settings.securityLockEditing ? .locked : .unlocked
         loadDocument()
+        signatureTracker = signatureStore.load()
+        signatureChanges = signatureTracker.changes
     }
 
     func t(_ key: LKey) -> String { settings.t(key) }
@@ -118,8 +150,10 @@ final class AppModel {
             + "\(AppInfo.architecture), \(system.activeProcessorCount) processors, filter \(settings.filterEnabled ? "on" : "off"), mode \(settings.operationMode.rawValue)")
         settings.applyAppearance()
         refreshLoginItem()
+        loadHistory()
         await refreshExtensionStatus()
         startMonitoring()
+        scheduleHistorySaving()
         startNetworkObserver()
         loadGeoDatabase()
         updateGeoDatabaseIfDue()
@@ -267,6 +301,8 @@ final class AppModel {
     /// Uygulama kapanıyor: belge yazılır, örnekleme durur.
     func terminate() {
         saveNow()
+        saveHistoryNow()
+        saveSignaturesNow()
         samplingTask?.cancel()
         nettopStream?.stop()
         blocklistTask?.cancel()

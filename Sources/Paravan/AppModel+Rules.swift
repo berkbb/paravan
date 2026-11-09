@@ -19,6 +19,9 @@ extension AppModel {
         case .recentlyUsed: scoped = rules.filter { ($0.lastUsedAt ?? .distantPast) > now.addingTimeInterval(-30 * 60) }
         case .temporary: scoped = rules.filter { $0.lifetime.isTemporary }
         case .unapproved: scoped = rules.filter { !$0.isApproved }
+        case .redundant:
+            let findings = redundancyFindings
+            scoped = rules.filter { findings[$0.id] != nil }
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
@@ -75,6 +78,7 @@ extension AppModel {
         parts.append(remoteDescription(rule.remote))
         var qualifiers: [String] = []
         if rule.ports != .any { qualifiers.append(t(.rulePort, rule.ports.text)) }
+        if rule.localPorts != .any { qualifiers.append(t(.ruleLocalPort, rule.localPorts.text)) }
         if rule.ipProtocol != .any { qualifiers.append(rule.ipProtocol.shortName) }
         if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
         return parts.joined(separator: " ")
@@ -116,6 +120,7 @@ extension AppModel {
         case .monitor: t(.originMonitor)
         case .factory: t(.originFactory)
         case .blocklist: t(.originBlocklist)
+        case .identityCheck: t(.originIdentityCheck)
         }
     }
 
@@ -422,5 +427,7 @@ extension AppModel {
         log.info(.filter, "Alert answered: \(action.rawValue)\(created == nil ? "" : " with a new rule")", detail: flow.process.path + " → " + flow.remoteDisplay)
         alertWindows.dismiss(flow.id)
         showNextAlertIfNeeded()
+        // Uyarıda yanıtlanmamış imza değişikliği kaldıysa artık ayrı panelde sorulur.
+        showNextSignatureAlertIfNeeded()
     }
 }

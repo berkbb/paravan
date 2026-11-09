@@ -114,7 +114,7 @@ extension AppModel {
 
     /// Özet, ülke bilgisiyle.
     var geoSummary: TrafficSummary {
-        TrafficSummary(records: connections.records, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        TrafficSummary(records: monitoredRecords, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
     }
 }
 

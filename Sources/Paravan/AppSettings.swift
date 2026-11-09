@@ -137,7 +137,7 @@ enum MonitorSorting: String, CaseIterable, Identifiable {
 }
 
 enum MonitorViewMode: String, CaseIterable, Identifiable {
-    case list, chart, map
+    case list, chart, map, listening
 
     var id: String { rawValue }
 
@@ -146,6 +146,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .list: .monitorViewList
         case .chart: .monitorViewChart
         case .map: .monitorViewMap
+        case .listening: .monitorViewListening
         }
     }
 
@@ -154,6 +155,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .list: "list.bullet"
         case .chart: "chart.bar.xaxis"
         case .map: "map"
+        case .listening: "ear"
         }
     }
 }
@@ -254,6 +256,33 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Bir programın kod imzası değişince ne yapılacağı.
+enum SignatureChangeResponse: String, CaseIterable, Identifiable {
+    /// Yüzen panelde sor: yeni imzaya güven (kurallar taşınır) ya da reddet.
+    case ask
+    /// Onaylanmamış, öncelikli reddetme kuralı oluştur.
+    case deny
+    /// Yalnızca günlük, liste ve bildirim.
+    case report
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .ask: .signatureResponseAsk
+        case .deny: .signatureResponseDeny
+        case .report: .signatureResponseReport
+        }
+    }
+}
+
+/// İzleyicide gizlenen süreç: eşleme anahtarı ve ayarlarda gösterilen ad.
+struct HiddenProcess: Codable, Hashable, Identifiable, Sendable {
+    var id: String { key }
+    var key: String
+    var name: String
+}
+
 /// Kullanıcı tercihleri (UserDefaults) ve yerelleştirilmiş metinler için tek kaynak.
 @Observable
 final class AppSettings {
@@ -287,6 +316,7 @@ final class AppSettings {
         static let alertAutoConfirmSeconds = "alertAutoConfirmSeconds"
         static let alertConfirmWithReturn = "alertConfirmWithReturn"
         static let alertDenyWarningsDismissed = "alertDenyWarningsDismissed"
+        static let alertMinimized = "alertMinimized"
         // İzleyici
         static let monitorIncludeLocal = "monitorIncludeLocal"
         static let monitorCapacity = "monitorCapacity"
@@ -302,10 +332,19 @@ final class AppSettings {
         static let geoLastChecked = "geoLastChecked"
         static let geoCityEnabled = "geoCityEnabled"
         static let geoCityLastChecked = "geoCityLastChecked"
+        static let monitorHiddenProcesses = "monitorHiddenProcesses"
+        static let monitorShowHidden = "monitorShowHidden"
+        static let monitorPersistHistory = "monitorPersistHistory"
+        static let monitorHistoryDays = "monitorHistoryDays"
         // Güvenlik
         static let securityLockEditing = "securityLockEditing"
         static let securityDenyUnsigned = "securityDenyUnsigned"
         static let securityVerifyServerNames = "securityVerifyServerNames"
+        static let signatureChangeResponse = "signatureChangeResponse"
+        static let pfEnabled = "pfEnabled"
+        static let pfToken = "pfToken"
+        static let pfAppliedAt = "pfAppliedAt"
+        static let pfAppliedKey = "pfAppliedKey"
         // DNS
         static let dnsEncryption = "dnsEncryption"
         // Bildirimler
@@ -314,6 +353,8 @@ final class AppSettings {
         static let notifyBlocklistUpdates = "notifyBlocklistUpdates"
         static let notifyBlocklistFailures = "notifyBlocklistFailures"
         static let notifyProfileSwitch = "notifyProfileSwitch"
+        static let notifySignatureChanges = "notifySignatureChanges"
+        static let notifyRuleMatches = "notifyRuleMatches"
         // Gelişmiş
         static let markNewRulesUnapproved = "markNewRulesUnapproved"
         static let markBlocklistEntriesUnapproved = "markBlocklistEntriesUnapproved"
@@ -331,6 +372,8 @@ final class AppSettings {
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
+            alertMinimized, monitorHiddenProcesses, monitorShowHidden, monitorPersistHistory, monitorHistoryDays,
+            signatureChangeResponse, notifySignatureChanges, notifyRuleMatches,
         ]
     }
 
@@ -381,6 +424,8 @@ final class AppSettings {
     var alertConfirmWithReturn: Bool { didSet { defaults.set(alertConfirmWithReturn, forKey: Key.alertConfirmWithReturn) } }
     /// "Reddetmenin sonuçları" uyarısını bir daha gösterme denilen süreç anahtarları.
     var alertDenyWarningsDismissed: [String] { didSet { defaults.set(alertDenyWarningsDismissed, forKey: Key.alertDenyWarningsDismissed) } }
+    /// Uyarı yalnızca İzin Ver / Reddet ile küçük açılır; seçenekler için genişletilir.
+    var alertMinimized: Bool { didSet { defaults.set(alertMinimized, forKey: Key.alertMinimized) } }
 
     // MARK: İzleyici
     var monitorIncludeLocal: Bool { didSet { defaults.set(monitorIncludeLocal, forKey: Key.monitorIncludeLocal) } }
@@ -402,12 +447,29 @@ final class AppSettings {
     /// Şehir düzeyinde konum (isteğe bağlı, ~85 MB indirme); varsayılan kapalıdır.
     var geoCityEnabled: Bool { didSet { defaults.set(geoCityEnabled, forKey: Key.geoCityEnabled) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
+    /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
+    var monitorHiddenProcesses: [HiddenProcess] {
+        didSet { if let data = try? JSONEncoder().encode(monitorHiddenProcesses) { defaults.set(data, forKey: Key.monitorHiddenProcesses) } }
+    }
+    var monitorShowHidden: Bool { didSet { defaults.set(monitorShowHidden, forKey: Key.monitorShowHidden) } }
+    /// Trafik geçmişi açılışlar arasında şifreli dosyada saklanır.
+    var monitorPersistHistory: Bool { didSet { defaults.set(monitorPersistHistory, forKey: Key.monitorPersistHistory) } }
+    var monitorHistoryDays: Int { didSet { defaults.set(monitorHistoryDays, forKey: Key.monitorHistoryDays) } }
 
     // MARK: Güvenlik
     /// Kural ve ayar düzenlemesi kilitli; açmak için yönetici doğrulaması (Touch ID / parola) gerekir.
     var securityLockEditing: Bool { didSet { defaults.set(securityLockEditing, forKey: Key.securityLockEditing) } }
     var securityDenyUnsigned: Bool { didSet { defaults.set(securityDenyUnsigned, forKey: Key.securityDenyUnsigned) } }
     var securityVerifyServerNames: Bool { didSet { defaults.set(securityVerifyServerNames, forKey: Key.securityVerifyServerNames) } }
+    /// Kod imzası değişen programlar için davranış (varsayılan: sor).
+    var signatureChangeResponse: SignatureChangeResponse { didSet { defaults.set(signatureChangeResponse.rawValue, forKey: Key.signatureChangeResponse) } }
+    /// pf ile hedef bazında engelleme kullanıcı tarafından uygulandı mı?
+    var pfEnabled: Bool { didSet { defaults.set(pfEnabled, forKey: Key.pfEnabled) } }
+    /// `pfctl -E` başvuru belirteci (0: yok); kaldırırken `pfctl -X` ile bırakılır.
+    var pfToken: Int { didSet { defaults.set(pfToken, forKey: Key.pfToken) } }
+    var pfAppliedAt: Date? { didSet { defaults.set(pfAppliedAt, forKey: Key.pfAppliedAt) } }
+    /// Uygulanan kuralların anahtarı (`PacketFilter.rulesKey`).
+    var pfAppliedKey: String { didSet { defaults.set(pfAppliedKey, forKey: Key.pfAppliedKey) } }
 
     // MARK: DNS
     var dnsEncryption: DNSEncryption {
@@ -420,6 +482,9 @@ final class AppSettings {
     var notifyBlocklistUpdates: Bool { didSet { defaults.set(notifyBlocklistUpdates, forKey: Key.notifyBlocklistUpdates) } }
     var notifyBlocklistFailures: Bool { didSet { defaults.set(notifyBlocklistFailures, forKey: Key.notifyBlocklistFailures) } }
     var notifyProfileSwitch: Bool { didSet { defaults.set(notifyProfileSwitch, forKey: Key.notifyProfileSwitch) } }
+    var notifySignatureChanges: Bool { didSet { defaults.set(notifySignatureChanges, forKey: Key.notifySignatureChanges) } }
+    /// "Bildirim göster" açık kuralların bildirimleri (kural başına ayrıca seçilir).
+    var notifyRuleMatches: Bool { didSet { defaults.set(notifyRuleMatches, forKey: Key.notifyRuleMatches) } }
 
     // MARK: Gelişmiş
     var markNewRulesUnapproved: Bool { didSet { defaults.set(markNewRulesUnapproved, forKey: Key.markNewRulesUnapproved) } }
@@ -461,6 +526,7 @@ final class AppSettings {
         alertAutoConfirmSeconds = defaults.object(forKey: Key.alertAutoConfirmSeconds) as? Int ?? 45
         alertConfirmWithReturn = defaults.object(forKey: Key.alertConfirmWithReturn) as? Bool ?? true
         alertDenyWarningsDismissed = defaults.stringArray(forKey: Key.alertDenyWarningsDismissed) ?? []
+        alertMinimized = defaults.object(forKey: Key.alertMinimized) as? Bool ?? false
         monitorIncludeLocal = defaults.object(forKey: Key.monitorIncludeLocal) as? Bool ?? false
         monitorCapacity = defaults.object(forKey: Key.monitorCapacity) as? Int ?? 50_000
         monitorColoredGraph = defaults.object(forKey: Key.monitorColoredGraph) as? Bool ?? true
@@ -475,9 +541,22 @@ final class AppSettings {
         geoLastChecked = defaults.object(forKey: Key.geoLastChecked) as? Date
         geoCityEnabled = defaults.object(forKey: Key.geoCityEnabled) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
+        if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
+            monitorHiddenProcesses = decoded
+        } else {
+            monitorHiddenProcesses = []
+        }
+        monitorShowHidden = defaults.object(forKey: Key.monitorShowHidden) as? Bool ?? false
+        monitorPersistHistory = defaults.object(forKey: Key.monitorPersistHistory) as? Bool ?? true
+        monitorHistoryDays = defaults.object(forKey: Key.monitorHistoryDays) as? Int ?? 7
         securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
         securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
         securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
+        signatureChangeResponse = SignatureChangeResponse(rawValue: defaults.string(forKey: Key.signatureChangeResponse) ?? "") ?? .ask
+        pfEnabled = defaults.object(forKey: Key.pfEnabled) as? Bool ?? false
+        pfToken = defaults.object(forKey: Key.pfToken) as? Int ?? 0
+        pfAppliedAt = defaults.object(forKey: Key.pfAppliedAt) as? Date
+        pfAppliedKey = defaults.string(forKey: Key.pfAppliedKey) ?? ""
         if let data = defaults.data(forKey: Key.dnsEncryption), let decoded = try? JSONDecoder().decode(DNSEncryption.self, from: data) {
             dnsEncryption = decoded
         } else {
@@ -488,6 +567,8 @@ final class AppSettings {
         notifyBlocklistUpdates = defaults.object(forKey: Key.notifyBlocklistUpdates) as? Bool ?? true
         notifyBlocklistFailures = defaults.object(forKey: Key.notifyBlocklistFailures) as? Bool ?? true
         notifyProfileSwitch = defaults.object(forKey: Key.notifyProfileSwitch) as? Bool ?? true
+        notifySignatureChanges = defaults.object(forKey: Key.notifySignatureChanges) as? Bool ?? true
+        notifyRuleMatches = defaults.object(forKey: Key.notifyRuleMatches) as? Bool ?? true
         markNewRulesUnapproved = defaults.object(forKey: Key.markNewRulesUnapproved) as? Bool ?? true
         markBlocklistEntriesUnapproved = defaults.object(forKey: Key.markBlocklistEntriesUnapproved) as? Bool ?? true
         approveOnSelection = defaults.object(forKey: Key.approveOnSelection) as? Bool ?? true
@@ -521,6 +602,7 @@ final class AppSettings {
         alertAutoConfirmSeconds = 45
         alertConfirmWithReturn = true
         alertDenyWarningsDismissed = []
+        alertMinimized = false
         monitorIncludeLocal = false
         monitorCapacity = 50_000
         monitorColoredGraph = true
@@ -535,15 +617,23 @@ final class AppSettings {
         geoLastChecked = nil
         geoCityEnabled = false
         geoCityLastChecked = nil
+        monitorHiddenProcesses = []
+        monitorShowHidden = false
+        monitorPersistHistory = true
+        monitorHistoryDays = 7
         securityLockEditing = false
         securityDenyUnsigned = true
         securityVerifyServerNames = true
+        signatureChangeResponse = .ask
+        // pf durumu (belirteç, uygulama anı) sıfırlanmaz: kurallar sistemde yüklü kalır ve kaldırılabilmeleri gerekir.
         dnsEncryption = DNSEncryption()
         notifySilentModeConnections = true
         notifyAlertTimeout = true
         notifyBlocklistUpdates = true
         notifyBlocklistFailures = true
         notifyProfileSwitch = true
+        notifySignatureChanges = true
+        notifyRuleMatches = true
         markNewRulesUnapproved = true
         markBlocklistEntriesUnapproved = true
         approveOnSelection = true

@@ -34,7 +34,7 @@ extension AppModel {
 
     func sampleOnce() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPn"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnT"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
         // Baytlar `nettop` akışından gelir (`applyProcessDeltas`); akış yoksa tek seferlik toplam sayaçlar okunur.
         let bytes: [SamplingParsers.ProcessBytes]
         if nettopStream?.isRunning == true {
@@ -56,8 +56,11 @@ extension AppModel {
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
         for var record in update.records {
-            record.shadowOutcome = Insights.shadowOutcome(for: record, rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
+            let verdict = Insights.shadowVerdict(for: record, rules: rules, engine: engine, activeProfile: activeProfileID)
+            record.shadowOutcome = Insights.outcome(of: verdict, mode: settings.operationMode)
             connections.upsert(record)
+            observeSignature(of: record.process, at: record.startedAt)
+            if let ruleID = verdict.ruleID { ruleMatched(ruleID, record: record, allowed: verdict.isAllowed, observed: true) }
         }
         let now = Date()
         for id in update.closedIDs { connections.update(id: id) { $0.endedAt = now } }
@@ -125,7 +128,7 @@ extension AppModel {
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
     var visibleConnections: [ConnectionRecord] {
         let query = monitorSearchText.trimmingCharacters(in: .whitespaces)
-        let filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: connections.records.reversed())
+        let filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in
             record.process.displayName.localizedCaseInsensitiveContains(query)
@@ -136,7 +139,7 @@ extension AppModel {
     /// Zaman aralığındaki tüm kayıtların sayısı (süzgeç çubuğundaki "x / y").
     var rangeConnectionCount: Int {
         let now = Date()
-        return connections.records.reduce(0) { $0 + (settings.monitorTimeRange.contains($1.startedAt, now: now) ? 1 : 0) }
+        return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.contains($1.startedAt, now: now) ? 1 : 0) }
     }
 
     var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil }
@@ -239,7 +242,7 @@ extension AppModel {
     }
 
     var summary: TrafficSummary {
-        TrafficSummary(records: connections.records, range: settings.monitorTimeRange)
+        TrafficSummary(records: monitoredRecords, range: settings.monitorTimeRange)
     }
 
     var currentRates: (inbound: Double, outbound: Double) { traffic.rate() }
@@ -280,7 +283,7 @@ extension AppModel {
     func matchingRules(for record: ConnectionRecord) -> [Rule] {
         let flow = FlowDescriptor(
             process: record.process, pid: record.pid, direction: record.direction, ipProtocol: record.ipProtocol,
-            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort
+            remoteHost: record.remoteHost, remoteAddress: record.remoteAddress, remotePort: record.remotePort, localPort: record.localPort
         )
         return RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges).matchingRules(for: flow, in: rules, activeProfile: activeProfileID)
     }

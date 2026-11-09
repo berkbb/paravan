@@ -5,7 +5,7 @@ import ParavanCore
 /// Kurallar penceresinin kenar çubuğu bölümleri.
 enum SidebarSection: Hashable, Identifiable {
     case overview
-    case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, factory
+    case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, redundant, factory
     case suggestions
     case monitor
     case profile(UUID)
@@ -21,6 +21,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .recentlyUsed: "recentlyUsed"
         case .temporary: "temporary"
         case .unapproved: "unapproved"
+        case .redundant: "redundant"
         case .factory: "factory"
         case .suggestions: "suggestions"
         case .monitor: "monitor"
@@ -39,6 +40,7 @@ enum SidebarSection: Hashable, Identifiable {
         case "recentlyUsed": self = .recentlyUsed
         case "temporary": self = .temporary
         case "unapproved": self = .unapproved
+        case "redundant": self = .redundant
         case "factory": self = .factory
         case "suggestions": self = .suggestions
         case "monitor": self = .monitor
@@ -50,7 +52,7 @@ enum SidebarSection: Hashable, Identifiable {
     }
 
     /// Sabit (kimliksiz) bölümler, kenar çubuğu sırasıyla.
-    static let ruleScopes: [SidebarSection] = [.allRules, .active, .deny, .recentChanges, .recentlyUsed, .temporary, .unapproved, .factory]
+    static let ruleScopes: [SidebarSection] = [.allRules, .active, .deny, .recentChanges, .recentlyUsed, .temporary, .unapproved, .redundant, .factory]
 
     var titleKey: LKey {
         switch self {
@@ -62,6 +64,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .recentlyUsed: .scopeRecentlyUsed
         case .temporary: .scopeTemporary
         case .unapproved: .scopeUnapproved
+        case .redundant: .scopeRedundant
         case .factory: .scopeFactory
         case .suggestions: .scopeSuggestions
         case .monitor: .navMonitor
@@ -80,6 +83,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .recentlyUsed: "clock.badge.checkmark.fill"
         case .temporary: "hourglass"
         case .unapproved: "circle.inset.filled"
+        case .redundant: "square.on.square.dashed"
         case .factory: "lock.fill"
         case .suggestions: "lightbulb.fill"
         case .monitor: "waveform.path.ecg.rectangle.fill"

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Kural eşleşme bildirimi ve sesi
+
+    /// Bir kural bağlantıya uydu (süzgeçte gerçekten, gözlem kipinde gölge olarak). Kuralda bildirim ya da ses seçiliyse
+    /// kural ve alan başına dakikada en çok bir kez haber verilir.
+    func ruleMatched(_ ruleID: UUID, record: ConnectionRecord, allowed: Bool, observed: Bool, now: Date = Date()) {
+        guard let rule = rules.first(where: { $0.id == ruleID }), rule.notifiesOnMatch || rule.playsSoundOnMatch else { return }
+        let key = ruleID.uuidString + "|" + record.domain
+        if let last = ruleNotifiedAt[key], now.timeIntervalSince(last) < 60 { return }
+        ruleNotifiedAt[key] = now
+        if ruleNotifiedAt.count > 2_000 { ruleNotifiedAt = ruleNotifiedAt.filter { now.timeIntervalSince($0.value) < 60 } }
+        if rule.playsSoundOnMatch { Notifications.playSound(named: allowed ? "Pop" : "Basso") }
+        if rule.notifiesOnMatch, settings.notifyRuleMatches {
+            let title = observed ? t(.notifyRuleObservedTitle) : t(allowed ? .notifyRuleAllowedTitle : .notifyRuleDeniedTitle)
+            Notifications.post(title: title, body: t(.notifyRuleBody, processName(record.process), record.remoteDisplay, ruleSummary(rule)))
+        }
+    }
+
+    // MARK: - Gereksiz kurallar
+
+    /// Kural kimliği → bulgular (etkin profilden bağımsız; kapalı kurallar hariç).
+    var redundancyFindings: [UUID: [RuleAnalysis.Finding]] {
+        // `rules` gözlemlenir: değişince görünüm yeniden çizilir ve önbellek sürümü tutmaz.
+        _ = rules.count
+        if let cache = redundancyCache, cache.revision == rulesRevision { return cache.findings }
+        let findings = RuleAnalysis.findings(in: rules, engine: RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges))
+        redundancyCache = (rulesRevision, findings)
+        return findings
+    }
+
+    var redundantRuleCount: Int { redundancyFindings.count }
+
+    /// Bulgunun okunur metni ("Kapsayan kural: …" / "Öncelik hiçbir kararı değiştirmiyor").
+    func findingText(_ finding: RuleAnalysis.Finding) -> String {
+        switch finding {
+        case .coveredBy(let id):
+            guard let cover = rule(id) else { return t(.redundantCoveredBy, "–") }
+            return t(.redundantCoveredBy, processName(cover.process) + ": " + ruleSummary(cover))
+        case .unnecessaryPriority:
+            return t(.redundantPriority)
+        }
+    }
+
+    /// Kapsanan tüm kurallar (silme onayından geçer).
+    func deleteCoveredRules() {
+        let ids = redundancyFindings.filter { $0.value.contains { if case .coveredBy = $0 { true } else { false } } }.map(\.key)
+        guard !ids.isEmpty else { return }
+        requestDelete(Set(ids))
+    }
+
+    func removeUnnecessaryPriorities() {
+        guard requireEditing() else { return }
+        let ids = Set(redundancyFindings.filter { $0.value.contains(.unnecessaryPriority) }.map(\.key))
+        guard !ids.isEmpty else { return }
+        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isPriority = false }
+        documentChanged()
+        showToast(t(.toastPrioritiesRemoved, ids.count))
+        log.info(.rules, "Removed unnecessary priority from \(ids.count) rule(s)")
+    }
+
+    // MARK: - Uyarı kuyruğu
+
+    /// "Tümünü İptal Et": bekleyen her uyarı, kural oluşturmadan, zaman aşımı kararıyla bir kez yanıtlanır.
+    func cancelAllAlerts() {
+        let action = settings.alertAutoConfirmAction
+        let flows = pendingFlows
+        for flow in flows { decide(flow, action: action, template: nil, once: true) }
+        showAlertQueue = false
+        log.info(.filter, "Cancelled \(flows.count) waiting alert(s) with \(action.rawValue)")
+    }
+
+    /// Kuyruktan tek uyarı: bir kez izin ver / reddet.
+    func answerQueued(_ flow: FlowDescriptor, action: RuleAction) {
+        decide(flow, action: action, template: nil, once: true)
+        if pendingFlows.count <= 1 { showAlertQueue = false }
+    }
+
+    /// Kuyruktaki bir uyarıyı öne alır: o akışın tam uyarısı gösterilir.
+    func bringAlertToFront(_ flow: FlowDescriptor) {
+        guard let index = pendingFlows.firstIndex(where: { $0.id == flow.id }) else { return }
+        if let current = pendingFlows.first { alertWindows.dismiss(current.id) }
+        pendingFlows.remove(at: index)
+        pendingFlows.insert(flow, at: 0)
+        showAlertQueue = false
+        showNextAlertIfNeeded()
+    }
+}

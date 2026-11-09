@@ -105,6 +105,12 @@ enum Notifications {
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
+
+    /// Kural eşleşme sesi (sistem sesleri); testlerde çalınmaz.
+    static func playSound(named name: String) {
+        guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return }
+        NSSound(named: NSSound.Name(name))?.play()
+    }
 }
 
 // MARK: - Ağ gözlemcisi

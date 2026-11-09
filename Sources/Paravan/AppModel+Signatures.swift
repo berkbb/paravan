@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Kod imzası değişiklikleri
+
+    /// Ağa bağlanan sürecin imzası kaydedilir; aynı yoldaki programın imzası değiştiyse bildirilir ve ayara göre
+    /// kullanıcıya sorulur (varsayılan), onaylanmamış öncelikli bir reddetme kuralı oluşturulur ya da yalnızca listelenir.
+    func observeSignature(of process: ProcessIdentity, at date: Date = Date()) {
+        guard let change = signatureTracker.observe(process, at: date) else {
+            scheduleSignatureSave(delay: 60)
+            return
+        }
+        signatureChanges = signatureTracker.changes
+        scheduleSignatureSave(delay: 2)
+        let before = seenSummary(change.previous)
+        let after = signatureSummary(change.current)
+        log.warning(.filter, "Code signature changed for \(change.displayName)", detail: change.path + ": " + before + " → " + after)
+        if settings.notifySignatureChanges {
+            Notifications.post(title: t(.notifySignatureTitle), body: t(.notifySignatureBody, change.displayName, after, before))
+        }
+        showToast(t(.toastSignatureChanged, change.displayName), systemImage: "exclamationmark.shield.fill")
+        switch effectiveSignatureResponse {
+        case .ask:
+            signatureQueue.append(change)
+            showNextSignatureAlertIfNeeded()
+        case .deny:
+            addSignatureDenyRule(for: change, approved: false, now: date)
+        case .report:
+            break
+        }
+    }
+
+    /// "Sor" çalışma kipini izler: Uyarı kipinde sorulur; sessiz kiplerde soru gösterilemez, bu yüzden önlem amaçlı
+    /// reddetme kuralı oluşur ("Bağlantı Reddini Geri Al…" ile kabul edilir).
+    var effectiveSignatureResponse: SignatureChangeResponse {
+        guard settings.signatureChangeResponse == .ask else { return settings.signatureChangeResponse }
+        switch settings.operationMode {
+        case .alert: return .ask
+        case .silentDeny: return .deny
+        // Sessiz kipte uyarı gösterilmez; değiştirilmiş programın bağlantıları kullanıcı kabul edene dek önlem olarak reddedilir.
+        case .silentAllow: return .deny
+        }
+    }
+
+    /// Sırada bekleyen ilk imza sorusu yüzen panelde gösterilir.
+    func showNextSignatureAlertIfNeeded() {
+        // Aynı programın bekleyen bir bağlantı uyarısı varsa soru o uyarının içinde sorulur; ayrı panel açılmaz.
+        guard let change = signatureQueue.first(where: { change in !pendingFlows.contains { $0.process.path == change.path } }),
+              !alertWindows.isShowing(change.id) else { return }
+        alertWindows.present(signatureChange: change, model: self)
+    }
+
+    /// Bağlantı uyarısındaki akışın programı için yanıt bekleyen imza değişikliği.
+    func pendingSignatureChange(for flow: FlowDescriptor) -> SignatureTracker.Change? {
+        guard !flow.process.path.isEmpty else { return nil }
+        return signatureQueue.first { $0.path == flow.process.path }
+    }
+
+    /// Bağlantı uyarısında "Değişikliği Kabul Et": kurallar yeni imzaya taşınır, akış yeniden değerlendirilir; bir kural
+    /// karar verirse uyarı o kararla kapanır, yoksa uyarı açık kalır (artık değişiklik bandı olmadan).
+    func acceptModification(for flow: FlowDescriptor) {
+        guard let change = pendingSignatureChange(for: flow) else { return }
+        trustSignatureChange(change)
+        guard pendingFlows.contains(where: { $0.id == flow.id }) else { return }
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        switch engine.evaluate(flow, rules: rules, activeProfile: activeProfileID) {
+        case .allow: decide(flow, action: .allow, template: nil, once: true)
+        case .deny: decide(flow, action: .deny, template: nil, once: true)
+        case .ask: break
+        }
+    }
+
+    /// Bağlantı uyarısında değişikliği reddet: önlem kuralı oluşur ve bu bağlantı reddedilir.
+    func denyModification(for flow: FlowDescriptor) {
+        guard let change = pendingSignatureChange(for: flow) else { return }
+        denySignatureChange(change)
+        if pendingFlows.contains(where: { $0.id == flow.id }) { decide(flow, action: .deny, template: nil, once: true) }
+    }
+
+    /// Kurallar penceresinde "Bağlantı Reddini Geri Al…": önlem kuralı silinir, programın öteki kuralları şimdiki imzaya
+    /// taşınır ve aynı yoldaki değişiklik kayıtları kapanır.
+    func requestRevokeDenial(_ rule: Rule) {
+        alert = AlertItem(
+            title: t(.ruleRevokeDenialTitle, processName(rule.process)), message: t(.ruleRevokeDenialMessage),
+            actionTitle: t(.alertAcceptModification), action: { [weak self] in self?.revokeDenial(rule.id) }
+        )
+    }
+
+    func revokeDenial(_ ruleID: UUID) {
+        guard requireEditing(), let rule = rules.first(where: { $0.id == ruleID }), rule.origin == .identityCheck else { return }
+        let path = rule.process.path
+        rules.removeAll { $0.id == ruleID }
+        var moved = 0
+        if !path.isEmpty {
+            for index in rules.indices where !rules[index].isLocked && rules[index].process.path == path
+                && rules[index].process.matchKey != rule.process.matchKey {
+                rules[index].process.signingIdentifier = rule.process.signingIdentifier
+                rules[index].process.teamIdentifier = rule.process.teamIdentifier
+                rules[index].process.isAppleSystem = rule.process.isAppleSystem
+                moved += 1
+            }
+            for change in signatureChanges where change.path == path { signatureTracker.dismissChange(change.id) }
+            signatureChanges = signatureTracker.changes
+            for change in signatureQueue where change.path == path { alertWindows.dismiss(change.id) }
+            signatureQueue.removeAll { $0.path == path }
+            saveSignaturesNow()
+        }
+        selectedRuleIDs.remove(ruleID)
+        documentChanged()
+        log.info(.rules, "Revoked the precautionary denial for \(rule.process.displayName); \(moved) rule(s) moved")
+        showToast(t(.toastSignatureTrusted, processName(rule.process), moved))
+    }
+
+    /// İmza sorunu yüzünden bu akışa uygulanmayan "herhangi bir süreç" kuralı (uyarıdaki açıklama).
+    func skippedWildcardRule(for flow: FlowDescriptor) -> Rule? {
+        RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges).skippedWildcardRule(for: flow, rules: rules, activeProfile: activeProfileID)
+    }
+
+    /// Önceki imzanın okunur özeti; ad-hoc programlarda kod sağlamasının başı da gösterilir.
+    func seenSummary(_ seen: SignatureTracker.Seen) -> String {
+        guard let signing = seen.signingIdentifier, !signing.isEmpty else { return t(.signatureUnsigned) }
+        if seen.teamIdentifier == nil, let hash = seen.codeHash { return t(.signatureAdHocFormat, signing, String(hash.prefix(8))) }
+        return seen.teamIdentifier.map { signing + " (" + $0 + ")" } ?? signing
+    }
+
+    /// "Yeni İmzaya Güven": eski imzaya yazılmış kurallar yeni imzaya taşınır; değişiklik listeden kalkar.
+    func trustSignatureChange(_ change: SignatureTracker.Change) {
+        guard requireEditing() else { return }
+        let oldKey = ProcessIdentity(
+            path: change.path, signingIdentifier: change.previous.signingIdentifier, teamIdentifier: change.previous.teamIdentifier
+        ).matchKey
+        var moved = 0
+        // Bu değişiklik için daha önce oluşmuş önlem kuralı kalkar.
+        let before = rules.count
+        rules.removeAll { $0.origin == .identityCheck && $0.process.path == change.path }
+        if rules.count != before { documentChanged() }
+        for index in rules.indices where !rules[index].isLocked && rules[index].process.matchKey == oldKey {
+            rules[index].process.signingIdentifier = change.current.signingIdentifier
+            rules[index].process.teamIdentifier = change.current.teamIdentifier
+            rules[index].process.isAppleSystem = change.current.isAppleSystem
+            moved += 1
+        }
+        if moved > 0 { documentChanged() }
+        log.info(.rules, "Trusted the new signature of \(change.displayName); \(moved) rule(s) moved")
+        showToast(t(.toastSignatureTrusted, change.displayName, moved))
+        resolveSignatureChange(change)
+    }
+
+    /// "Bağlantıları Reddet": kullanıcının seçimiyle (onaylı) öncelikli reddetme kuralı.
+    func denySignatureChange(_ change: SignatureTracker.Change) {
+        guard requireEditing() else { return }
+        addSignatureDenyRule(for: change, approved: true, now: Date())
+        showToast(t(.toastSignatureDenied, change.displayName), systemImage: "xmark.shield.fill")
+        resolveSignatureChange(change)
+    }
+
+    /// "Sonra Karar Ver": panel kapanır, değişiklik Ayarlar › Güvenlik'te kalır.
+    func postponeSignatureChange(_ change: SignatureTracker.Change) {
+        signatureQueue.removeAll { $0.id == change.id }
+        alertWindows.dismiss(change.id)
+        showNextSignatureAlertIfNeeded()
+    }
+
+    private func resolveSignatureChange(_ change: SignatureTracker.Change) {
+        dismissSignatureChange(change.id)
+        postponeSignatureChange(change)
+    }
+
+    private func addSignatureDenyRule(for change: SignatureTracker.Change, approved: Bool, now: Date) {
+        let before = seenSummary(change.previous)
+        var rule = SignatureTracker.denyRule(for: change, notes: t(.signatureRuleNote, before, signatureSummary(change.current), settings.date(change.date)), now: now)
+        rule.isApproved = approved
+        guard !rules.contains(where: { $0.signature == rule.signature }) else { return }
+        rules.append(rule)
+        documentChanged()
+        log.info(.rules, "Created a deny rule for the changed signature of \(change.displayName)")
+    }
+
+    /// "kimlik (takım)" ya da imzasız.
+    func signatureSummary(_ process: ProcessIdentity) -> String {
+        guard let signing = process.signingIdentifier, !signing.isEmpty else { return t(.signatureUnsigned) }
+        if process.teamIdentifier == nil, let hash = process.codeHash { return t(.signatureAdHocFormat, signing, String(hash.prefix(8))) }
+        return process.teamIdentifier.map { signing + " (" + $0 + ")" } ?? signing
+    }
+
+    func dismissSignatureChange(_ id: UUID) {
+        signatureTracker.dismissChange(id)
+        signatureChanges = signatureTracker.changes
+        scheduleSignatureSave(delay: 1)
+    }
+
+    func clearSignatureChanges() {
+        signatureTracker.clearChanges()
+        signatureChanges = []
+        scheduleSignatureSave(delay: 1)
+    }
+
+    private func scheduleSignatureSave(delay: Int) {
+        // Daha kısa bir gecikme istendiyse bekleyen yazma onunla değiştirilir; aksi hâlde bekleyen yazma korunur.
+        if signatureSaveTask != nil, delay >= 60 { return }
+        signatureSaveTask?.cancel()
+        signatureSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.saveSignaturesNow()
+        }
+    }
+
+    func saveSignaturesNow() {
+        signatureSaveTask?.cancel()
+        signatureSaveTask = nil
+        do {
+            try signatureStore.save(signatureTracker)
+        } catch {
+            log.warning(.filter, "Signature records could not be saved", detail: error.localizedDescription)
+        }
+    }
+}

@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import ParavanCore
+
+extension AppModel {
+    // MARK: - Kalıcı trafik geçmişi
+
+    /// Saklama sınırı: izleyici kapasitesi ile ayardaki gün sayısı.
+    var historyRecordLimit: Int { min(settings.monitorCapacity, 50_000) }
+
+    /// Açılışta şifreli geçmiş okunur; çözülemezse (anahtar yok, bozuk dosya) boş başlanır ve günlüğe yazılır.
+    func loadHistory() {
+        guard settings.monitorPersistHistory else { return }
+        do {
+            guard let snapshot = try historyStore.load() else { return }
+            let bounded = snapshot.bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)
+            // Bu açılışta gelen kayıtlar varsa (ör. uzantı erken bağlandı) onlar sonda kalır ve korunur.
+            connections = ConnectionLog(records: bounded.records + connections.records, capacity: settings.monitorCapacity)
+            var history = TrafficHistory(capacity: traffic.capacity)
+            for sample in bounded.samples.suffix(traffic.capacity) + traffic.samples { history.append(sample) }
+            traffic = history
+            for (key, pair) in bounded.processBytes where pair.count == 2 {
+                let current = processBytes[key] ?? (0, 0)
+                processBytes[key] = (current.bytesIn + pair[0], current.bytesOut + pair[1])
+            }
+            log.info(.monitor, "Restored \(bounded.records.count) connections from the saved history")
+        } catch {
+            log.warning(.monitor, "Saved traffic history could not be read; starting empty", detail: String(describing: error))
+        }
+    }
+
+    var historySnapshot: HistorySnapshot {
+        HistorySnapshot(
+            records: connections.records, samples: traffic.samples,
+            processBytes: processBytes.mapValues { [$0.bytesIn, $0.bytesOut] }
+        )
+        .bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)
+    }
+
+    func saveHistoryNow() {
+        guard settings.monitorPersistHistory else { return }
+        do {
+            try historyStore.save(historySnapshot)
+        } catch {
+            log.warning(.monitor, "Traffic history could not be saved", detail: String(describing: error))
+        }
+    }
+
+    /// Beş dakikada bir arka planda yazılır (kapanışta ayrıca hemen yazılır).
+    func scheduleHistorySaving() {
+        historyTask?.cancel()
+        historyTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(300))
+                guard !Task.isCancelled, let self else { return }
+                guard self.settings.monitorPersistHistory else { continue }
+                let snapshot = self.historySnapshot
+                let store = self.historyStore
+                let failure = await Task.detached { () -> String? in
+                    do {
+                        try store.save(snapshot)
+                        return nil
+                    } catch {
+                        return String(describing: error)
+                    }
+                }.value
+                if let failure { self.log.warning(.monitor, "Traffic history could not be saved", detail: failure) }
+            }
+        }
+    }
+
+    /// Ayar kapatılınca ya da kullanıcı isteyince kayıtlı dosya ve anahtar silinir.
+    func eraseSavedHistory() {
+        historyStore.erase()
+        log.info(.monitor, "Saved traffic history deleted")
+        showToast(t(.toastHistoryCleared))
+    }
+
+    func setHistoryPersistence(_ enabled: Bool) {
+        settings.monitorPersistHistory = enabled
+        if enabled {
+            saveHistoryNow()
+        } else {
+            historyStore.erase()
+            log.info(.monitor, "Traffic history persistence turned off; saved history deleted")
+        }
+    }
+}
