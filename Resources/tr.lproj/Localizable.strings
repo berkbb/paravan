@@ -825,3 +825,16 @@
 "dnsTestResolvedTo" = "%@ olarak çözüldü";
 "dnsIncompleteServer" = "Şifrelemeyi açmadan önce özel DNS sunucusunun adresini girin. Sistem ayarları değiştirilmedi.";
 "dnsTestFailed" = "çözülemedi";
+"lifetimeFiveMinutes" = "5 dakika";
+"ccTopProcesses" = "En etkin (5 dk)";
+"ccRecentlyDenied" = "Son reddedilenler (5 dk)";
+"ccDenyFiveMinutes" = "5 Dakika Reddet";
+"ccAllowFiveMinutes" = "5 Dakika İzin Ver";
+"ccCancelTimer" = "Zamanlayıcıyı İptal Et";
+"ccShowInMonitor" = "Ağ İzleyicide Göster";
+"ccShowRules" = "Kuralları Göster";
+"ccShowInBlocklist" = "Engel Listesinde Göster";
+"ccCopyDomain" = "Alan Adını Kopyala";
+"ccCopyAddress" = "IP Adresini Kopyala";
+"ccTemporaryDenied" = "%@ 5 dakika reddediliyor.";
+"ccTemporaryAllowed" = "%1$@ → %2$@ 5 dakika izinli.";

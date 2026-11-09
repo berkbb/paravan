@@ -273,6 +273,7 @@ public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
     /// Oturum kapanana ya da Mac yeniden başlayana dek (uzantı yeniden başlayınca silinir).
     case untilRestart
     case oneMinute
+    case fiveMinutes
     case tenMinutes
     case fifteenMinutes
     case thirtyMinutes
@@ -289,6 +290,7 @@ public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
         switch self {
         case .forever, .untilQuit, .untilRestart: nil
         case .oneMinute: 60
+        case .fiveMinutes: 5 * 60
         case .tenMinutes: 10 * 60
         case .fifteenMinutes: 15 * 60
         case .thirtyMinutes: 30 * 60

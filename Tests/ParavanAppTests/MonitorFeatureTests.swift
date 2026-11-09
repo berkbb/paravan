@@ -462,6 +462,35 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rules.last?.isApproved == false)
     }
 
+    @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var busy = sampleRecord("Busy", signing: "test.busy")
+        busy.bytesIn = 9_000
+        var quiet = sampleRecord("Quiet", signing: "test.quiet")
+        quiet.bytesIn = 10
+        var denied1 = sampleRecord("Blocked", signing: "test.blocked")
+        denied1.outcome = .denied
+        var denied2 = sampleRecord("Blocked", signing: "test.blocked")
+        denied2.outcome = .denied
+        for record in [busy, quiet, denied1, denied2] { model.connections.upsert(record) }
+        #expect(model.topProcesses().first?.process.displayName == "Busy")
+        let groups = model.recentlyDeniedGroups()
+        #expect(groups.count == 1 && groups[0].records.count == 1)
+        model.denyForFiveMinutes(busy.process)
+        let deny = try #require(model.temporaryRule(for: busy.process, action: .deny))
+        #expect(deny.isPriority && deny.lifetime == .fiveMinutes && (deny.expiresAt ?? .distantPast) > Date().addingTimeInterval(290))
+        model.allowForFiveMinutes(denied1)
+        #expect(model.temporaryRule(for: denied1.process, action: .allow, remote: .host("api.example.com")) != nil)
+        model.cancelTimer(deny.id)
+        #expect(model.temporaryRule(for: busy.process, action: .deny) == nil)
+        let panel = NSHostingView(rootView: StatusMenuView().environment(model).environment(model.settings))
+        #expect(panel.fittingSize.width <= 360)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

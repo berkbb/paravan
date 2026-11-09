@@ -825,3 +825,16 @@
 "dnsTestResolvedTo" = "rezolvat la %@";
 "dnsIncompleteServer" = "Introduceți adresa serverului DNS personalizat înainte de a activa criptarea. Configurările sistemului nu au fost modificate.";
 "dnsTestFailed" = "nu a putut fi rezolvat";
+"lifetimeFiveMinutes" = "Timp de 5 minute";
+"ccTopProcesses" = "Cele mai active (5 min)";
+"ccRecentlyDenied" = "Refuzate recent (5 min)";
+"ccDenyFiveMinutes" = "Refuză timp de 5 minute";
+"ccAllowFiveMinutes" = "Permite timp de 5 minute";
+"ccCancelTimer" = "Anulează cronometrul";
+"ccShowInMonitor" = "Afișează în monitorul de rețea";
+"ccShowRules" = "Afișează regulile";
+"ccShowInBlocklist" = "Afișează în lista de blocare";
+"ccCopyDomain" = "Copiază domeniul";
+"ccCopyAddress" = "Copiază adresa IP";
+"ccTemporaryDenied" = "%@ este refuzat timp de 5 minute.";
+"ccTemporaryAllowed" = "%1$@ → %2$@ este permis timp de 5 minute.";

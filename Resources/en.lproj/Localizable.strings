@@ -825,3 +825,16 @@
 "dnsTestResolvedTo" = "resolved to %@";
 "dnsIncompleteServer" = "Enter the address of the custom DNS server before turning encryption on. The system settings were left unchanged.";
 "dnsTestFailed" = "could not be resolved";
+"lifetimeFiveMinutes" = "For 5 minutes";
+"ccTopProcesses" = "Most active (5 min)";
+"ccRecentlyDenied" = "Recently denied (5 min)";
+"ccDenyFiveMinutes" = "Deny for 5 Minutes";
+"ccAllowFiveMinutes" = "Allow for 5 Minutes";
+"ccCancelTimer" = "Cancel Timer";
+"ccShowInMonitor" = "Show in Network Monitor";
+"ccShowRules" = "Show Rules";
+"ccShowInBlocklist" = "Show in Blocklist";
+"ccCopyDomain" = "Copy Domain";
+"ccCopyAddress" = "Copy IP Address";
+"ccTemporaryDenied" = "%@ is denied for 5 minutes.";
+"ccTemporaryAllowed" = "%1$@ → %2$@ is allowed for 5 minutes.";

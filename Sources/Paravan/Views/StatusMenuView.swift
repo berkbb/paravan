@@ -49,39 +49,22 @@ struct StatusMenuView: View {
                 StatTile(title: settings.t(.tileSuggestions), value: settings.integer(model.suggestions.count), systemImage: "lightbulb", tint: Theme.caution)
             }
 
-            // Son etkinlik: süreç kapsülleri
-            Text(settings.t(.statusRecentActivity)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            let recent = model.connections.recentProcesses(limit: 6)
-            if recent.isEmpty {
+            // Son 5 dakikanın en etkin süreçleri: menüden geçici ret, izleyici ve kurallar.
+            Text(settings.t(.ccTopProcesses)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            let top = model.topProcesses()
+            if top.isEmpty {
                 Text(settings.t(.statusNoActivity)).font(.caption).foregroundStyle(.tertiary)
             } else {
-                FlowLayout(spacing: 6) {
-                    ForEach(recent, id: \.matchKey) { process in
-                        Button {
-                            model.selectProcess(process)
-                            model.openWindow(WindowID.monitor)
-                        } label: {
-                            HStack(spacing: 5) {
-                                ProcessIcon(process: process, size: 14)
-                                Text(model.processName(process)).font(.caption).lineLimit(1)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.secondary.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                ForEach(top, id: \.process.matchKey) { entry in
+                    ControlCenterProcessRow(process: entry.process, bytes: entry.bytes)
                 }
             }
-            let denied = model.connections.recentlyDenied(limit: 3)
+            // Son reddedilenler: sürece göre gruplu, karşı uç başına bir satır.
+            let denied = model.recentlyDeniedGroups()
             if !denied.isEmpty {
-                Text(settings.t(.statusRecentlyDenied)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(denied) { record in
-                    HStack(spacing: 6) {
-                        VerdictStripe(action: .deny).frame(height: 14)
-                        Text(record.process.displayName).font(.caption).lineLimit(1)
-                        Text(record.remoteDisplay).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    }
+                Text(settings.t(.ccRecentlyDenied)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(denied) { group in
+                    ControlCenterDeniedGroup(group: group)
                 }
             }
 
@@ -297,5 +280,125 @@ extension NSImage {
         }
         image.isTemplate = false
         return image
+    }
+}
+
+/// Geçici kuralın geri sayımı (kırmızı: ret, yeşil: izin) ve iptali.
+struct TemporaryRuleBadge: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let rule: Rule
+
+    var body: some View {
+        if let expires = rule.expiresAt, expires > Date() {
+            Menu {
+                Button(settings.t(.ccCancelTimer)) { model.cancelTimer(rule.id) }
+            } label: {
+                Text(timerInterval: Date()...expires, countsDown: true)
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(rule.action == .deny ? Theme.deny : Theme.allow, in: Capsule())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(settings.t(.ccCancelTimer))
+        }
+    }
+}
+
+/// En etkin süreç satırı: simge, ad, trafik, varsa geri sayım ve işlem menüsü.
+struct ControlCenterProcessRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let process: ProcessIdentity
+    let bytes: Int64
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProcessIcon(process: process, size: 16)
+            Text(model.processName(process)).font(.caption).lineLimit(1)
+            Spacer(minLength: 4)
+            if let rule = model.temporaryRule(for: process, action: .deny) { TemporaryRuleBadge(rule: rule) }
+            Text(settings.bytes(bytes)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Menu {
+                Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(process) }
+                Divider()
+                Button(settings.t(.ccShowInMonitor)) {
+                    model.selectProcess(process)
+                    model.openWindow(WindowID.monitor)
+                }
+                if let record = model.monitoredRecords.last(where: { $0.process.matchKey == process.matchKey }) {
+                    Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(model.processName(process))
+        }
+    }
+}
+
+/// Reddedilenler grubu: süreç, farklı bağlantı sayısı rozeti, açılıp kapanan karşı uç satırları.
+struct ControlCenterDeniedGroup: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let group: AppModel.DeniedGroup
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            ForEach(group.records) { record in
+                HStack(spacing: 6) {
+                    VerdictStripe(action: .deny).frame(height: 12)
+                    Text(record.remoteDisplay).font(.caption).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    if let rule = model.temporaryRule(for: record.process, action: .allow, remote: record.remoteHost.map { .host($0) } ?? .address(record.remoteAddress)) {
+                        TemporaryRuleBadge(rule: rule)
+                    }
+                    Menu {
+                        Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
+                        Divider()
+                        Button(settings.t(.ccShowInMonitor)) {
+                            model.selectProcess(record.process)
+                            model.openWindow(WindowID.monitor)
+                        }
+                        if model.blocklistRule(for: record) != nil {
+                            Button(settings.t(.ccShowInBlocklist)) { model.showInBlocklist(record) }
+                        } else {
+                            Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
+                        }
+                        Divider()
+                        if record.remoteHost != nil { Button(settings.t(.ccCopyDomain)) { model.copyToPasteboard(record.domain) } }
+                        Button(settings.t(.ccCopyAddress)) { model.copyToPasteboard(record.remoteAddress) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(record.remoteDisplay)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                ProcessIcon(process: group.process, size: 16)
+                Text(model.processName(group.process)).font(.caption).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(settings.integer(group.records.count))
+                    .font(.caption2.monospacedDigit().weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .background(Theme.deny, in: Capsule())
+            }
+        }
     }
 }

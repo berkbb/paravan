@@ -102,6 +102,7 @@ extension AppModel {
         case .untilQuit: t(.lifetimeUntilQuit)
         case .untilRestart: t(.lifetimeUntilRestart)
         case .oneMinute: t(.lifetimeOneMinute)
+        case .fiveMinutes: t(.lifetimeFiveMinutes)
         case .tenMinutes: t(.lifetimeTenMinutes)
         case .fifteenMinutes: t(.lifetimeFifteenMinutes)
         case .thirtyMinutes: t(.lifetimeThirtyMinutes)
