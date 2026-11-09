@@ -2,7 +2,7 @@
 
 Paravan (Romanian *paravan* = screen, shield) is a native network monitor and application firewall for macOS 26 (Tahoe) and later, written in **Swift 6.2** with **SwiftUI (Liquid Glass)** as a universal binary (`arm64` + `x86_64`). It shows which process connects where, asks you about new connections, and applies your rules through a NetworkExtension content filter.
 
-<p align="center"><img src="docs/screenshots/icon-preview.png" width="256" alt="Paravan app icon"></p>
+<p align="center"><img src="docs/screenshots/overview.png" width="900" alt="Paravan overview: observation mode, live traffic, top processes and network profile"></p>
 
 ---
 
@@ -70,9 +70,15 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
    shasum -a 256 -c SHA256SUMS.txt
    ```
 3. Open `Paravan-<version>.dmg` and drag **Paravan** to your **Applications** folder.
-4. **First Launch:** Paravan is ad-hoc signed. On first launch, macOS Gatekeeper may show a notice:
-   - Click **Done**.
-   - Navigate to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to the Paravan prompt.
+4. **First launch:** Paravan is ad-hoc signed rather than signed with an Apple Developer ID and is not notarized. When a file is downloaded from the internet, macOS adds a `com.apple.quarantine` attribute to it, and Gatekeeper blocks quarantined apps that are not notarized, so the first launch shows a "Paravan can't be opened" warning.
+   - Close the warning with **Done**.
+   - Go to **System Settings › Privacy & Security**, click **Open Anyway** next to "Paravan was blocked", and confirm with your password.
+   - Or, instead of the two steps above, remove the quarantine flag in Terminal. Only do this for a copy you downloaded from the Releases page above:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Paravan.app
+     ```
+   - On newer macOS versions Gatekeeper may also refuse to open the downloaded **DMG** itself. Allow it the same way in **Privacy & Security**, or run `xattr -d com.apple.quarantine ~/Downloads/Paravan-*.dmg` before opening it.
+   - You only need to do this once, although macOS may ask again after an update.
 
 ### Filtering versus observation
 
