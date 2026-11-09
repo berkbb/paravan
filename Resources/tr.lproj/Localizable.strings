@@ -838,3 +838,12 @@
 "ccCopyAddress" = "IP Adresini Kopyala";
 "ccTemporaryDenied" = "%@ 5 dakika reddediliyor.";
 "ccTemporaryAllowed" = "%1$@ → %2$@ 5 dakika izinli.";
+"monitorViewLog" = "Günlük";
+"logHeader" = "%@ bağlantı, en yeni üstte";
+"logJumpToNow" = "Şimdi";
+"chartRangeSelected" = "%1$@ – %2$@";
+"chartClearRange" = "Seçimi Temizle";
+"chartDragHint" = "Listede, haritada ve günlükte yalnızca o zaman dilimindeki bağlantıları göstermek için grafik üzerinde sürükleyin.";
+"monitorFocusProcess" = "Sürece Odaklan";
+"monitorCopyProcessName" = "Süreç Adını Kopyala";
+"monitorCopyHostname" = "Ana Makine Adını Kopyala";

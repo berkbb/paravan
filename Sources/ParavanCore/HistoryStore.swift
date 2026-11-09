@@ -11,17 +11,20 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
     public var savedAt: Date
     public var records: [ConnectionRecord]
     public var samples: [TrafficSample]
+    /// Dakikalık trafik geçmişi (uzun süreli grafik).
+    public var minuteSamples: [TrafficSample]
     public var processBytes: [String: [Int64]]
 
-    public init(savedAt: Date = Date(), records: [ConnectionRecord], samples: [TrafficSample], processBytes: [String: [Int64]] = [:]) {
+    public init(savedAt: Date = Date(), records: [ConnectionRecord], samples: [TrafficSample], minuteSamples: [TrafficSample] = [], processBytes: [String: [Int64]] = [:]) {
         version = Self.currentVersion
         self.savedAt = PreciseDate.rounded(savedAt)
         self.records = records
         self.samples = samples
+        self.minuteSamples = minuteSamples
         self.processBytes = processBytes
     }
 
-    private enum CodingKeys: String, CodingKey { case version, savedAt, records, samples, processBytes }
+    private enum CodingKeys: String, CodingKey { case version, savedAt, records, samples, minuteSamples, processBytes }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -29,6 +32,7 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         savedAt = try container.decodeIfPresent(Date.self, forKey: .savedAt) ?? Date()
         records = try container.decodeIfPresent([ConnectionRecord].self, forKey: .records) ?? []
         samples = try container.decodeIfPresent([TrafficSample].self, forKey: .samples) ?? []
+        minuteSamples = try container.decodeIfPresent([TrafficSample].self, forKey: .minuteSamples) ?? []
         processBytes = try container.decodeIfPresent([String: [Int64]].self, forKey: .processBytes) ?? [:]
     }
 
@@ -46,6 +50,7 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         var snapshot = self
         snapshot.records = kept
         snapshot.samples = samples.filter { $0.date >= cutoff }
+        snapshot.minuteSamples = minuteSamples.filter { $0.date >= cutoff }
         return snapshot
     }
 }

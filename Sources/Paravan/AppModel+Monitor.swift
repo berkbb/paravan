@@ -78,7 +78,7 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
-        if !bytes.isEmpty { traffic.append(update.sample) }
+        if !bytes.isEmpty { recordTraffic(update.sample) }
         lastSampleDate = now
         if sockets.isEmpty {
             log.warning(.monitor, "lsof returned no sockets")
@@ -115,7 +115,7 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
-        traffic.append(update.sample)
+        recordTraffic(update.sample)
         lastSampleDate = update.sample.date
     }
 
@@ -133,7 +133,11 @@ extension AppModel {
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
     var visibleConnections: [ConnectionRecord] {
         let query = monitorSearchText.trimmingCharacters(in: .whitespaces)
-        let filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
+        var filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
+        // Grafikte seçilen dilim: o dilimde etkin olan bağlantılar.
+        if let range = monitorChartRange {
+            filtered = filtered.filter { $0.startedAt <= range.upperBound && ($0.endedAt ?? Date()) >= range.lowerBound }
+        }
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in
             record.process.displayName.localizedCaseInsensitiveContains(query)
@@ -147,7 +151,13 @@ extension AppModel {
         return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.overlaps($1, now: now) ? 1 : 0) }
     }
 
-    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil }
+    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil || monitorChartRange != nil }
+
+    /// Saniyelik ve dakikalık geçmişe birlikte yazar.
+    func recordTraffic(_ sample: TrafficSample) {
+        traffic.append(sample)
+        trafficMinutes.accumulate(sample, bucket: 60)
+    }
 
     /// Süzgeci aç/kapat; yön süzgeçleri birbirini dışlar.
     func toggleMonitorFilter(_ filter: ConnectionFilter) {
@@ -167,6 +177,7 @@ extension AppModel {
     func resetMonitorFilters() {
         monitorFilters = []
         monitorSince = nil
+        monitorChartRange = nil
     }
 
     /// Sol sütunun bir satırı: sürece, sunucuya ya da ülkeye göre toplanmış bağlantılar.
@@ -256,6 +267,8 @@ extension AppModel {
         connections.removeAll()
         processBytes.removeAll()
         traffic = TrafficHistory()
+        trafficMinutes = TrafficHistory(capacity: trafficMinutes.capacity)
+        monitorChartRange = nil
         log.info(.monitor, "Connection list cleared")
     }
 

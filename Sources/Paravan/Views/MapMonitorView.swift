@@ -292,23 +292,150 @@ private struct NodeMarker: View {
 struct ChartMonitorView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var dragStart: CGFloat?
+    @State private var dragEnd: CGFloat?
+
+    /// Zaman aralığına göre pencere; 10 dakikaya kadar saniyelik, daha uzununda dakikalık geçmiş (30 güne kadar).
+    private var window: TimeInterval {
+        min(settings.monitorTimeRange.seconds ?? Double(model.trafficMinutes.capacity) * 60, Double(model.trafficMinutes.capacity) * 60)
+    }
+
+    private var history: TrafficHistory { window <= Double(model.traffic.capacity) ? model.traffic : model.trafficMinutes }
 
     var body: some View {
-        let window = settings.monitorTimeRange.seconds ?? 3600
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 RatePill(rate: model.currentRates.outbound, outbound: true).frame(maxWidth: 220)
                 RatePill(rate: model.currentRates.inbound, outbound: false).frame(maxWidth: 220)
                 Spacer()
+                if let range = model.monitorChartRange {
+                    Chip(text: settings.t(.chartRangeSelected, settings.date(range.lowerBound), settings.time(range.upperBound)), systemImage: "selection.pin.in.out", tint: Theme.outbound)
+                    Button {
+                        model.monitorChartRange = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(settings.t(.chartClearRange))
+                }
                 Text(settings.t(settings.monitorTimeRange.titleKey)).font(.callout).foregroundStyle(.secondary)
             }
-            TrafficGraphView(history: model.traffic, window: min(window, Double(model.traffic.capacity)), buckets: 90, colored: settings.monitorColoredGraph)
-                .frame(maxHeight: .infinity)
-            Text(settings.t(.chartHistoryNote, Int(Double(model.traffic.capacity) / 60)))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            GeometryReader { proxy in
+                ZStack(alignment: .topLeading) {
+                    TrafficGraphView(history: history, window: window, buckets: 90, colored: settings.monitorColoredGraph)
+                    if let start = dragStart, let end = dragEnd {
+                        Rectangle()
+                            .fill(Theme.outbound.opacity(0.18))
+                            .overlay(Rectangle().strokeBorder(Theme.outbound.opacity(0.6)))
+                            .frame(width: abs(end - start), height: proxy.size.height)
+                            .offset(x: min(start, end))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                // Sürükleyerek zaman dilimi seçilir; liste, harita ve günlük bu dilime göre süzülür.
+                .gesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            dragStart = value.startLocation.x
+                            dragEnd = value.location.x
+                        }
+                        .onEnded { value in
+                            let width = max(1, proxy.size.width)
+                            let now = Date()
+                            func date(_ x: CGFloat) -> Date { now.addingTimeInterval(-window + window * Double(min(max(x, 0), width) / width)) }
+                            let a = date(value.startLocation.x), b = date(value.location.x)
+                            model.monitorChartRange = min(a, b)...max(a, b)
+                            dragStart = nil
+                            dragEnd = nil
+                        }
+                )
+            }
+            .frame(maxHeight: .infinity)
+            Text(settings.t(.chartDragHint)).font(.caption).foregroundStyle(.secondary)
         }
         .padding(16)
+    }
+}
+
+/// Bağlantı günlüğü: görünen bağlantılar (süzgeçler, seçili grup ve grafik dilimi uygulanmış) zamana göre, en yeni üstte;
+/// her satırda saat, yön, süreç, karşı uç, trafik ve sonuç rengi. Satır menüsünden kural ve kopyalama.
+struct ConnectionLogView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let records = model.groupedConnections
+        VStack(spacing: 0) {
+            HStack {
+                Text(settings.t(.logHeader, settings.integer(records.count))).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            Divider()
+            ScrollViewReader { proxy in
+                List(records) { record in
+                    line(record).id(record.id)
+                        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+                        .contextMenu { menu(record) }
+                }
+                .listStyle(.plain)
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        if let first = records.first { withAnimation { proxy.scrollTo(first.id, anchor: .top) } }
+                    } label: {
+                        Label(settings.t(.logJumpToNow), systemImage: "arrow.up.to.line")
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .padding(10)
+                }
+            }
+        }
+        .accessibilityIdentifier("paravan.monitor.log")
+    }
+
+    private func line(_ record: ConnectionRecord) -> some View {
+        let denied = record.outcome == .denied || record.shadowOutcome == .denied
+        let tint: Color = denied ? Theme.deny : record.direction == .incoming ? Theme.inbound : Theme.allow
+        return HStack(spacing: 8) {
+            Text(settings.time(record.startedAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+            Image(systemName: record.direction == .incoming ? "arrow.down.left" : "arrow.up.right")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(tint)
+                .accessibilityLabel(settings.t(record.direction == .incoming ? .directionIncoming : .directionOutgoing))
+            Text(model.processName(record.process)).font(.caption.weight(.medium)).lineLimit(1).frame(width: 140, alignment: .leading)
+            Text(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""))
+                .font(.caption)
+                .foregroundStyle(denied ? Theme.deny : .primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(settings.bytes(record.bytesOut)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.outbound)
+            Text(settings.bytes(record.bytesIn)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.inbound)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ record: ConnectionRecord) -> some View {
+        Menu(settings.t(.ruleAllow)) {
+            Button(settings.t(.lifetimeForever)) { model.createRule(from: record, action: .allow, scope: record.remoteHost == nil ? .address : .domain) }
+            Button(settings.t(.lifetimeFiveMinutes)) { model.allowForFiveMinutes(record) }
+            Button(settings.t(.lifetimeUntilQuit)) { model.createRule(from: record, action: .allow, scope: .domain, lifetime: .untilQuit) }
+        }
+        Menu(settings.t(.ruleDeny)) {
+            Button(settings.t(.lifetimeForever)) { model.createRule(from: record, action: .deny, scope: record.remoteHost == nil ? .address : .domain) }
+            Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }
+            Button(settings.t(.lifetimeUntilQuit)) { model.createRule(from: record, action: .deny, scope: .domain, lifetime: .untilQuit) }
+        }
+        Divider()
+        Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
+        Button(settings.t(.monitorFocusProcess)) { model.selectProcess(record.process) }
+        Divider()
+        Button(settings.t(.monitorCopyProcessName)) { model.copyToPasteboard(record.process.displayName) }
+        if let host = record.remoteHost { Button(settings.t(.monitorCopyHostname)) { model.copyToPasteboard(host) } }
+        Button(settings.t(.ccCopyAddress)) { model.copyToPasteboard(record.remoteAddress) }
     }
 }
 

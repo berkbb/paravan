@@ -169,7 +169,7 @@ extension AppModel {
                     if closed { record.endedAt = Date() }
                 }
             case .sample(let sample):
-                traffic.append(sample)
+                recordTraffic(sample)
                 lastSampleDate = sample.date
             case .ruleUsed(let id, let date):
                 RuleOperations.recordUse(of: id, in: &rules, at: date)

@@ -491,6 +491,30 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(panel.fittingSize.width <= 360)
     }
 
+    @Test func chartRangeFiltersTheListAndLogRenders() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let now = Date()
+        var old = sampleRecord("Old", signing: "test.old", started: now.addingTimeInterval(-300))
+        old.endedAt = now.addingTimeInterval(-240)
+        let fresh = sampleRecord("Fresh", signing: "test.fresh", started: now.addingTimeInterval(-10))
+        model.connections.upsert(old)
+        model.connections.upsert(fresh)
+        model.monitorChartRange = now.addingTimeInterval(-60)...now
+        #expect(model.visibleConnections.map(\.id) == [fresh.id])
+        model.resetMonitorFilters()
+        #expect(model.visibleConnections.count == 2)
+        model.recordTraffic(TrafficSample(date: now, bytesIn: 5, bytesOut: 5))
+        #expect(model.trafficMinutes.samples.count == 1)
+        let log = NSHostingView(rootView: ConnectionLogView().environment(model).environment(model.settings).frame(width: 700, height: 300))
+        #expect(log.fittingSize.width.isFinite)
+        let chart = NSHostingView(rootView: ChartMonitorView().environment(model).environment(model.settings).frame(width: 700, height: 300))
+        #expect(chart.fittingSize.width.isFinite)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

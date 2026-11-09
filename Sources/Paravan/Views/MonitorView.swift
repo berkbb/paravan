@@ -26,6 +26,7 @@ struct MonitorView: View {
                         case .chart: ChartMonitorView()
                         case .map: MapMonitorView()
                         case .listening: ListeningSocketsView()
+                        case .log: ConnectionLogView()
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -36,6 +37,14 @@ struct MonitorView: View {
                     }
                 }
             }
+        }
+        .background {
+            // ⌘G: bağlantı günlüğü ile liste arasında geçiş.
+            Button("") { settings.monitorViewMode = settings.monitorViewMode == .log ? .list : .log }
+                .keyboardShortcut("g", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
         .navigationTitle(settings.t(.navMonitor))
         .navigationSubtitle(settings.t(.monitorSubtitle, model.summary.processCount, model.summary.domainCount))

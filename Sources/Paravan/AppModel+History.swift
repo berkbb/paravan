@@ -19,6 +19,9 @@ extension AppModel {
             var history = TrafficHistory(capacity: traffic.capacity)
             for sample in bounded.samples.suffix(traffic.capacity) + traffic.samples { history.append(sample) }
             traffic = history
+            var minutes = TrafficHistory(capacity: trafficMinutes.capacity)
+            for sample in bounded.minuteSamples + trafficMinutes.samples { minutes.append(sample) }
+            trafficMinutes = minutes
             for (key, pair) in bounded.processBytes where pair.count == 2 {
                 let current = processBytes[key] ?? (0, 0)
                 processBytes[key] = (current.bytesIn + pair[0], current.bytesOut + pair[1])
@@ -32,7 +35,7 @@ extension AppModel {
     var historySnapshot: HistorySnapshot {
         HistorySnapshot(
             // Grafik son `traffic.capacity` örneği gösterir; fazlası saklanmaz.
-            records: connections.records, samples: Array(traffic.samples.suffix(traffic.capacity)),
+            records: connections.records, samples: Array(traffic.samples.suffix(traffic.capacity)), minuteSamples: trafficMinutes.samples,
             processBytes: processBytes.mapValues { [$0.bytesIn, $0.bytesOut] }
         )
         .bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)

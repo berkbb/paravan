@@ -137,7 +137,7 @@ enum MonitorSorting: String, CaseIterable, Identifiable {
 }
 
 enum MonitorViewMode: String, CaseIterable, Identifiable {
-    case list, chart, map, listening
+    case list, chart, map, listening, log
 
     var id: String { rawValue }
 
@@ -147,6 +147,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .chart: .monitorViewChart
         case .map: .monitorViewMap
         case .listening: .monitorViewListening
+        case .log: .monitorViewLog
         }
     }
 
@@ -156,6 +157,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .chart: "chart.bar.xaxis"
         case .map: "map"
         case .listening: "ear"
+        case .log: "list.bullet.rectangle"
         }
     }
 }

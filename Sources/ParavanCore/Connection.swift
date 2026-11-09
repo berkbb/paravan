@@ -111,6 +111,18 @@ public struct TrafficHistory: Sendable, Equatable {
         if samples.count > capacity { samples.removeFirst(samples.count - capacity) }
     }
 
+    /// Örneği `bucket` saniyelik kovaya ekler: son kova aynı dilimdeyse toplanır, değilse yeni kova açılır (uzun süreli,
+    /// dakikalık geçmiş için).
+    public mutating func accumulate(_ sample: TrafficSample, bucket: TimeInterval) {
+        let start = Date(timeIntervalSince1970: (sample.date.timeIntervalSince1970 / bucket).rounded(.down) * bucket)
+        if let last = samples.last, last.date == start {
+            samples[samples.count - 1].bytesIn += sample.bytesIn
+            samples[samples.count - 1].bytesOut += sample.bytesOut
+        } else {
+            append(TrafficSample(date: start, bytesIn: sample.bytesIn, bytesOut: sample.bytesOut))
+        }
+    }
+
     /// Son `seconds` saniyedeki ortalama hız (bayt/sn).
     public func rate(over seconds: Int = 3, now: Date = Date()) -> (inbound: Double, outbound: Double) {
         let cutoff = now.addingTimeInterval(-Double(seconds))

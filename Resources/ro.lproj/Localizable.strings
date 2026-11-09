@@ -838,3 +838,12 @@
 "ccCopyAddress" = "Copiază adresa IP";
 "ccTemporaryDenied" = "%@ este refuzat timp de 5 minute.";
 "ccTemporaryAllowed" = "%1$@ → %2$@ este permis timp de 5 minute.";
+"monitorViewLog" = "Jurnal";
+"logHeader" = "%@ conexiuni, cele mai noi primele";
+"logJumpToNow" = "Acum";
+"chartRangeSelected" = "%1$@ – %2$@";
+"chartClearRange" = "Șterge selecția";
+"chartDragHint" = "Trageți peste grafic pentru a afișa în listă, pe hartă și în jurnal doar conexiunile din acel interval.";
+"monitorFocusProcess" = "Concentrează-te pe proces";
+"monitorCopyProcessName" = "Copiază numele procesului";
+"monitorCopyHostname" = "Copiază numele gazdei";

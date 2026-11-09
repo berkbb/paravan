@@ -838,3 +838,12 @@
 "ccCopyAddress" = "Copy IP Address";
 "ccTemporaryDenied" = "%@ is denied for 5 minutes.";
 "ccTemporaryAllowed" = "%1$@ → %2$@ is allowed for 5 minutes.";
+"monitorViewLog" = "Log";
+"logHeader" = "%@ connections, newest first";
+"logJumpToNow" = "Now";
+"chartRangeSelected" = "%1$@ – %2$@";
+"chartClearRange" = "Clear Selection";
+"chartDragHint" = "Drag across the chart to show only the connections of that time span in the list, the map and the log.";
+"monitorFocusProcess" = "Focus on Process";
+"monitorCopyProcessName" = "Copy Process Name";
+"monitorCopyHostname" = "Copy Hostname";

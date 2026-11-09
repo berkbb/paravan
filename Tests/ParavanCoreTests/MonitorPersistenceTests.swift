@@ -194,3 +194,23 @@ private func temporaryFolder() -> URL {
         #expect(web?.direction == .outgoing)
     }
 }
+
+@Suite struct MinuteHistoryTests {
+    @Test func samplesAccumulateIntoMinuteBuckets() {
+        var history = TrafficHistory(capacity: 10)
+        let base = Date(timeIntervalSince1970: 1_800_000_000) // dakika başı
+        history.accumulate(TrafficSample(date: base.addingTimeInterval(5), bytesIn: 10, bytesOut: 1), bucket: 60)
+        history.accumulate(TrafficSample(date: base.addingTimeInterval(50), bytesIn: 5, bytesOut: 2), bucket: 60)
+        history.accumulate(TrafficSample(date: base.addingTimeInterval(61), bytesIn: 1, bytesOut: 1), bucket: 60)
+        #expect(history.samples.count == 2)
+        #expect(history.samples[0].date == base && history.samples[0].bytesIn == 15 && history.samples[0].bytesOut == 3)
+        #expect(history.samples[1].date == base.addingTimeInterval(60))
+    }
+
+    @Test func snapshotKeepsMinuteSamples() throws {
+        let now = Date()
+        let snapshot = HistorySnapshot(savedAt: now, records: [], samples: [], minuteSamples: [TrafficSample(date: now, bytesIn: 1, bytesOut: 2)])
+        let decoded = try JSONDecoder().decode(HistorySnapshot.self, from: JSONEncoder().encode(snapshot))
+        #expect(decoded.minuteSamples.count == 1)
+    }
+}

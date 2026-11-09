@@ -59,6 +59,10 @@ final class AppModel {
     // MARK: İzleyici
     var connections = ConnectionLog()
     var traffic = TrafficHistory()
+    /// Dakikalık trafik geçmişi (30 gün): uzun aralıklı grafik bunu kullanır.
+    var trafficMinutes = TrafficHistory(capacity: 30 * 24 * 60)
+    /// Grafikte sürükleyerek seçilen zaman dilimi; liste, harita ve günlük buna göre süzülür.
+    var monitorChartRange: ClosedRange<Date>?
     var processBytes: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
     var monitorMode: MonitorMode = .off
     var lastSampleDate: Date?
