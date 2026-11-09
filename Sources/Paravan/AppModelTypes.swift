@@ -148,6 +148,12 @@ enum ExtensionStatus: Equatable {
     case failed(String)
 
     var isRunning: Bool { self == .running }
+
+    /// Bu derlemede süzgeç kurulamıyor (ad-hoc imza, paketsiz çalışma).
+    var isUnavailable: Bool {
+        if case .unavailable = self { return true }
+        return false
+    }
 }
 
 enum ExtensionUnavailableReason: Equatable {

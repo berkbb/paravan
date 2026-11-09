@@ -20,6 +20,8 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
         var configuration = FilterConfiguration()
         var engine = RuleEngine()
         var pending: [UUID: Pending] = [:]
+        /// Zaman aşımı kullanıcı tarafından durdurulan bekleyen akışlar.
+        var held: Set<UUID> = []
         var connections: [UUID: ConnectionRecord] = [:]
         var sampleIn: Int64 = 0
         var sampleOut: Int64 = 0
@@ -179,7 +181,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
 
     private func scheduleTimeout(_ id: UUID, at deadline: Date, action: RuleAction) {
         DispatchQueue.global().asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow)) { [self] in
-            guard withState({ $0.pending[id] != nil }) else { return }
+            guard withState({ $0.pending[id] != nil && !$0.held.contains(id) }) else { return }
             AppLog.shared.info(.filter, "Alert timed out; applying \(action.rawValue)")
             resolve(FlowDecision(flowID: id, action: action, rule: nil))
         }
@@ -199,6 +201,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                 state.connections[decision.flowID] = record
                 state.queue.append(.connection(record))
             }
+            state.held.remove(decision.flowID)
             return state.pending.removeValue(forKey: decision.flowID)
         }
         guard let pending else { return }
@@ -223,7 +226,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
                 let closed = state.connections.values.filter { !$0.isOpen }.sorted { $0.startedAt < $1.startedAt }.prefix(5_000)
                 for item in closed { state.connections.removeValue(forKey: item.id) }
             }
-            state.queue.append(.connection(record))
+            // Yerel ağ trafiği istenmiyorsa uygulamaya gönderilmez (uygulama zaten göstermez; XPC yükü azalır).
+            let isLocal = IPAddress.isLocal(record.remoteAddress, extra: state.engine.extraLocalRanges)
+            if state.configuration.includesLocalTraffic || !isLocal { state.queue.append(.connection(record)) }
         }
         flush()
     }
@@ -251,12 +256,13 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             state.queue.append(.sample(TrafficSample(date: now, bytesIn: state.sampleIn, bytesOut: state.sampleOut)))
             state.sampleIn = 0
             state.sampleOut = 0
-            let before = state.configuration.rules.count
-            state.configuration.rules = RuleOperations.pruneExpired(state.configuration.rules, now: now)
-            if state.configuration.rules.count != before {
-                let remaining = Set(state.configuration.rules.map(\.id))
-                state.queue.append(.rulesPruned([]))
-                _ = remaining
+            // Süresi dolan kurallar atılır ve uygulamaya hangileri olduğu bildirilir.
+            let remaining = RuleOperations.pruneExpired(state.configuration.rules, now: now)
+            if remaining.count != state.configuration.rules.count {
+                let kept = Set(remaining.map(\.id))
+                let pruned = state.configuration.rules.map(\.id).filter { !kept.contains($0) }
+                state.configuration.rules = remaining
+                state.queue.append(.rulesPruned(pruned))
             }
         }
         flush()
@@ -362,6 +368,13 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             resolve(FlowDecision(flowID: flowID, action: action), matchedRuleID: ruleID)
         }
         if !decisions.isEmpty { AppLog.shared.info(.filter, "Resolved \(decisions.count) waiting connection(s) with the new rules") }
+    }
+
+    func holdFlow(_ data: Data) {
+        guard let id = ParavanIPC.decode(UUID.self, from: data) else { return }
+        withState { state in
+            if state.pending[id] != nil { state.held.insert(id) }
+        }
     }
 
     func resolveFlow(_ data: Data) {

@@ -64,13 +64,20 @@ extension AppModel {
 
     // MARK: - Uyarı kuyruğu
 
-    /// "Tümünü İptal Et": bekleyen her uyarı, kural oluşturmadan, zaman aşımı kararıyla bir kez yanıtlanır.
+    /// Uyarının sayacı durduruldu: uzantı bu akışın zaman aşımını uygulamaz.
+    func holdAlert(_ flow: FlowDescriptor) {
+        xpc?.hold(flowID: flow.id)
+    }
+
+    /// "Tümünü İptal Et": bekleyen her bağlantı kural oluşturmadan bir kez reddedilir (güvenli taraf); paneller arada
+    /// tek tek açılmaz.
     func cancelAllAlerts() {
-        let action = settings.alertAutoConfirmAction
         let flows = pendingFlows
-        for flow in flows { decide(flow, action: action, template: nil, once: true) }
+        for flow in flows { decide(flow, action: .deny, template: nil, once: true, presentNext: false) }
+        alertWindows.dismissAll()
         showAlertQueue = false
-        log.info(.filter, "Cancelled \(flows.count) waiting alert(s) with \(action.rawValue)")
+        showNextSignatureAlertIfNeeded()
+        log.info(.filter, "Cancelled \(flows.count) waiting alert(s) by denying them once")
     }
 
     /// Kuyruktan tek uyarı: bir kez izin ver / reddet.

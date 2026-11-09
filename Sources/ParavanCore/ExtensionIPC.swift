@@ -137,6 +137,8 @@ public struct FilterStatus: Codable, Equatable, Sendable {
 @objc public protocol ProviderXPC {
     func applyConfiguration(_ data: Data)
     func resolveFlow(_ data: Data)
+    /// Kullanıcı uyarının sayacını durdurdu: akışın zaman aşımı iptal edilir (yanıtlanana dek bekler). Yük: akış kimliği (UUID JSON).
+    func holdFlow(_ data: Data)
     func requestStatus(reply: @escaping (Data) -> Void)
     /// Uyarı kipinde bekleyen akışlar (uygulama yeniden bağlanınca yeniden gösterilir).
     func requestPendingFlows(reply: @escaping (Data) -> Void)

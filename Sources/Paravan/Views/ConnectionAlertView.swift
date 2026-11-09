@@ -19,6 +19,10 @@ struct ConnectionAlertView: View {
     @State private var confirmDeny = false
     /// Küçültülmüş uyarı genişletildi mi (ayar kapalıysa baştan geniş)?
     @State private var expanded = true
+    /// Uyarı açıldıktan sonraki ilk saniyede tuşlar yok sayılır: başka bir uygulamada yazılan Return bağlantıya izin vermesin.
+    @State private var armed = false
+    /// Bir profil etkinken yeni kural o profile yazılır (varsayılan); kapatılınca tüm profillerde geçerli olur.
+    @State private var inActiveProfile = true
 
     var body: some View {
         content
@@ -28,7 +32,14 @@ struct ConnectionAlertView: View {
                 portScope = settings.alertPortScope
                 // İmza değişikliği küçük uyarıda yanıtlanamaz; uyarı geniş açılır.
                 expanded = !settings.alertMinimized || model.pendingSignatureChange(for: flow) != nil
-                if settings.alertAutoConfirm { remaining = settings.alertAutoConfirmSeconds }
+                // Sayaç, uzantının zaman aşımıyla aynı andan (bağlantının geldiği an) sayar; sırada bekleyen uyarılar da doğru kalır.
+                if settings.alertAutoConfirm {
+                    remaining = max(0, settings.alertAutoConfirmSeconds - Int(Date().timeIntervalSince(flow.date)))
+                }
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(1))
+                armed = true
             }
             .task {
                 guard settings.alertAutoConfirm else { return }
@@ -49,6 +60,10 @@ struct ConnectionAlertView: View {
             } message: {
                 Text(settings.t(.alertDenyConsequencesMessage, flow.process.displayName))
             }
+            .onChange(of: countdownCancelled) { _, cancelled in
+                // Sayaç durdurulunca uzantının zaman aşımı da durur: uyarı okunurken kendiliğinden kapanmaz.
+                if cancelled, remaining != nil { model.holdAlert(flow) }
+            }
             .accessibilityIdentifier("paravan.alert")
     }
 
@@ -64,7 +79,7 @@ struct ConnectionAlertView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline).font(.callout.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 6) {
-                    if flow.process.signingIdentifier == nil {
+                    if flow.process.signingIdentifier == nil || flow.process.hasSignatureIssue == true {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution).help(settings.t(.alertUnsignedWarning))
                     }
                     if model.pendingFlows.count > 1 {
@@ -92,7 +107,7 @@ struct ConnectionAlertView: View {
             }
             .buttonStyle(.glassProminent)
             .tint(Theme.deny)
-            .keyboardShortcut(settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command))
+            .keyboardShortcut(armed ? (settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command)) : nil)
             Button {
                 allow()
             } label: {
@@ -100,7 +115,7 @@ struct ConnectionAlertView: View {
             }
             .buttonStyle(.glassProminent)
             .tint(Theme.allow)
-            .keyboardShortcut(settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
+            .keyboardShortcut(armed ? (settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command)) : nil)
         }
         .padding(12)
         .frame(width: 540)
@@ -118,7 +133,7 @@ struct ConnectionAlertView: View {
                 Button(settings.t(.alertReviewOthers)) { model.showAlertQueue = true }
                     .popover(isPresented: $model.showAlertQueue, arrowEdge: .bottom) { AlertQueueView(current: flow.id) }
                 Button(settings.t(.alertCancelAll), role: .destructive) { model.cancelAllAlerts() }
-                    .help(settings.t(.alertCancelAllHelp, settings.t(settings.alertAutoConfirmAction == .allow ? .ruleAllow : .ruleDeny)))
+                    .help(settings.t(.alertCancelAllHelp, settings.t(.ruleDeny)))
                 Spacer()
             }
             .buttonStyle(.glass)
@@ -180,7 +195,7 @@ struct ConnectionAlertView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        if flow.process.signingIdentifier == nil {
+                        if flow.process.signingIdentifier == nil || flow.process.hasSignatureIssue == true {
                             Chip(text: settings.t(.alertUnsignedWarning), systemImage: "exclamationmark.triangle.fill", tint: Theme.caution)
                         }
                         if model.pendingFlows.count > 1 {
@@ -205,7 +220,8 @@ struct ConnectionAlertView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(settings.t(.alertScopeLabel)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Picker(settings.t(.alertScopeLabel), selection: $remoteScope) {
-                    Text(DomainName.registrableDomain(flow.remoteHost ?? flow.remoteAddress)).tag(RuleTemplate.RemoteScope.domain)
+                    // Ana makine adı yoksa alan adı seçeneği yoktur (IP'nin bir parçası alan adı gibi gösterilmez).
+                    if let host = flow.remoteHost { Text(DomainName.registrableDomain(host)).tag(RuleTemplate.RemoteScope.domain) }
                     if let host = flow.remoteHost { Text(host).tag(RuleTemplate.RemoteScope.host) }
                     Text(flow.remoteAddress).tag(RuleTemplate.RemoteScope.address)
                     if IPAddress.isLocal(flow.remoteAddress) { Text(settings.t(.remoteLocalNetwork)).tag(RuleTemplate.RemoteScope.localNetwork) }
@@ -233,6 +249,15 @@ struct ConnectionAlertView: View {
                         .disabled(once)
                     }
                     Spacer()
+                    if let profile = model.profiles.first(where: { $0.id == model.activeProfileID }) {
+                        Picker(settings.t(.inspectorProfile), selection: $inActiveProfile) {
+                            Text(settings.t(.alertProfileActive, profile.name)).tag(true)
+                            Text(settings.t(.alertProfileAll)).tag(false)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .disabled(once)
+                    }
                     Toggle(settings.t(.alertOnce), isOn: $once)
                         .toggleStyle(.checkbox)
                         .font(.callout)
@@ -254,7 +279,7 @@ struct ConnectionAlertView: View {
                     Label(settings.t(.alertDetails), systemImage: showDetails ? "chevron.up" : "chevron.down")
                 }
                 .buttonStyle(.glass)
-                .keyboardShortcut("d", modifiers: [])
+                .keyboardShortcut(armed ? KeyboardShortcut("d", modifiers: []) : nil)
                 Spacer()
                 Button {
                     deny()
@@ -264,7 +289,7 @@ struct ConnectionAlertView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.deny)
-                .keyboardShortcut(settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command))
+                .keyboardShortcut(armed ? (settings.alertConfirmWithReturn ? .cancelAction : KeyboardShortcut(.escape, modifiers: .command)) : nil)
                 Button {
                     allow()
                 } label: {
@@ -273,7 +298,7 @@ struct ConnectionAlertView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.allow)
-                .keyboardShortcut(settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
+                .keyboardShortcut(armed ? (settings.alertConfirmWithReturn ? .defaultAction : KeyboardShortcut(.return, modifiers: .command)) : nil)
             }
             .controlSize(.large)
         }
@@ -341,7 +366,7 @@ struct ConnectionAlertView: View {
     }
 
     private func commit(_ action: RuleAction) {
-        let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: lifetime, profileID: nil)
+        let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: lifetime, profileID: inActiveProfile ? model.activeProfileID : nil)
         model.decide(flow, action: action, template: template, once: once)
     }
 }

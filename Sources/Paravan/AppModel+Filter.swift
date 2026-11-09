@@ -141,13 +141,14 @@ extension AppModel {
         for event in events {
             switch event {
             case .connection(let record):
-                if !settings.monitorIncludeLocal, IPAddress.isLocal(record.remoteAddress, extra: settings.parsedExtraLocalRanges) { continue }
-                // Uzantı bekleyen bir akışı yeni kurallarla çözdü: o akışın uyarısı kapanır.
+                // Uzantı bekleyen bir akışı çözdü (yeni kural ya da zaman aşımı): uyarısı kapanır. Yerel ağ kayıtları
+                // izleyicide gösterilmese de bu adım atlanmaz.
                 if record.outcome != .pending, pendingFlows.contains(where: { $0.id == record.id }) {
                     pendingFlows.removeAll { $0.id == record.id }
                     alertWindows.dismiss(record.id)
                     showNextAlertIfNeeded()
                 }
+                if !settings.monitorIncludeLocal, IPAddress.isLocal(record.remoteAddress, extra: settings.parsedExtraLocalRanges) { continue }
                 let isNew = !connections.records.reversed().prefix(64).contains { $0.id == record.id }
                 connections.upsert(record)
                 if isNew { observeSignature(of: record.process, at: record.startedAt) }
@@ -156,7 +157,7 @@ extension AppModel {
                 }
                 if record.outcome == .denied {
                     recentlyBlockedAt = record.startedAt
-                    if settings.operationMode == .silentDeny, settings.notifySilentModeConnections { notifySilentModeConnection(record) }
+                    if settings.operationMode == .silentDeny, !record.decidedByRule, settings.notifySilentModeConnections { notifySilentModeConnection(record) }
                 }
                 if record.outcome == .allowed, !record.decidedByRule, settings.operationMode == .silentAllow, settings.notifySilentModeConnections {
                     notifySilentModeConnection(record)

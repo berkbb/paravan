@@ -46,6 +46,11 @@ final class XPCClient: NSObject, AppXPC, @unchecked Sendable {
         provider?.resolveFlow(ParavanIPC.encode(decision))
     }
 
+    /// Uyarının zaman aşımını durdurur (kullanıcı sayacı kapattı).
+    func hold(flowID: UUID) {
+        provider?.holdFlow(ParavanIPC.encode(flowID))
+    }
+
     func requestStatus(_ handler: @escaping @Sendable (FilterStatus) -> Void) {
         provider?.requestStatus { data in
             if let status = ParavanIPC.decode(FilterStatus.self, from: data) { handler(status) }
