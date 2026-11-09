@@ -990,3 +990,12 @@
 "monitorFlagged" = "İşaretli: %@";
 "blocklistWatchOnly" = "Yalnızca işaretle, engelleme";
 "blocklistWatchNote" = "Bu listedeki girdilere giden bağlantılar izleyicide işaretlenir (ve bildirilir) ama reddedilmez.";
+"monitorViewDevices" = "Aygıtlar";
+"inspectorInterface" = "Arayüz";
+"interfaceVPN" = "VPN";
+"interfaceLoopback" = "Geri döngü";
+"devicesHeader" = "Yerel ağda %ld aygıt";
+"devicesRefresh" = "Yenile";
+"devicesLocalHint" = "Yerel ağ içindeki bağlantılar gizli; her aygıtın ne için kullanıldığını görmek için izleyici seçeneklerinden “Yerel Ağı Göster”i açın.";
+"devicesConnections" = "%ld bağlantı";
+"devicesEmpty" = "Yerel ağda henüz aygıt görülmedi";

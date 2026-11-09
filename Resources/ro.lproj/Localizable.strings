@@ -990,3 +990,12 @@
 "monitorFlagged" = "Marcată: %@";
 "blocklistWatchOnly" = "Doar marchează, nu bloca";
 "blocklistWatchNote" = "Conexiunile către intrările acestei liste sunt marcate în monitor (și notificate), dar nu sunt refuzate.";
+"monitorViewDevices" = "Dispozitive";
+"inspectorInterface" = "Interfață";
+"interfaceVPN" = "VPN";
+"interfaceLoopback" = "Buclă locală";
+"devicesHeader" = "%ld dispozitive în rețeaua locală";
+"devicesRefresh" = "Reîmprospătează";
+"devicesLocalHint" = "Conexiunile din rețeaua locală sunt ascunse; activați „Afișează rețeaua locală” în opțiunile monitorului pentru a vedea la ce este folosit fiecare dispozitiv.";
+"devicesConnections" = "%ld conexiuni";
+"devicesEmpty" = "Încă nu a fost văzut niciun dispozitiv în rețeaua locală";

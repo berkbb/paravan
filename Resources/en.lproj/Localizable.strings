@@ -990,3 +990,12 @@
 "monitorFlagged" = "Flagged: %@";
 "blocklistWatchOnly" = "Only flag, do not block";
 "blocklistWatchNote" = "Connections to entries of this list are flagged in the monitor (and notified) but not denied.";
+"monitorViewDevices" = "Devices";
+"inspectorInterface" = "Interface";
+"interfaceVPN" = "VPN";
+"interfaceLoopback" = "Loopback";
+"devicesHeader" = "%ld devices on the local network";
+"devicesRefresh" = "Refresh";
+"devicesLocalHint" = "Connections within the local network are hidden; turn on “Show Local Network” in the monitor options to see what each device is used for.";
+"devicesConnections" = "%ld connections";
+"devicesEmpty" = "No devices seen on the local network yet";

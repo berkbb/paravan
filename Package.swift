@@ -23,6 +23,7 @@ let package = Package(
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("UserNotifications"),
                 .linkedFramework("CoreWLAN"),
+                .linkedFramework("SystemConfiguration"),
             ]
         ),
         // Ağ sistem uzantısı: NEFilterDataProvider ile bağlantı süzme ve uygulamaya XPC ile bildirme.

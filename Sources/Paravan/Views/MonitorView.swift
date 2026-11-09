@@ -26,6 +26,7 @@ struct MonitorView: View {
                         case .chart: ChartMonitorView()
                         case .map: MapMonitorView()
                         case .listening: ListeningSocketsView()
+                        case .devices: LocalDevicesView()
                         case .log: ConnectionLogView()
                         }
                     }
@@ -369,6 +370,7 @@ struct MonitorSummaryView: View {
                 if record.remoteHost == nil, let name = model.reverseName(for: record.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
                 if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
+                if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))

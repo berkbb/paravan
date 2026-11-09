@@ -155,6 +155,7 @@ extension AppModel {
                 "user": [record.user ?? ""],
                 "service": [serviceName(for: record) ?? ""],
                 "org": [organization(for: record.remoteAddress).map { $0.label } ?? ""],
+                "iface": [routeTable.interface(for: record.remoteAddress) ?? "", interfaceTitle(for: record.remoteAddress) ?? ""],
             ])
         }
     }

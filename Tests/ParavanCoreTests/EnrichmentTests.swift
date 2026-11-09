@@ -64,3 +64,56 @@ import Testing
         #expect(Watchlist(blocklists: [disabledWatch], rules: watchRules).isEmpty)
     }
 }
+
+@Suite struct NetworkTableTests {
+    let netstat = """
+    Routing tables
+
+    Internet:
+    Destination        Gateway            Flags               Netif Expire
+    default            192.168.50.1       UGScg                 en1
+    10.8               10.8.0.1           UGSc                utun3
+    127                127.0.0.1          UCS                   lo0
+    127.0.0.1          127.0.0.1          UH                    lo0
+    192.168.50         link#12            UCS                   en1      !
+    192.168.50.1/32    link#12            UCS                   en1      !
+    224.0.0/4          link#12            UmCS                  en1      !
+
+    Internet6:
+    Destination                             Gateway                                 Flags               Netif Expire
+    default                                 fe80::%utun0                            UGcIg               utun0
+    ::1                                     ::1                                     UHL                   lo0
+    fe80::%lo0/64                           fe80::1%lo0                             UcI                   lo0
+    """
+
+    @Test func longestPrefixPicksTheInterface() {
+        let table = RouteTable(parsing: netstat)
+        #expect(table.interface(for: "93.184.216.34") == "en1")
+        #expect(table.interface(for: "10.8.1.2") == "utun3")
+        #expect(table.interface(for: "127.0.0.1") == "lo0")
+        #expect(table.interface(for: "192.168.50.7") == "en1")
+        #expect(table.interface(for: "2606:4700::1111") == "utun0")
+        #expect(table.interface(for: "::1") == "lo0")
+        #expect(table.interface(for: "nonsense") == nil)
+    }
+
+    @Test func arpSkipsIncompleteAndMaskedAddresses() {
+        let arp = """
+        ? (192.168.50.1) at 3c:22:fb:1:2:3 on en1 ifscope [ethernet]
+        ? (192.168.50.9) at (incomplete) on en1 ifscope [ethernet]
+        ? (192.168.50.10) at 2:0:0:0:0:0 on en1 ifscope [ethernet]
+        ? (192.168.50.255) at ff:ff:ff:ff:ff:ff on en1 ifscope [ethernet]
+        """
+        #expect(ArpTable.parse(arp) == ["192.168.50.1": "3c:22:fb:01:02:03"])
+    }
+
+    @Test func devicesComeFromLocalConnectionsAndArp() {
+        var printer = ConnectionRecord(flow: flow(identity("Print"), host: nil, address: "192.168.50.20", port: 631), outcome: .allowed)
+        printer.bytesIn = 10
+        let internet = ConnectionRecord(flow: flow(identity("Web"), host: "example.com", address: "93.184.216.34"), outcome: .allowed)
+        let loop = ConnectionRecord(flow: flow(identity("Loop"), host: nil, address: "127.0.0.1"), outcome: .allowed)
+        let devices = LocalDevice.collect(records: [printer, internet, loop], arp: ["192.168.50.1": "3c:22:fb:01:02:03"]) { $0.displayName }
+        #expect(devices.map(\.address) == ["192.168.50.20", "192.168.50.1"])
+        #expect(devices[0].processes == ["Print"] && devices[0].bytes == 10 && devices[1].mac == "3c:22:fb:01:02:03")
+    }
+}

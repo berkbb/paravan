@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Connection details:** service names from the system's IANA list (`/etc/services`), the owning network (ASN) from the optional DB-IP ASN Lite database (CC BY 4.0, built on this Mac), optional reverse DNS names, and the network interface a connection leaves through (routing table: Wi-Fi, Ethernet, VPN); shown in the monitor, the alert and the search (`service:`, `org:`, `iface:`).
+- **Local devices:** a Devices view in the monitor lists the devices seen on the local network with the apps that talk to them, traffic, interface and, when macOS reveals it, the MAC address.
+- **Favorites and flag-only lists:** star apps or domains to highlight and filter them; a blocklist can only flag (marked in the monitor and notified, not denied).
+- **Traffic threshold notifications:** an app transferring more than a chosen volume in 10 minutes, or a total rate above a chosen limit; also notifications for flagged and favorite connections.
+
 - **Developer explanations (Internet Access Policy):** Paravan reads the `InternetAccessPolicy.plist` that apps ship (with localized strings, nested XPC services, frameworks and plug-ins, and single executables with an embedded Info.plist) and shows what a connection is for and what happens if it is denied, in the alert, the monitor inspector and the rule inspector. Only correctly signed apps are trusted; nothing is downloaded.
 - **More alert warnings:** App Translocation, international (look-alike) domain names with their Punycode form, ad-hoc signatures, certificate chains that do not lead to Apple, and processes that ended before their signature could be examined.
 - **Control Center widgets:** choose and order counters (open connections, denied / blocked by lists / traffic / sent / received in the last 24 hours, traffic rate, suggestions, unapproved rules); clicking a widget opens the related connections or rules. A focus frame on the traffic chart (⌘ 30 s, ⌥ 50 s, ⌥⌘ 5 min) lists the processes of that interval and opens it in the monitor, and the Control Center can be opened in its own window.

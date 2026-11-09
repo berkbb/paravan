@@ -149,6 +149,10 @@ final class AppModel {
     var cityDatabase: CityDatabase?
     var cityLoading = false
     var asnDatabase: ASNDatabase?
+    var routeTable = RouteTable()
+    var arpTable: [String: String] = [:]
+    @ObservationIgnored var interfaceNames: [String: String] = [:]
+    @ObservationIgnored var networkTableTask: Task<Void, Never>?
     var asnUpdating = false
     var asnUpdateError: String?
     @ObservationIgnored var asnCache: [String: ASNDatabase.Organization?] = [:]
@@ -212,6 +216,7 @@ final class AppModel {
         loadCityDatabase()
         updateCityDatabaseIfDue()
         updateASNDatabaseIfDue()
+        scheduleNetworkTableRefresh()
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()
