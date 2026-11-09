@@ -41,7 +41,7 @@ extension AppModel {
             bytes = []
         } else {
             let nettop = CommandRunner(path: "/usr/bin/nettop")
-            bytes = (try? await nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out"], timeout: 15)).map { SamplingParsers.parseNettop($0.stdout) } ?? []
+            bytes = (try? await nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out,packets_in,packets_out"], timeout: 15)).map { SamplingParsers.parseNettop($0.stdout) } ?? []
         }
         let includeLocal = settings.monitorIncludeLocal
         var cache = identityCache
@@ -79,6 +79,7 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
+        distributePackets(update.processPackets)
         if !bytes.isEmpty { recordTraffic(update.sample) }
         lastSampleDate = now
         if sockets.isEmpty {
@@ -116,6 +117,7 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
+        distributePackets(update.processPackets)
         recordTraffic(update.sample)
         lastSampleDate = update.sample.date
     }
@@ -285,6 +287,20 @@ extension AppModel {
     }
 
     var currentRates: (inbound: Double, outbound: Double) { traffic.rate() }
+    /// Paket hızı (yalnızca gözlem kipinde bilinir; süzgeç raporları paket saymaz).
+    var currentPacketRates: (inbound: Double, outbound: Double) { traffic.packetRate() }
+
+    /// Süreç başına paket farkları o sürecin açık bağlantılarına eşit bölünür (kalan ilk bağlantıya).
+    func distributePackets(_ packets: [Int32: (packetsIn: Int64, packetsOut: Int64)]) {
+        for (pid, delta) in packets {
+            let open = connections.records.filter { $0.pid == pid && $0.isOpen }
+            guard !open.isEmpty else { continue }
+            let count = Int64(open.count)
+            let shareIn = delta.packetsIn / count, shareOut = delta.packetsOut / count
+            connections.update(id: open[0].id) { $0.packetsIn += delta.packetsIn - shareIn * count; $0.packetsOut += delta.packetsOut - shareOut * count }
+            for record in open { connections.update(id: record.id) { $0.packetsIn += shareIn; $0.packetsOut += shareOut } }
+        }
+    }
 
     func clearConnections() {
         connections.removeAll()

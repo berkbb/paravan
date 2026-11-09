@@ -1069,3 +1069,6 @@
 "flowsPackets" = "%ld paket";
 "flowsEmpty" = "Henüz akış gelmedi";
 "settingsFlowPort" = "Akış toplayıcı bağlantı noktası (UDP)";
+"packetRate" = "%.0f paket/sn";
+"inspectorPackets" = "Paketler";
+"packetsSentReceived" = "↑ %1$@ · ↓ %2$@";

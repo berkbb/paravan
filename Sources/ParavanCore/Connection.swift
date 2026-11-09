@@ -32,6 +32,9 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     /// Aracı (yardımcı) süreç ve süreci çalıştıran kullanıcı (`FlowDescriptor`).
     public var via: ProcessIdentity?
     public var user: String?
+    /// Paket sayıları (gözlem kipinde sürecin paketleri açık bağlantılarına bölünür; süzgeç kipinde 0).
+    public var packetsIn: Int64 = 0
+    public var packetsOut: Int64 = 0
 
     public init(flow: FlowDescriptor, outcome: Outcome, ruleID: UUID? = nil) {
         via = flow.via
@@ -57,7 +60,7 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, process, pid, direction, ipProtocol, remoteHost, remoteAddress, remotePort, localPort, startedAt, endedAt
-        case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome, via, user
+        case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome, via, user, packetsIn, packetsOut
     }
 
     public init(from decoder: any Decoder) throws {
@@ -81,6 +84,8 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
         shadowOutcome = try container.decodeIfPresent(Outcome.self, forKey: .shadowOutcome)
         via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
         user = try container.decodeIfPresent(String.self, forKey: .user)
+        packetsIn = try container.decodeIfPresent(Int64.self, forKey: .packetsIn) ?? 0
+        packetsOut = try container.decodeIfPresent(Int64.self, forKey: .packetsOut) ?? 0
     }
 
     public var isOpen: Bool { endedAt == nil && outcome == .allowed }
@@ -95,11 +100,36 @@ public struct TrafficSample: Codable, Hashable, Sendable {
     public var date: Date
     public var bytesIn: Int64
     public var bytesOut: Int64
+    /// Paket sayıları (gözlem kipinde `nettop`'tan; süzgeç raporlarında yoktur ve 0 kalır).
+    public var packetsIn: Int64
+    public var packetsOut: Int64
 
-    public init(date: Date, bytesIn: Int64, bytesOut: Int64) {
+    public init(date: Date, bytesIn: Int64, bytesOut: Int64, packetsIn: Int64 = 0, packetsOut: Int64 = 0) {
         self.date = date
         self.bytesIn = bytesIn
         self.bytesOut = bytesOut
+        self.packetsIn = packetsIn
+        self.packetsOut = packetsOut
+    }
+
+    private enum CodingKeys: String, CodingKey { case date, bytesIn, bytesOut, packetsIn, packetsOut }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        date = try container.decode(Date.self, forKey: .date)
+        bytesIn = try container.decodeIfPresent(Int64.self, forKey: .bytesIn) ?? 0
+        bytesOut = try container.decodeIfPresent(Int64.self, forKey: .bytesOut) ?? 0
+        packetsIn = try container.decodeIfPresent(Int64.self, forKey: .packetsIn) ?? 0
+        packetsOut = try container.decodeIfPresent(Int64.self, forKey: .packetsOut) ?? 0
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(date, forKey: .date)
+        try container.encode(bytesIn, forKey: .bytesIn)
+        try container.encode(bytesOut, forKey: .bytesOut)
+        if packetsIn != 0 { try container.encode(packetsIn, forKey: .packetsIn) }
+        if packetsOut != 0 { try container.encode(packetsOut, forKey: .packetsOut) }
     }
 }
 
@@ -125,8 +155,10 @@ public struct TrafficHistory: Sendable, Equatable {
         if let last = samples.last, last.date == start {
             samples[samples.count - 1].bytesIn += sample.bytesIn
             samples[samples.count - 1].bytesOut += sample.bytesOut
+            samples[samples.count - 1].packetsIn += sample.packetsIn
+            samples[samples.count - 1].packetsOut += sample.packetsOut
         } else {
-            append(TrafficSample(date: start, bytesIn: sample.bytesIn, bytesOut: sample.bytesOut))
+            append(TrafficSample(date: start, bytesIn: sample.bytesIn, bytesOut: sample.bytesOut, packetsIn: sample.packetsIn, packetsOut: sample.packetsOut))
         }
     }
 
@@ -137,6 +169,14 @@ public struct TrafficHistory: Sendable, Equatable {
         guard !recent.isEmpty else { return (0, 0) }
         let span = Double(max(1, seconds))
         return (Double(recent.reduce(0) { $0 + $1.bytesIn }) / span, Double(recent.reduce(0) { $0 + $1.bytesOut }) / span)
+    }
+
+    /// Son `seconds` saniyedeki ortalama paket hızı (paket/sn); paket bilgisi yoksa 0.
+    public func packetRate(over seconds: Int = 3, now: Date = Date()) -> (inbound: Double, outbound: Double) {
+        let cutoff = now.addingTimeInterval(-Double(seconds))
+        let recent = samples.filter { $0.date > cutoff }
+        let span = Double(max(1, seconds))
+        return (Double(recent.reduce(0) { $0 + $1.packetsIn }) / span, Double(recent.reduce(0) { $0 + $1.packetsOut }) / span)
     }
 
     /// Grafiğin çubukları: son `window` saniye, `buckets` kovaya bölünmüş toplamlar (eski → yeni).
@@ -151,6 +191,8 @@ public struct TrafficHistory: Sendable, Equatable {
             let index = min(buckets - 1, Int(offset / bucketLength))
             result[index].bytesIn += sample.bytesIn
             result[index].bytesOut += sample.bytesOut
+            result[index].packetsIn += sample.packetsIn
+            result[index].packetsOut += sample.packetsOut
         }
         return result
     }

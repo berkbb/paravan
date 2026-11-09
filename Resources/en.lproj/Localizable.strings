@@ -1069,3 +1069,6 @@
 "flowsPackets" = "%ld packets";
 "flowsEmpty" = "No flows received yet";
 "settingsFlowPort" = "Flow collector port (UDP)";
+"packetRate" = "%.0f pkt/s";
+"inspectorPackets" = "Packets";
+"packetsSentReceived" = "↑ %1$@ · ↓ %2$@";

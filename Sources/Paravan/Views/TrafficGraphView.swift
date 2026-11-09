@@ -94,12 +94,17 @@ struct TrafficGraphView: View {
 struct RatePill: View {
     let rate: Double
     let outbound: Bool
+    /// Paket hızı (paket/sn); bilinmiyorsa (süzgeç kipi) gösterilmez.
+    var packets: Double = 0
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: outbound ? "arrow.up.right" : "arrow.down.left").font(.caption.weight(.bold))
             Text(settings.rate(rate)).font(.callout.monospacedDigit().weight(.semibold))
+            if packets > 0 {
+                Text(settings.t(.packetRate, packets)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)

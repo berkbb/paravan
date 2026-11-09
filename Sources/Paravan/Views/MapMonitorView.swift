@@ -305,8 +305,8 @@ struct ChartMonitorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                RatePill(rate: model.currentRates.outbound, outbound: true).frame(maxWidth: 220)
-                RatePill(rate: model.currentRates.inbound, outbound: false).frame(maxWidth: 220)
+                RatePill(rate: model.currentRates.outbound, outbound: true, packets: model.currentPacketRates.outbound).frame(maxWidth: 260)
+                RatePill(rate: model.currentRates.inbound, outbound: false, packets: model.currentPacketRates.inbound).frame(maxWidth: 260)
                 Spacer()
                 if let range = model.monitorChartRange {
                     Chip(text: settings.t(.chartRangeSelected, settings.date(range.lowerBound), settings.time(range.upperBound)), systemImage: "selection.pin.in.out", tint: Theme.outbound)

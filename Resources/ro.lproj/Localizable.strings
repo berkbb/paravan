@@ -1069,3 +1069,6 @@
 "flowsPackets" = "%ld pachete";
 "flowsEmpty" = "Încă nu s-au primit fluxuri";
 "settingsFlowPort" = "Portul colectorului de fluxuri (UDP)";
+"packetRate" = "%.0f pachete/s";
+"inspectorPackets" = "Pachete";
+"packetsSentReceived" = "↑ %1$@ · ↓ %2$@";

@@ -94,6 +94,8 @@ public enum SamplingParsers {
         public var name: String
         public var bytesIn: Int64
         public var bytesOut: Int64
+        public var packetsIn: Int64 = 0
+        public var packetsOut: Int64 = 0
     }
 
     /// CSV: `time,,interface,state,bytes_in,bytes_out` başlığı; satırlar `12:00:00.000,"ad.pid",...`. Süreç adı
@@ -112,7 +114,13 @@ public enum SamplingParsers {
             guard fields.count > max(inIndex, outIndex, nameIndex) else { continue }
             let name = fields[nameIndex]
             guard let dot = name.lastIndex(of: "."), let pid = Int32(name[name.index(after: dot)...]) else { continue }
-            result.append(ProcessBytes(pid: pid, name: String(name[..<dot]), bytesIn: Int64(fields[inIndex]) ?? 0, bytesOut: Int64(fields[outIndex]) ?? 0))
+            // Paket sütunları (`-J …,packets_in,packets_out`) varsa okunur; nettop sütunları kendi sırasıyla yazar.
+            let packetsIn = columns.firstIndex(of: "packets_in").flatMap { $0 < fields.count ? Int64(fields[$0]) : nil } ?? 0
+            let packetsOut = columns.firstIndex(of: "packets_out").flatMap { $0 < fields.count ? Int64(fields[$0]) : nil } ?? 0
+            result.append(ProcessBytes(
+                pid: pid, name: String(name[..<dot]), bytesIn: Int64(fields[inIndex]) ?? 0, bytesOut: Int64(fields[outIndex]) ?? 0,
+                packetsIn: packetsIn, packetsOut: packetsOut
+            ))
         }
         return result
     }
@@ -199,30 +207,43 @@ public struct SamplingState: Sendable {
         public var closedIDs: [UUID]
         public var sample: TrafficSample
         public var processBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)]
+        /// Süreç başına paket farkları.
+        public var processPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
     }
 
     /// Yalnızca süreç bayt sayaçlarını uygular (soketlere dokunmaz). `deltas` true ise değerler fark, false ise toplamdır.
     public mutating func applyBytes(_ bytes: [SamplingParsers.ProcessBytes], deltas: Bool, now: Date = Date()) -> Update {
-        var totalIn: Int64 = 0, totalOut: Int64 = 0
+        var totalIn: Int64 = 0, totalOut: Int64 = 0, packetsIn: Int64 = 0, packetsOut: Int64 = 0
         var perProcess: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
+        var perProcessPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
         var nextBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
         for entry in bytes {
             nextBytes[entry.pid] = entry
-            let deltaIn: Int64, deltaOut: Int64
+            let deltaIn: Int64, deltaOut: Int64, deltaPacketsIn: Int64, deltaPacketsOut: Int64
             if deltas {
                 deltaIn = max(0, entry.bytesIn)
                 deltaOut = max(0, entry.bytesOut)
+                deltaPacketsIn = max(0, entry.packetsIn)
+                deltaPacketsOut = max(0, entry.packetsOut)
             } else {
                 guard let previous = previousBytes[entry.pid] else { continue }
                 deltaIn = max(0, entry.bytesIn - previous.bytesIn)
                 deltaOut = max(0, entry.bytesOut - previous.bytesOut)
+                deltaPacketsIn = max(0, entry.packetsIn - previous.packetsIn)
+                deltaPacketsOut = max(0, entry.packetsOut - previous.packetsOut)
             }
             totalIn += deltaIn
             totalOut += deltaOut
+            packetsIn += deltaPacketsIn
+            packetsOut += deltaPacketsOut
             if deltaIn > 0 || deltaOut > 0 { perProcess[entry.pid] = (deltaIn, deltaOut) }
+            if deltaPacketsIn > 0 || deltaPacketsOut > 0 { perProcessPackets[entry.pid] = (deltaPacketsIn, deltaPacketsOut) }
         }
         previousBytes = nextBytes
-        return Update(records: [], closedIDs: [], sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut), processBytes: perProcess)
+        return Update(
+            records: [], closedIDs: [], sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut, packetsIn: packetsIn, packetsOut: packetsOut),
+            processBytes: perProcess, processPackets: perProcessPackets
+        )
     }
 
     public mutating func apply(
@@ -259,7 +280,7 @@ public struct SamplingState: Sendable {
         let closed = socketIDs.filter { nextSocketIDs[$0.key] == nil }.map(\.value)
         socketIDs = nextSocketIDs
         let bytesUpdate = applyBytes(bytes, deltas: false, now: now)
-        return Update(records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes)
+        return Update(records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes, processPackets: bytesUpdate.processPackets)
     }
 }
 
@@ -283,7 +304,7 @@ public final class NettopStream: @unchecked Sendable {
     public init(interval: Int = 2, onSample: @escaping @Sendable ([SamplingParsers.ProcessBytes]) -> Void) {
         self.onSample = onSample
         process.executableURL = Self.executable
-        process.arguments = ["-P", "-L", "0", "-x", "-d", "-s", String(max(1, interval)), "-J", "bytes_in,bytes_out"]
+        process.arguments = ["-P", "-L", "0", "-x", "-d", "-s", String(max(1, interval)), "-J", "bytes_in,bytes_out,packets_in,packets_out"]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice

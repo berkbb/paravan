@@ -184,3 +184,26 @@ import Testing
         #expect(payload == ["app": "Paravan", "title": "Hi", "message": "There", "date": "1970-01-01T00:00:00Z"])
     }
 }
+
+@Suite struct PacketCountTests {
+    @Test func nettopPacketColumnsAreReadInAnyOrder() {
+        let rows = SamplingParsers.parseNettop(",packets_in,bytes_in,packets_out,bytes_out,\napsd.425,250,26487,312,162660,\n")
+        #expect(rows.first.map { [$0.packetsIn, $0.bytesIn, $0.packetsOut, $0.bytesOut] } == [250, 26487, 312, 162660])
+        let legacy = SamplingParsers.parseNettop(",bytes_in,bytes_out,\napsd.425,10,20,\n")
+        #expect(legacy.first?.packetsIn == 0 && legacy.first?.bytesOut == 20)
+    }
+
+    @Test func packetsReachSamplesAndOldHistoryStillDecodes() throws {
+        var state = SamplingState()
+        let update = state.applyBytes([SamplingParsers.ProcessBytes(pid: 1, name: "a", bytesIn: 100, bytesOut: 50, packetsIn: 4, packetsOut: 2)], deltas: true)
+        #expect(update.sample.packetsIn == 4 && update.processPackets[1]?.packetsOut == 2)
+        var history = TrafficHistory()
+        history.accumulate(update.sample, bucket: 60)
+        history.accumulate(update.sample, bucket: 60)
+        #expect(history.samples.last?.packetsIn == 8)
+        let old = try JSONDecoder().decode(TrafficSample.self, from: Data(#"{"date":0,"bytesIn":1,"bytesOut":2}"#.utf8))
+        #expect(old.packetsIn == 0 && old.bytesOut == 2)
+        let encoded = try JSONEncoder().encode(TrafficSample(date: Date(timeIntervalSince1970: 0), bytesIn: 1, bytesOut: 2))
+        #expect(String(decoding: encoded, as: UTF8.self).contains("packets") == false)
+    }
+}

@@ -151,8 +151,8 @@ struct MonitorView: View {
             Divider()
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    RatePill(rate: model.currentRates.outbound, outbound: true)
-                    RatePill(rate: model.currentRates.inbound, outbound: false)
+                    RatePill(rate: model.currentRates.outbound, outbound: true, packets: model.currentPacketRates.outbound)
+                    RatePill(rate: model.currentRates.inbound, outbound: false, packets: model.currentPacketRates.inbound)
                 }
                 TrafficGraphView(history: model.traffic, window: 600, buckets: 60, colored: settings.monitorColoredGraph)
                     .frame(height: 70)
@@ -378,6 +378,9 @@ struct MonitorSummaryView: View {
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
+                if record.packetsIn > 0 || record.packetsOut > 0 {
+                    row(settings.t(.inspectorPackets), settings.t(.packetsSentReceived, settings.integer(Int(clamping: record.packetsOut)), settings.integer(Int(clamping: record.packetsIn))))
+                }
                 row(settings.t(.inspectorStarted), settings.date(record.startedAt))
                 if let ended = record.endedAt { row(settings.t(.inspectorEnded), settings.date(ended)) }
                 row(settings.t(.inspectorPID), String(record.pid))
