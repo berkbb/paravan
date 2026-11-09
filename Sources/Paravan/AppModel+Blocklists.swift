@@ -40,8 +40,30 @@ extension AppModel {
     func setBlocklistEnabled(_ enabled: Bool, _ id: UUID) {
         guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
         blocklists[index].isEnabled = enabled
-        for ruleIndex in rules.indices where rules[ruleIndex].groupID == id { rules[ruleIndex].isEnabled = enabled }
+        // Kullanıcının kapattığı girdiler liste açılınca da kapalı kalır.
+        let disabled = Set(blocklists[index].disabledEntries)
+        for ruleIndex in rules.indices where rules[ruleIndex].groupID == id {
+            rules[ruleIndex].isEnabled = enabled && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
+        }
         documentChanged()
+    }
+
+    /// Engel listesi girdisi açıldı ya da kapatıldı (yanlış alarm): girdi, onu içeren bütün listelerde aynı duruma
+    /// gelir ve listelerin kapatılanlar listesine yazılır; güncellemeler bunu bozmaz.
+    func setBlocklistEntries(_ keys: Set<String>, enabled: Bool) {
+        guard !keys.isEmpty else { return }
+        for index in blocklists.indices {
+            var disabled = Set(blocklists[index].disabledEntries)
+            let owned = Set(rules.filter { $0.groupID == blocklists[index].id }.compactMap(Blocklist.entryKey(of:))).intersection(keys)
+            guard !owned.isEmpty else { continue }
+            if enabled { disabled.subtract(owned) } else { disabled.formUnion(owned) }
+            blocklists[index].disabledEntries = disabled.sorted()
+            let listEnabled = blocklists[index].isEnabled
+            for ruleIndex in rules.indices where rules[ruleIndex].groupID == blocklists[index].id {
+                guard let key = Blocklist.entryKey(of: rules[ruleIndex]), owned.contains(key) else { continue }
+                rules[ruleIndex].isEnabled = enabled && listEnabled
+            }
+        }
     }
 
     func setBlocklistInterval(_ interval: Blocklist.UpdateInterval, _ id: UUID) {
@@ -64,6 +86,12 @@ extension AppModel {
             guard data.count < 64 << 20 else { throw URLError(.dataLengthExceedsMaximum) }
             let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: blocklist.format)
             let approved = !settings.markBlocklistEntriesUnapproved
+            // Önceki sürümlerde liste açıkken tek tek kapatılmış girdiler de kapatılanlar listesine geçer.
+            if let index = blocklists.firstIndex(where: { $0.id == id }), blocklists[index].isEnabled {
+                let legacy = rules.filter { $0.groupID == id && !$0.isEnabled }.compactMap(Blocklist.entryKey(of:))
+                blocklists[index].disabledEntries = Set(blocklists[index].disabledEntries).union(legacy).sorted()
+            }
+            let blocklist = blocklists.first(where: { $0.id == id }) ?? blocklist
             let fresh: [Rule]
             if result.format == .paravanRules {
                 fresh = result.rules.map { rule in
@@ -76,11 +104,7 @@ extension AppModel {
                     return rule
                 }
             } else {
-                fresh = BlocklistParser.rules(for: result.domains, blocklist: blocklist, approved: approved).map { rule in
-                    var rule = rule
-                    rule.isEnabled = blocklist.isEnabled
-                    return rule
-                }
+                fresh = BlocklistParser.rules(for: result, blocklist: blocklist, approved: approved)
             }
             let previousCount = rules.filter { $0.groupID == id }.count
             RuleOperations.replaceGroup(id, with: fresh, in: &rules)
