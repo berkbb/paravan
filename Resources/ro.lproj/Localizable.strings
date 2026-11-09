@@ -887,3 +887,4 @@
 "networksEmpty" = "Încă nu există rețele. Rețelele apar aici după ce comutarea automată a profilurilor le-a văzut.";
 "profileOperationMode" = "Mod de funcționare";
 "profileModeUnchanged" = "Nu modifica";
+"backupsShow" = "Afișează copiile de rezervă automate";

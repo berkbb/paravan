@@ -887,3 +887,4 @@
 "networksEmpty" = "Henüz ağ yok. Otomatik profil değişimi ağları gördükçe burada listelenir.";
 "profileOperationMode" = "Çalışma kipi";
 "profileModeUnchanged" = "Değiştirme";
+"backupsShow" = "Otomatik Yedekleri Göster";

@@ -887,3 +887,4 @@
 "networksEmpty" = "No networks yet. Networks appear here once automatic profile switching has seen them.";
 "profileOperationMode" = "Operation mode";
 "profileModeUnchanged" = "Leave unchanged";
+"backupsShow" = "Show Automatic Backups";

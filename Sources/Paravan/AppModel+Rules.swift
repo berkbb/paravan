@@ -402,7 +402,31 @@ extension AppModel {
         }
     }
 
+    /// Otomatik yedeklerin klasörü (kural belgesinin yanında).
+    var backupStore: BackupStore { BackupStore(directory: store.fileURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)) }
+
+    /// Günde bir yedek (açılışta ve günlük olarak denetlenir).
+    func backupIfDue() {
+        do {
+            if let url = try backupStore.backupIfDue(document) { log.info(.rules, "Daily backup written", detail: url.lastPathComponent) }
+        } catch {
+            log.warning(.rules, "Daily backup failed", detail: error.localizedDescription)
+        }
+    }
+
+    func revealBackups() {
+        try? FileManager.default.createDirectory(at: backupStore.directory, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(backupStore.directory)
+    }
+
     func restore(_ imported: RuleDocument) {
+        // Geri yüklemeden önce şimdiki durum yedeklenir: geri yükleme geri alınabilir.
+        do {
+            let url = try backupStore.write(document, prefix: "before-restore")
+            log.info(.rules, "Backup written before restore", detail: url.lastPathComponent)
+        } catch {
+            log.warning(.rules, "Backup before restore failed", detail: error.localizedDescription)
+        }
         rules = imported.rules
         profiles = imported.profiles
         blocklists = imported.blocklists
@@ -443,9 +467,12 @@ extension AppModel {
         }
         pruneTask?.cancel()
         pruneTask = Task { [weak self] in
+            var minutes = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 self?.pruneExpiredRules()
+                minutes += 1
+                if minutes % 60 == 0 { self?.backupIfDue() }
             }
         }
     }

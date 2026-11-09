@@ -180,6 +180,7 @@ final class AppModel {
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()
+        backupIfDue()
         if !settings.setupCompleted {
             // İlk açılış: önce sihirbaz; güncelleme izni sihirbaz bitince sorulur.
             showSetupWizard = true

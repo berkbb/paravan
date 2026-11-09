@@ -261,3 +261,19 @@ import Testing
         #expect(decoded.disabledEntries.isEmpty && decoded.entryCount == 3)
     }
 }
+
+@Suite struct BackupStoreTests {
+    @Test func dailyBackupsAreWrittenOnceAndPruned() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-backups-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = BackupStore(directory: folder, keep: 2)
+        let document = RuleDocument(rules: FactoryRules.all)
+        #expect(try store.backupIfDue(document) != nil)
+        #expect(try store.backupIfDue(document) == nil)
+        try store.write(document, prefix: "before-restore", now: Date().addingTimeInterval(1))
+        try store.write(document, prefix: "before-restore", now: Date().addingTimeInterval(2))
+        #expect(store.backups().count == 2)
+        let restored = try RuleDocument.decode(Data(contentsOf: try #require(store.backups().first)))
+        #expect(restored.rules == FactoryRules.all)
+    }
+}

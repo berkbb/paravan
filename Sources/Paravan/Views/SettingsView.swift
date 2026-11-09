@@ -592,6 +592,7 @@ private struct SecuritySettingsView: View {
                         Button(settings.t(.menuExportBackup)) { model.exportBackup() }
                         Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
                         Button(settings.t(.factoryResetAction), role: .destructive) { model.requestFactoryReset() }
+                        Button(settings.t(.backupsShow)) { model.revealBackups() }
                     }
                 }
             }
