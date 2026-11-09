@@ -399,6 +399,18 @@ extension AppModel {
         guard requireEditing() else { return }
         do {
             let data = try Data(contentsOf: url)
+            // Başka güvenlik duvarlarının JSON kural grubu: süreç yollarının imzası bu Mac'te okunur.
+            if let group = RuleGroupFile.parse(data, identify: { path in
+                CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
+            }) {
+                var merged = rules
+                let added = RuleOperations.merge(group.rules, into: &merged, approved: !settings.markNewRulesUnapproved)
+                rules = merged
+                documentChanged()
+                showToast(group.skipped > 0 ? t(.toastImportedSkipped, added, group.skipped) : t(.toastImported, added))
+                log.info(.rules, "Imported \(added) rules from a rule group file (\(group.skipped) not converted)")
+                return
+            }
             let imported = try RuleDocument.decode(data)
             if url.pathExtension.lowercased() == RuleDocument.backupExtension {
                 alert = AlertItem(

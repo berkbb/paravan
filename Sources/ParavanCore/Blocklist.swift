@@ -126,6 +126,10 @@ public enum BlocklistParser {
         let resolved = format == .automatic ? detect(text) : format
         switch resolved {
         case .paravanRules:
+            // Başka güvenlik duvarlarının kural grubu biçimi (süreçler yol olarak; imza okunmaz).
+            if let group = RuleGroupFile.parse(Data(text.utf8)) {
+                return Result(format: .paravanRules, domains: [], rules: group.rules, skippedLines: group.skipped)
+            }
             let rules = (try? RuleDocument.decode(Data(text.utf8)))?.rules ?? []
             return Result(format: .paravanRules, domains: [], rules: rules, skippedLines: rules.isEmpty ? 1 : 0)
         case .hosts, .domains, .adblock, .automatic:

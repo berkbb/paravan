@@ -950,3 +950,4 @@
 "ccWindowTitle" = "Denetim Merkezi";
 "ccFocus" = "Odak: bir tepeye kimin yol açtığını görmek için grafiğin üzerine gelin (⌘ 30 sn, ⌥ 50 sn, ⌥⌘ 5 dk); izleyicide incelemek için tıklayın.";
 "ccFocusTitle" = "Seçilen Aralıktaki Trafik";
+"toastImportedSkipped" = "%1$ld kural içe aktarıldı; %2$ld kural çevrilemedi.";

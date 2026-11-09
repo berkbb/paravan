@@ -950,3 +950,4 @@
 "ccWindowTitle" = "Centru de control";
 "ccFocus" = "Focalizare: treceți peste grafic pentru a vedea cine a cauzat un vârf (⌘ 30 s, ⌥ 50 s, ⌥⌘ 5 min); faceți clic pentru a-l analiza în monitor.";
 "ccFocusTitle" = "Traficul din intervalul selectat";
+"toastImportedSkipped" = "Au fost importate %1$ld reguli; %2$ld nu au putut fi convertite.";
