@@ -333,6 +333,98 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.settings.pfEnabled)
     }
 
+    @Test func mapLinesAndMarkersAreHitTested() {
+        typealias Route = MapMonitorView.Route
+        let routes = [
+            Route(id: "a", points: [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)], marker: CGPoint(x: 100, y: 0), radius: 10),
+            Route(id: "b", points: [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 100)], marker: CGPoint(x: 0, y: 100), radius: 10),
+            // 180. boylamda sarılan hat: ekran boyu sıçrama hat sayılmaz.
+            Route(id: "c", points: [CGPoint(x: -500, y: 50), CGPoint(x: 500, y: 50)], marker: CGPoint(x: 500, y: 50), radius: 10),
+        ]
+        #expect(MapMonitorView.hitTest(CGPoint(x: 50, y: 5), routes: routes) == "a")
+        #expect(MapMonitorView.hitTest(CGPoint(x: 4, y: 60), routes: routes) == "b")
+        #expect(MapMonitorView.hitTest(CGPoint(x: 103, y: 3), routes: routes) == "a")
+        #expect(MapMonitorView.hitTest(CGPoint(x: 50, y: 50), routes: routes) == nil)
+        #expect(MapMonitorView.segmentDistance(CGPoint(x: 5, y: 5), CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 0)) == hypot(5, 5))
+    }
+
+    @Test func routeDetailGroupsAppsAndServers() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var first = sampleRecord("Safari", signing: "test.safari")
+        first.bytesIn = 100
+        first.endedAt = Date()
+        var second = sampleRecord("Safari", signing: "test.safari")
+        second.bytesIn = 50
+        var mail = sampleRecord("Mail", signing: "test.mail")
+        mail.outcome = .denied
+        let apps = MapRouteDetail.apps(for: [first, second, mail])
+        #expect(apps.map(\.process.displayName) == ["Safari", "Mail"])
+        #expect(apps[0].lines.count == 1 && apps[0].lines[0].count == 2 && apps[0].lines[0].bytesIn == 150 && apps[0].lines[0].open)
+        #expect(apps[1].lines[0].denied)
+        let node = MapMonitorView.Node(id: "TR", location: MapLocation(key: "TR", country: "TR", city: nil, region: "", coordinate: Countries.Coordinate(latitude: 39.9, longitude: 32.8)), bytes: 150, connections: 3)
+        let view = NSHostingView(rootView: MapRouteDetail(node: node) {}.environment(model).environment(model.settings))
+        #expect(view.fittingSize.width <= 360 && view.fittingSize.height > 0)
+    }
+
+    @Test func disablingABlocklistEntrySticksAcrossListsAndToggles() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let a = Blocklist(name: "A", url: URL(string: "https://example.com/a")!)
+        let b = Blocklist(name: "B", url: URL(string: "https://example.com/b")!)
+        model.blocklists = [a, b]
+        model.rules += BlocklistParser.rules(for: BlocklistParser.parse("t.co\nads.example", format: .domains), blocklist: a, approved: true)
+        model.rules += BlocklistParser.rules(for: BlocklistParser.parse("t.co", format: .domains), blocklist: b, approved: true)
+        let entry = try #require(model.rules.first { $0.groupID == a.id && $0.remote == .domain("t.co") })
+        model.setEnabled(false, for: [entry.id])
+        #expect(model.rules.filter { $0.remote == .domain("t.co") }.allSatisfy { !$0.isEnabled })
+        #expect(model.blocklists.allSatisfy { $0.disabledEntries == ["t.co"] })
+        model.setBlocklistEnabled(false, a.id)
+        model.setBlocklistEnabled(true, a.id)
+        #expect(model.rules.first { $0.groupID == a.id && $0.remote == .domain("t.co") }?.isEnabled == false)
+        #expect(model.rules.first { $0.groupID == a.id && $0.remote == .domain("ads.example") }?.isEnabled == true)
+        model.setEnabled(true, for: [entry.id])
+        #expect(model.blocklists.allSatisfy { $0.disabledEntries.isEmpty })
+    }
+
+    @Test func resolvedPendingFlowsCloseTheirAlerts() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let flow = FlowDescriptor(process: sampleRecord("App").process, pid: 3, direction: .outgoing, ipProtocol: .tcp, remoteAddress: "203.0.113.4", remotePort: 443)
+        model.flowNeedsDecision(flow)
+        #expect(model.pendingFlows.count == 1)
+        var record = ConnectionRecord(flow: flow, outcome: .allowed, ruleID: UUID())
+        record.decidedByRule = true
+        model.handle([.connection(record)])
+        #expect(model.pendingFlows.isEmpty)
+        #expect(model.connections.records.first { $0.id == flow.id }?.outcome == .allowed)
+    }
+
+    @Test func lockedEditingLetsAlertsCreateOnlyTemporaryRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.lockEditing()
+        #expect(!model.canEdit)
+        let flow = FlowDescriptor(process: sampleRecord("App").process, pid: 3, direction: .outgoing, ipProtocol: .tcp, remoteHost: "api.example.com", remoteAddress: "203.0.113.4", remotePort: 443)
+        model.pendingFlows = [flow]
+        model.decide(flow, action: .allow, template: RuleTemplate(remoteScope: .domain, lifetime: .forever), once: false)
+        #expect(model.rules.last?.lifetime == .untilQuit)
+        let settingsView = NSHostingView(rootView: SettingsView().environment(model).environment(model.settings))
+        #expect(settingsView.fittingSize.width.isFinite)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

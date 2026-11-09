@@ -47,6 +47,15 @@ struct MapMonitorView: View {
                     map(nodes: nodes, home: home, pulses: pulses(nodes: nodes, home: home, date: frame.date))
                     legend(nodes: nodes)
                 }
+                .overlay(alignment: .topTrailing) {
+                    // Seçili yer: hangi uygulama oraya neyle bağlanıyor.
+                    if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
+                        MapRouteDetail(node: node) { selectedNode = nil }
+                            .padding(12)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(duration: 0.3), value: selectedNode)
             }
         }
         .overlay {
@@ -69,16 +78,25 @@ struct MapMonitorView: View {
 
     private func map(nodes: [Node], home: CLLocationCoordinate2D, pulses: [Pulse]) -> some View {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
-        return Map(position: $position, selection: $selectedNode) {
+        return MapReader { proxy in
+        Map(position: $position) {
             ForEach(nodes) { node in
                 let tint = node.incoming ? Theme.inbound : Theme.outbound
+                let isSelected = selectedNode == node.id
+                // Bir yer seçiliyken öteki hatlar soluklaşır, seçili hat kalınlaşır.
+                let dimmed = selectedNode != nil && !isSelected
                 MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
-                    .stroke(tint.opacity(node.active ? 0.95 : 0.4), style: StrokeStyle(lineWidth: node.active ? 2.5 : 1.2, lineCap: .round))
+                    .stroke(
+                        isSelected ? Color.white : tint.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.4),
+                        style: StrokeStyle(lineWidth: isSelected ? 4 : node.active ? 2.5 : 1.2, lineCap: .round)
+                    )
                 Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
-                    NodeMarker(node: node, size: size(for: node.bytes, peak: peak))
+                    NodeMarker(node: node, size: size(for: node.bytes, peak: peak), selected: isSelected)
+                        .opacity(dimmed ? 0.55 : 1)
+                        .onTapGesture { selectedNode = isSelected ? nil : node.id }
                         .accessibilityLabel(model.mapTitle(node.location))
+                        .accessibilityAddTraits(.isButton)
                 }
-                .tag(node.id)
             }
             ForEach(pulses) { pulse in
                 Annotation(coordinate: pulse.coordinate) {
@@ -107,6 +125,49 @@ struct MapMonitorView: View {
             MapZoomStepper()
             MapCompass()
         }
+        // Hatlar (MapPolyline) kendi başına tıklanamaz: tıklanan nokta ekranda en yakın hatta ya da düğüme eşlenir.
+        .onTapGesture(coordinateSpace: .local) { point in
+            let routes = nodes.compactMap { node -> Route? in
+                let points = Self.arc(from: home, to: node.coordinate).compactMap { proxy.convert($0, to: .local) }
+                guard let marker = proxy.convert(node.coordinate, to: .local), points.count > 1 else { return nil }
+                return Route(id: node.id, points: points, marker: marker, radius: size(for: node.bytes, peak: peak) / 2)
+            }
+            selectedNode = Self.hitTest(point, routes: routes)
+        }
+        }
+    }
+
+    /// Ekrandaki hat: kavis noktaları ve düğüm işaretinin merkezi.
+    struct Route {
+        let id: String
+        let points: [CGPoint]
+        let marker: CGPoint
+        let radius: CGFloat
+    }
+
+    /// Önce düğüm işaretleri (yarıçap + 4 pt), sonra hatlar (`tolerance` pt) denenir; en yakını kazanır. Haritanın
+    /// 180. boylamdan sarılmasıyla oluşan ekran boyu sıçramalar hat sayılmaz.
+    static func hitTest(_ point: CGPoint, routes: [Route], tolerance: CGFloat = 8) -> String? {
+        func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+        if let marker = routes.map({ ($0.id, distance(point, $0.marker) - $0.radius) }).filter({ $0.1 <= 4 }).min(by: { $0.1 < $1.1 }) {
+            return marker.0
+        }
+        var best: (id: String, distance: CGFloat)?
+        for route in routes {
+            for (a, b) in zip(route.points, route.points.dropFirst()) where distance(a, b) < 400 {
+                let d = segmentDistance(point, a, b)
+                if d <= tolerance, d < (best?.distance ?? .infinity) { best = (route.id, d) }
+            }
+        }
+        return best?.id
+    }
+
+    static func segmentDistance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let lengthSquared = dx * dx + dy * dy
+        guard lengthSquared > 0 else { return hypot(p.x - a.x, p.y - a.y) }
+        let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared))
+        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 
     /// Görünen bağlantılar yere göre toplanır.
@@ -202,6 +263,7 @@ struct MapMonitorView: View {
 private struct NodeMarker: View {
     let node: MapMonitorView.Node
     let size: CGFloat
+    var selected = false
     @State private var ripple = false
 
     var body: some View {
@@ -218,8 +280,8 @@ private struct NodeMarker: View {
             Circle()
                 .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
                 .frame(width: size, height: size)
-                .overlay(Circle().strokeBorder(node.active ? Theme.allow : Color.clear, lineWidth: 2))
-                .shadow(radius: 3)
+                .overlay(Circle().strokeBorder(selected ? Color.accentColor : node.active ? Theme.allow : Color.clear, lineWidth: selected ? 3 : 2))
+                .shadow(radius: selected ? 6 : 3)
             Text(Countries.flag(node.location.country)).font(.system(size: 11))
         }
         .accessibilityHidden(true)
@@ -247,5 +309,173 @@ struct ChartMonitorView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(16)
+    }
+}
+
+/// Seçili yerin ayrıntısı: oraya bağlanan uygulamalar ve her birinin sunucuları (yön, protokol ve bağlantı noktası,
+/// durum, trafik). Satırlardan kural oluşturulabilir.
+struct MapRouteDetail: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let node: MapMonitorView.Node
+    let close: () -> Void
+
+    /// Aynı süreç, sunucu, bağlantı noktası ve yöndeki bağlantılar tek satırda toplanır.
+    struct Line: Identifiable {
+        let id: String
+        var sample: ConnectionRecord
+        var count = 0
+        var bytesIn: Int64 = 0
+        var bytesOut: Int64 = 0
+        var open = false
+        var denied = false
+        var shadowDenied = false
+    }
+
+    struct App: Identifiable {
+        let id: String
+        let process: ProcessIdentity
+        var lines: [Line]
+        var bytes: Int64 { lines.reduce(0) { $0 + $1.bytesIn + $1.bytesOut } }
+    }
+
+    var body: some View {
+        let apps = Self.apps(for: model.visibleConnections.filter { model.mapLocation(for: $0.remoteAddress)?.key == node.id })
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(settings.t(.mapRouteTitle, Countries.flag(node.location.country) + " " + model.mapTitle(node.location)))
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(settings.t(.mapRouteSummary, apps.count, node.connections, settings.bytes(node.bytes)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                Button(action: close) {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .help(settings.t(.mapRouteClose))
+                .accessibilityLabel(settings.t(.mapRouteClose))
+            }
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(apps) { app in
+                        appSection(app)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 340)
+        .frame(maxHeight: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(radius: 8)
+        .accessibilityIdentifier("paravan.monitor.map.route")
+    }
+
+    private func appSection(_ app: App) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ProcessIcon(process: app.process, size: 22)
+                Text(model.processName(app.process)).font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(settings.bytes(app.bytes)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .contextMenu {
+                if let record = app.lines.first?.sample {
+                    Button(settings.t(.monitorAllowProcess)) { model.createRule(from: record, action: .allow, scope: .any) }
+                    Button(settings.t(.monitorDenyProcess)) { model.createRule(from: record, action: .deny, scope: .any) }
+                    if !app.process.path.isEmpty {
+                        Divider()
+                        Button(settings.t(.buttonShowInFinder)) { model.revealProcess(app.process) }
+                    }
+                }
+            }
+            ForEach(app.lines) { line in
+                lineRow(line)
+            }
+        }
+    }
+
+    private func lineRow(_ line: Line) -> some View {
+        let record = line.sample
+        return HStack(spacing: 6) {
+            Circle()
+                .fill(line.denied ? Theme.deny : line.shadowDenied ? Theme.shadow : line.open ? Theme.allow : Theme.allow.opacity(0.35))
+                .frame(width: 7, height: 7)
+                .accessibilityLabel(settings.t(line.denied ? .stateDenied : line.shadowDenied ? .stateShadowDenied : line.open ? .stateOpen : .stateClosed))
+            Image(systemName: record.direction == .incoming ? "arrow.down.left" : "arrow.up.right")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(record.direction == .incoming ? Theme.inbound : Theme.outbound)
+                .accessibilityLabel(settings.t(record.direction == .incoming ? .directionIncoming : .directionOutgoing))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(record.remoteDisplay).font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                HStack(spacing: 4) {
+                    Text(record.ipProtocol.shortName + (record.remotePort.map { " " + String($0) } ?? ""))
+                    if record.remoteHost != nil { Text(record.remoteAddress) }
+                    if line.count > 1 { Text(settings.t(.mapRouteRepeat, line.count)) }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(settings.bytes(line.bytesOut)).foregroundStyle(Theme.outbound)
+                Text(settings.bytes(line.bytesIn)).foregroundStyle(Theme.inbound)
+            }
+            .font(.caption2.monospacedDigit())
+        }
+        .padding(.leading, 30)
+        .contextMenu {
+            Menu(settings.t(.ruleAllow)) { scopeButtons(record, .allow) }
+            Menu(settings.t(.ruleDeny)) { scopeButtons(record, .deny) }
+        }
+    }
+
+    @ViewBuilder
+    private func scopeButtons(_ record: ConnectionRecord, _ action: RuleAction) -> some View {
+        Button(settings.t(.remoteDomain, record.domain)) { model.createRule(from: record, action: action, scope: .domain) }
+        if let host = record.remoteHost {
+            Button(settings.t(.remoteHost, host)) { model.createRule(from: record, action: action, scope: .host) }
+        }
+        Button(settings.t(.remoteAddress, record.remoteAddress)) { model.createRule(from: record, action: action, scope: .address) }
+    }
+
+    /// Kayıtlar süreçlere, süreç içinde sunucu + bağlantı noktası + yöne göre toplanır; en çok trafik yapan önce.
+    static func apps(for records: [ConnectionRecord]) -> [App] {
+        var apps: [String: App] = [:]
+        for record in records {
+            let appKey = record.process.matchKey
+            var app = apps[appKey] ?? App(id: appKey, process: record.process, lines: [])
+            let lineKey = record.remoteDisplay + "|" + (record.remotePort.map(String.init) ?? "") + "|" + record.direction.rawValue + "|" + record.ipProtocol.shortName
+            var index = app.lines.firstIndex { $0.id == lineKey }
+            if index == nil {
+                app.lines.append(Line(id: lineKey, sample: record))
+                index = app.lines.count - 1
+            }
+            if let index {
+                app.lines[index].count += 1
+                app.lines[index].bytesIn += record.bytesIn
+                app.lines[index].bytesOut += record.bytesOut
+                if record.isOpen { app.lines[index].open = true }
+                if record.outcome == .denied { app.lines[index].denied = true }
+                if record.shadowOutcome == .denied, record.outcome != .denied { app.lines[index].shadowDenied = true }
+                if record.startedAt > app.lines[index].sample.startedAt { app.lines[index].sample = record }
+            }
+            apps[appKey] = app
+        }
+        return apps.values
+            .map { app in
+                var app = app
+                app.lines.sort { ($0.bytesIn + $0.bytesOut, $0.count) > ($1.bytesIn + $1.bytesOut, $1.count) }
+                return app
+            }
+            .sorted { ($0.bytes, $0.lines.count) > ($1.bytes, $1.lines.count) }
     }
 }
