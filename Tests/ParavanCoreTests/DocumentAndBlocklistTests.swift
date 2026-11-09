@@ -56,7 +56,16 @@ import Testing
         let quit = Rule(process: identity("X"), action: .allow, lifetime: .untilQuit)
         #expect(RuleOperations.pruneExpired([quit], runningProcessKeys: []).isEmpty)
         #expect(RuleOperations.pruneExpired([quit], runningProcessKeys: [quit.process.matchKey]).count == 1)
-        #expect(RuleOperations.pruneSessionRules([quit, a]) == [a])
+        // Oturum kuralları yalnızca Mac son açıldığından önce oluşturulduysa gider (uygulama yeniden başlayınca kalır).
+        #expect(RuleOperations.pruneSessionRules([quit, a], bootTime: quit.createdAt.addingTimeInterval(1)) == [a])
+        #expect(RuleOperations.pruneSessionRules([quit, a], bootTime: quit.createdAt.addingTimeInterval(-1)) == [quit, a])
+        #expect(RuleOperations.pruneSessionRules([quit, a], bootTime: nil) == [a])
+        #expect(RuleOperations.pruneAtLogout([quit, a]) == [a])
+        // Süzgeç kipinde çalışan süreçler yolla verilir.
+        #expect(RuleOperations.pruneExpired([quit], runningPaths: []).isEmpty)
+        #expect(RuleOperations.pruneExpired([quit], runningPaths: [quit.process.path]).count == 1)
+        #expect(SystemClock.bootTime().map { $0 < Date() } == true)
+        #expect(!SystemClock.runningExecutablePaths().isEmpty)
         RuleOperations.recordUse(of: a.id, in: &rules)
         #expect(rules[0].useCount == 1 && rules[0].lastUsedAt != nil)
     }
@@ -207,5 +216,48 @@ import Testing
         #expect(first.sample.bytesIn == 10 && first.sample.bytesOut == 5 && first.processBytes[1]?.bytesIn == 10)
         let cumulative = state.applyBytes([.init(pid: 1, name: "x", bytesIn: 40, bytesOut: 9)], deltas: false)
         #expect(cumulative.sample.bytesIn == 30 && cumulative.sample.bytesOut == 4)
+    }
+}
+
+@Suite struct BlocklistEntryStateTests {
+    let list = Blocklist(name: "Test", url: URL(string: "https://example.com/list.txt")!)
+
+    @Test func hostsAreExactAndAddressesBecomeAddressRules() {
+        let hosts = BlocklistParser.parse("0.0.0.0 ads.example.com\n0.0.0.0 cdn.tracker.net", format: .hosts)
+        let hostRules = BlocklistParser.rules(for: hosts, blocklist: list, approved: true)
+        #expect(hostRules.map(\.remote) == [.host("ads.example.com"), .host("cdn.tracker.net")])
+        let engine = RuleEngine()
+        // Tam ana makine: alt alan adı engellenmez.
+        #expect(!engine.matches(hostRules[0], flow(host: "img.ads.example.com")))
+        #expect(engine.matches(hostRules[0], flow(host: "ads.example.com")))
+        let mixed = BlocklistParser.parse("bad.example\n203.0.113.9\n198.51.100.0/24\n0.0.0.0\n2001:db8::1", format: .domains)
+        #expect(mixed.domains == ["bad.example"])
+        #expect(mixed.addresses == ["203.0.113.9", "198.51.100.0/24", "2001:db8::1"])
+        let rules = BlocklistParser.rules(for: mixed, blocklist: list, approved: true)
+        #expect(rules.map(\.remote) == [.domain("bad.example"), .address("203.0.113.9"), .addressRange("198.51.100.0/24"), .address("2001:db8::1")])
+        #expect(engine.matches(rules[2], flow(host: nil, address: "198.51.100.77")))
+    }
+
+    @Test func refreshKeepsUsageAndUserDisabledEntries() {
+        var disabledList = list
+        disabledList.disabledEntries = ["t.co"]
+        let first = BlocklistParser.rules(for: BlocklistParser.parse("t.co\nads.example", format: .domains), blocklist: disabledList, approved: false)
+        #expect(first.first { $0.remote == .domain("t.co") }?.isEnabled == false)
+        var rules = first
+        rules[1].useCount = 7
+        rules[1].isApproved = true
+        let originalID = rules[1].id
+        let fresh = BlocklistParser.rules(for: BlocklistParser.parse("t.co\nads.example\nnew.example", format: .domains), blocklist: disabledList, approved: false)
+        RuleOperations.replaceGroup(list.id, with: fresh, in: &rules)
+        let kept = rules.first { $0.remote == .domain("ads.example") }
+        #expect(kept?.useCount == 7 && kept?.isApproved == true && kept?.id == originalID)
+        #expect(rules.first { $0.remote == .domain("t.co") }?.isEnabled == false)
+        #expect(rules.count == 3)
+    }
+
+    @Test func olderBlocklistsDecodeWithoutDisabledEntries() throws {
+        let json = Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","url":"https://example.com/a","format":"hosts","updateInterval":"weekly","isEnabled":true,"entryCount":3,"isRuleGroup":false,"isBuiltin":false}"#.utf8)
+        let decoded = try RuleDocument.decoder().decode(Blocklist.self, from: json)
+        #expect(decoded.disabledEntries.isEmpty && decoded.entryCount == 3)
     }
 }

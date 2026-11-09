@@ -173,13 +173,7 @@ public enum PacketFilter {
     }
 
     /// Mac'in son açılış anı (pf durumu bu andan önce uygulandıysa artık yoktur).
-    public static func bootTime() -> Date? {
-        var time = timeval()
-        var size = MemoryLayout<timeval>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
-        guard sysctl(&mib, 2, &time, &size, nil, 0) == 0 else { return nil }
-        return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000)
-    }
+    public static func bootTime() -> Date? { SystemClock.bootTime() }
 
     /// Adın IPv4 ve IPv6 adresleri (`getaddrinfo`; ağ yoksa boş).
     public static func systemResolve(_ name: String) -> [String] {

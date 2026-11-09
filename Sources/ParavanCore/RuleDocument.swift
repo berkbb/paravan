@@ -112,17 +112,32 @@ public struct RuleStore: Sendable {
 
 /// Kural listesi üzerinde yapılan toplu işlemler (saf fonksiyonlar; test edilebilir).
 public enum RuleOperations {
-    /// Süresi dolan ve "süreç kapanınca" biten kuralları kaldırır.
-    public static func pruneExpired(_ rules: [Rule], now: Date = Date(), runningProcessKeys: Set<String>? = nil) -> [Rule] {
+    /// Süresi dolan ve "süreç kapanınca" biten kuralları kaldırır. Çalışan süreçler eşleme anahtarıyla
+    /// (`runningProcessKeys`) ya da yürütülebilir dosya yoluyla (`runningPaths`) verilebilir; ikisi de nil ise
+    /// "süreç kapanınca" kurallarına dokunulmaz.
+    public static func pruneExpired(_ rules: [Rule], now: Date = Date(), runningProcessKeys: Set<String>? = nil, runningPaths: Set<String>? = nil) -> [Rule] {
         rules.filter { rule in
             if rule.isExpired(at: now) { return false }
-            if rule.lifetime == .untilQuit, let running = runningProcessKeys, !running.contains(rule.process.matchKey) { return false }
+            guard rule.lifetime == .untilQuit else { return true }
+            if let running = runningProcessKeys, !running.contains(rule.process.matchKey) { return false }
+            if let paths = runningPaths, !rule.process.path.isEmpty, !paths.contains(rule.process.path) { return false }
             return true
         }
     }
 
-    /// Uzantı yeniden başladığında "yeniden başlatılana dek" ve "süreç kapanınca" kuralları gider.
-    public static func pruneSessionRules(_ rules: [Rule]) -> [Rule] {
+    /// Oturum kuralları ("yeniden başlatılana dek", "süreç kapanınca"): Mac son açıldığından önce oluşturulanlar gider.
+    /// Açılış anı bilinmiyorsa (ya da `bootTime` verilmezse) hepsi gider. Uygulamanın ya da uzantının yeniden
+    /// başlaması bu kuralları silmez.
+    public static func pruneSessionRules(_ rules: [Rule], bootTime: Date? = SystemClock.bootTime()) -> [Rule] {
+        rules.filter { rule in
+            guard rule.lifetime == .untilRestart || rule.lifetime == .untilQuit else { return true }
+            guard let bootTime else { return false }
+            return rule.createdAt >= bootTime
+        }
+    }
+
+    /// Oturum kapanıyor: "yeniden başlatılana (ya da oturum kapanana) dek" ve "süreç kapanınca" kuralları gider.
+    public static func pruneAtLogout(_ rules: [Rule]) -> [Rule] {
         rules.filter { $0.lifetime != .untilRestart && $0.lifetime != .untilQuit }
     }
 
@@ -146,13 +161,22 @@ public enum RuleOperations {
         return added
     }
 
-    /// Bir engel listesinin kurallarını yeniden yazar: eskiler silinir, yeniler eklenir; kullanıcı onayı korunur.
+    /// Bir engel listesinin kurallarını yeniden yazar: eskiler silinir, yeniler eklenir. Listede kalan girdilerin
+    /// kimliği, onayı, oluşturulma anı, kullanım sayacı, son kullanımı ve notu korunur (açık/kapalı durumunu yeni
+    /// kurallar getirir: liste durumu ve kullanıcının kapattığı girdiler).
     public static func replaceGroup(_ groupID: UUID, with fresh: [Rule], in rules: inout [Rule]) {
-        let previouslyApproved = Set(rules.filter { $0.groupID == groupID && $0.isApproved }.map(\.signature))
+        var previous: [Rule.Signature: Rule] = [:]
+        for rule in rules where rule.groupID == groupID { previous[rule.signature] = rule }
         rules.removeAll { $0.groupID == groupID }
         rules.append(contentsOf: fresh.map { rule in
             var rule = rule
-            if previouslyApproved.contains(rule.signature) { rule.isApproved = true }
+            guard let old = previous[rule.signature] else { return rule }
+            rule.id = old.id
+            rule.isApproved = rule.isApproved || old.isApproved
+            rule.createdAt = old.createdAt
+            rule.useCount = old.useCount
+            rule.lastUsedAt = old.lastUsedAt
+            if rule.notes.isEmpty { rule.notes = old.notes }
             return rule
         })
     }

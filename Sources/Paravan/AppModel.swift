@@ -40,6 +40,7 @@ final class AppModel {
     @ObservationIgnored let historyStore: HistoryStore
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var listeningTask: Task<Void, Never>?
+    @ObservationIgnored var sessionEndObserver: NSObjectProtocol?
     /// Kural bildirimi hız sınırı: "kural|alan" → son bildirim anı.
     @ObservationIgnored var ruleNotifiedAt: [String: Date] = [:]
     /// Gereksiz kural çözümlemesinin önbelleği; kurallar değişince (`rulesRevision`) yeniden hesaplanır.

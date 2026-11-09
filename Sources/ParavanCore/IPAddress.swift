@@ -75,11 +75,14 @@ public enum IPAddress {
         return (localRanges + extra).contains { $0.contains(value) }
     }
 
-    /// Yayın (255.255.255.255, x.x.x.255 sınırlı) ya da çoğa gönderim (224/4, ff00::/8) adresi mi?
+    /// Yayın ya da çoğa gönderim adresi mi? Sınırlı yayın (255.255.255.255), yerel ağlardaki alt ağ yayını (son
+    /// sekizlisi 255 olan özel adresler; ör. 192.168.1.255), IPv4 çoğa gönderim (224/4) ve IPv6 çoğa gönderim (ff00::/8).
+    /// Herkese açık adreslerde .255 geçerli bir ana makine olabileceğinden yayın sayılmaz.
     public static func isBroadcastOrMulticast(_ text: String) -> Bool {
         guard let value = parse(text) else { return false }
         if value.isIPv4 {
-            return value.bytes[0] >= 224 && value.bytes[0] <= 239 || value.bytes == [255, 255, 255, 255]
+            if value.bytes[0] >= 224 && value.bytes[0] <= 239 || value.bytes == [255, 255, 255, 255] { return true }
+            return value.bytes[3] == 255 && localRanges.contains { $0.contains(value) }
         }
         return value.bytes[0] == 0xFF
     }
