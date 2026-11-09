@@ -29,10 +29,21 @@ extension AppModel {
                 dnsSettings.matchDomains = []
                 manager.dnsSettings = dnsSettings
                 manager.localizedDescription = t(.appName)
-                // İstisnalar: bu alan adları sistem çözücüsüne bırakılır.
-                manager.onDemandRules = nil
+                // İstisnalar: bu alan adları (ve alt alan adları) şifreli sunucuya gitmez, ağın kendi çözücüsüne bırakılır.
+                // Apple'ın yöntemi: önce istisnalar için "asla bağlanma" değerlendirmesi, sonra geri kalan her şey için bağlan.
+                let exceptions = config.normalizedExceptions
+                if exceptions.isEmpty {
+                    manager.onDemandRules = nil
+                } else {
+                    let evaluate = NEOnDemandRuleEvaluateConnection()
+                    evaluate.connectionRules = [NEEvaluateConnectionRule(matchDomains: exceptions, andAction: .neverConnect)]
+                    evaluate.interfaceTypeMatch = .any
+                    let connect = NEOnDemandRuleConnect()
+                    connect.interfaceTypeMatch = .any
+                    manager.onDemandRules = [evaluate, connect]
+                }
                 try await manager.saveToPreferences()
-                log.info(.dns, "DNS encryption configured (\(config.transport.rawValue))", detail: config.endpointDescription)
+                log.info(.dns, "DNS encryption configured (\(config.transport.rawValue)), \(exceptions.count) exception(s)", detail: config.endpointDescription)
                 if !manager.isEnabled {
                     alert = AlertItem(title: t(.settingsDNSEncryption), message: t(.dnsNeedsSystemApproval), actionTitle: t(.extensionOpenSettings), action: { [weak self] in self?.openNetworkSettings() })
                 }

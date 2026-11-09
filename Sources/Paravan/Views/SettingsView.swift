@@ -53,6 +53,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
 /// Ayarlar penceresi: solda tonlu simgeli bölüm listesi, sağda başlık kartı ve gruplu form. Sekme çerçevesi yok.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var category: SettingsCategory = .general
 
@@ -89,11 +90,28 @@ struct SettingsView: View {
                 case .advanced: AdvancedSettingsView()
                 }
             }
+            // Düzenleme kilitliyken ayarlar değiştirilemez; kilit Güvenlik bölmesinden açılır.
+            .disabled(isLocked)
+            .overlay(alignment: .bottom) {
+                if isLocked {
+                    HStack(spacing: 10) {
+                        Label(settings.t(.settingsLockedBanner), systemImage: "lock.fill").font(.callout)
+                        Spacer()
+                        Button(settings.t(.securityUnlock)) { Task { await model.unlockEditing(untilQuit: false) } }
+                    }
+                    .padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(16)
+                    .accessibilityIdentifier("paravan.settings.locked")
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 940, height: 660)
         .accessibilityIdentifier("paravan.settings")
     }
+
+    private var isLocked: Bool { !model.canEdit && category != .security }
 }
 
 /// Bölme sarmalayıcısı: simgeli başlık kartı ve altında gruplu form.
@@ -528,6 +546,7 @@ private struct SecuritySettingsView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)
+                            .onChange(of: settings.securityVerifyServerNames) { model.pushConfiguration() }
                         Text(settings.t(.securityVerifyNamesNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {

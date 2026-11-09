@@ -66,6 +66,18 @@ public struct DNSEncryption: Codable, Equatable, Sendable {
         self.exceptions = exceptions
     }
 
+    /// Sisteme verilecek istisnalar: geçerli, küçük harfli, "*." öneki ve sondaki nokta atılmış, tekrarsız alan adları.
+    public var normalizedExceptions: [String] {
+        var seen: Set<String> = []
+        return exceptions.compactMap { raw in
+            var name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if name.hasPrefix("*.") { name.removeFirst(2) }
+            while name.hasSuffix(".") { name.removeLast() }
+            guard DomainName.isValid(name), seen.insert(name).inserted else { return nil }
+            return name
+        }
+    }
+
     public var provider: Provider? {
         if providerID == Self.customProviderID {
             let addresses = customAddresses.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" }).map(String.init)

@@ -183,6 +183,9 @@ extension AppModel {
     func setEnabled(_ enabled: Bool, for ids: Set<UUID>) {
         guard requireEditing() else { return }
         for index in rules.indices where ids.contains(rules[index].id) { rules[index].isEnabled = enabled }
+        // Engel listesi girdileri: bütün listelerde aynı duruma gelir ve güncellemeden sonra da öyle kalır.
+        let entryKeys = Set(rules.filter { ids.contains($0.id) && $0.origin == .blocklist }.compactMap(Blocklist.entryKey(of:)))
+        setBlocklistEntries(entryKeys, enabled: enabled)
         documentChanged()
     }
 
@@ -382,8 +385,15 @@ extension AppModel {
 
     // MARK: - Süreli kurallar
 
-    /// Dakikada bir süresi dolan kurallar temizlenir.
+    /// Dakikada bir süresi dolan kurallar temizlenir; oturum kapanırken oturum kuralları da gider.
     func schedulePruning() {
+        if sessionEndObserver == nil {
+            sessionEndObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.endSession() }
+            }
+        }
         pruneTask?.cancel()
         pruneTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -393,10 +403,21 @@ extension AppModel {
         }
     }
 
-    func pruneExpiredRules() {
-        let running = Set(identityCache.values.map(\.matchKey))
+    /// Oturum kapanıyor ya da Mac kapanıyor/yeniden başlıyor: oturum kuralları silinir, uzantıya ve belgeye hemen yazılır.
+    func endSession() {
         let before = rules.count
-        rules = RuleOperations.pruneExpired(rules, runningProcessKeys: monitorMode == .sampling ? running : nil)
+        rules = RuleOperations.pruneAtLogout(rules)
+        guard rules.count != before else { return }
+        log.info(.rules, "Session ends; removed \(before - rules.count) session rule(s)")
+        pushConfiguration()
+        saveNow()
+    }
+
+    func pruneExpiredRules() {
+        let before = rules.count
+        // "Süreç kapanınca" kuralları: süzgeç kipinde de çalışan süreçlerin yollarına bakılır.
+        let hasQuitRules = rules.contains { $0.lifetime == .untilQuit }
+        rules = RuleOperations.pruneExpired(rules, runningPaths: hasQuitRules ? SystemClock.runningExecutablePaths() : nil)
         if rules.count != before {
             log.info(.rules, "Pruned \(before - rules.count) expired rule(s)")
             documentChanged()
@@ -406,7 +427,9 @@ extension AppModel {
     /// Uyarıdan gelen karar: kural oluşturulur (süre "yalnızca bu kez" değilse) ve uzantıya iletilir.
     func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool) {
         var created: Rule?
-        if !once, let template {
+        if !once, var template {
+            // Düzenleme kilitliyken uyarılar yalnızca geçici kural oluşturabilir (program kapanana dek).
+            if !canEdit, !template.lifetime.isTemporary { template.lifetime = .untilQuit }
             var rule = template.rule(for: flow, action: action, origin: .alert, approved: !settings.markNewRulesUnapproved)
             if rules.contains(where: { $0.signature == rule.signature }) == false {
                 rule.lastUsedAt = Date()
