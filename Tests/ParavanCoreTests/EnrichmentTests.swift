@@ -117,3 +117,14 @@ import Testing
         #expect(devices[0].processes == ["Print"] && devices[0].bytes == 10 && devices[1].mac == "3c:22:fb:01:02:03")
     }
 }
+
+@Suite struct ServiceCategoryTests {
+    @Test func categoriesParseAndBundledTableCoversCommonServices() {
+        let table = ServiceCategory.parse("# note\nHTTPS\tweb\nssh\tremote\nfoo\tunknownkind\nbad line\n")
+        #expect(table == ["https": .web, "ssh": .remote])
+        #expect(ServiceCategory.category(of: "https") == .web)
+        #expect(ServiceCategory.category(of: "ssh") == .remote)
+        #expect(ServiceCategory.category(of: nil) == nil)
+        #expect(ServiceCategory.table.count > 3_000)
+    }
+}

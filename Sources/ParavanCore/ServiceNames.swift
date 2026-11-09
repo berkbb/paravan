@@ -69,3 +69,61 @@ public enum ReverseDNS {
         return name.isEmpty || name == address ? nil : name
     }
 }
+
+/// Hizmetin genel amacı (web, e-posta, sohbet …). Eşleme `Resources/ServiceCategories.tsv` dosyasındadır (Sniffnet'ten,
+/// MIT lisanslı; bkz. THIRD_PARTY_NOTICES.md).
+public enum ServiceCategory: String, CaseIterable, Sendable, Codable {
+    case web, email, chat, media, files, storage, database, remote, management, discovery, network, vpn, identity
+    case printing, gaming, security, development, middleware, licensing, industrial
+
+    public static let fileName = "ServiceCategories"
+
+    /// `ad<TAB>kategori` satırları; `#` ile başlayanlar açıklamadır. Hizmet adı küçük harfe çevrilir.
+    public static func parse(_ text: String) -> [String: ServiceCategory] {
+        var table: [String: ServiceCategory] = [:]
+        for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+            let fields = line.split(separator: "\t")
+            guard fields.count == 2, let category = ServiceCategory(rawValue: String(fields[1])) else { continue }
+            table[fields[0].lowercased()] = category
+        }
+        return table
+    }
+
+    /// Paketteki (ya da paketlenmemiş çalıştırmada depodaki) tablo.
+    public static let table: [String: ServiceCategory] = {
+        let url = Bundle.main.url(forResource: fileName, withExtension: "tsv")
+            ?? StringTable.sourceResources.appendingPathComponent(fileName + ".tsv")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        return parse(text)
+    }()
+
+    public static func category(of service: String?) -> ServiceCategory? {
+        service.flatMap { table[$0.lowercased()] }
+    }
+
+    /// SF Symbols simgesi.
+    public var systemImage: String {
+        switch self {
+        case .web: "globe"
+        case .email: "envelope"
+        case .chat: "bubble.left.and.bubble.right"
+        case .media: "play.rectangle"
+        case .files: "doc.on.doc"
+        case .storage: "externaldrive"
+        case .database: "cylinder.split.1x2"
+        case .remote: "display.2"
+        case .management: "gearshape.2"
+        case .discovery: "dot.radiowaves.left.and.right"
+        case .network: "network"
+        case .vpn: "lock.shield"
+        case .identity: "person.badge.key"
+        case .printing: "printer"
+        case .gaming: "gamecontroller"
+        case .security: "checkmark.shield"
+        case .development: "hammer"
+        case .middleware: "square.stack.3d.up"
+        case .licensing: "key"
+        case .industrial: "gearshape.arrow.triangle.2.circlepath"
+        }
+    }
+}

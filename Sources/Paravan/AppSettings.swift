@@ -88,7 +88,7 @@ enum TrafficUnit: String, CaseIterable, Identifiable {
 /// Ağ izleyicinin ana görünümü.
 /// İzleyicinin sol sütunundaki gruplama: süreç, sunucu (alan adı) ya da ülke.
 enum MonitorGrouping: String, CaseIterable, Identifiable {
-    case process, server, country
+    case process, server, country, category
 
     var id: String { rawValue }
 
@@ -97,6 +97,7 @@ enum MonitorGrouping: String, CaseIterable, Identifiable {
         case .process: .groupByProcess
         case .server: .groupByServer
         case .country: .groupByCountry
+        case .category: .groupByCategory
         }
     }
 
@@ -105,6 +106,7 @@ enum MonitorGrouping: String, CaseIterable, Identifiable {
         case .process: "app.badge"
         case .server: "server.rack"
         case .country: "flag"
+        case .category: "square.grid.3x3"
         }
     }
 }

@@ -154,6 +154,7 @@ extension AppModel {
                 "via": [record.via.map(processName) ?? "", record.via?.path ?? ""],
                 "user": [record.user ?? ""],
                 "service": [serviceName(for: record) ?? ""],
+                "category": [serviceCategory(for: record).map { $0.rawValue + " " + categoryTitle($0) } ?? ""],
                 "org": [organization(for: record.remoteAddress).map { $0.label } ?? ""],
                 "iface": [routeTable.interface(for: record.remoteAddress) ?? "", interfaceTitle(for: record.remoteAddress) ?? ""],
             ])
@@ -206,6 +207,8 @@ extension AppModel {
         var process: ProcessIdentity?
         /// Ülke gruplamasında ülke kodu (bayrak için).
         var country: String?
+        /// Kategori gruplamasında kategori (simge için).
+        var category: ServiceCategory?
         var records: [ConnectionRecord]
         var bytesIn: Int64 { records.reduce(0) { $0 + $1.bytesIn } }
         var bytesOut: Int64 { records.reduce(0) { $0 + $1.bytesOut } }
@@ -221,6 +224,7 @@ extension AppModel {
         case .process: record.process.matchKey
         case .server: record.domain.isEmpty ? record.remoteAddress : record.domain
         case .country: countryCode(for: record.remoteAddress) ?? "??"
+        case .category: serviceCategory(for: record)?.rawValue ?? "??"
         }
     }
 
@@ -235,6 +239,7 @@ extension AppModel {
                 case .process: group = MonitorGroup(id: key, title: processName(record.process), process: record.process, records: [])
                 case .server: group = MonitorGroup(id: key, title: key, records: [])
                 case .country: group = MonitorGroup(id: key, title: key == "??" ? t(.unknown) : countryName(key), country: key == "??" ? nil : key, records: [])
+                case .category: group = MonitorGroup(id: key, title: categoryTitle(ServiceCategory(rawValue: key)), category: ServiceCategory(rawValue: key), records: [])
                 }
                 groups[key] = group
                 order.append(key)

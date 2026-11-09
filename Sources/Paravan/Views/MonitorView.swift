@@ -370,6 +370,7 @@ struct MonitorSummaryView: View {
                 if record.remoteHost == nil, let name = model.reverseName(for: record.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
                 if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
+                if let category = model.serviceCategory(for: record) { row(settings.t(.inspectorCategory), model.categoryTitle(category)) }
                 if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
@@ -607,7 +608,7 @@ struct GroupCardRow: View {
         } else if let country = group.country {
             Text(Countries.flag(country)).font(.system(size: 20)).frame(width: 28, height: 28)
         } else {
-            Image(systemName: "server.rack")
+            Image(systemName: group.category?.systemImage ?? (settings.monitorGrouping == .category ? "questionmark.square.dashed" : "server.rack"))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.inbound)
                 .frame(width: 28, height: 28)
@@ -722,7 +723,7 @@ struct ConnectionRow: View {
                         Chip(text: Countries.flag(location.country) + " " + model.mapTitle(location))
                     }
                     if let port = record.remotePort {
-                        Chip(text: "\(record.ipProtocol.shortName) \(port)" + (model.serviceName(for: record).map { " " + $0 } ?? ""), systemImage: "number")
+                        Chip(text: "\(record.ipProtocol.shortName) \(port)" + (model.serviceName(for: record).map { " " + $0 } ?? ""), systemImage: model.serviceCategory(for: record)?.systemImage ?? "number")
                     }
                     if let organization = model.organization(for: record.remoteAddress) {
                         Chip(text: organization.name, systemImage: "building.2")

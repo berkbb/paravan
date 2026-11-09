@@ -2,13 +2,45 @@
 
 Paravan is free software released under the GNU General Public License v3.0 only (`GPL-3.0-only`, full text in `LICENSE`).
 
-Paravan bundles no third-party code. It is built only on Apple frameworks that ship with macOS:
+Paravan bundles no third-party code (one third-party data file is listed below). It is built only on Apple frameworks that ship with macOS:
 
 - **NetworkExtension** (`NEFilterDataProvider`, `NEFilterManager`, `NEDNSSettingsManager`) for the content filter and encrypted DNS configuration.
 - **SystemExtensions** for installing the network extension.
 - **Security** for code-signature identification of processes.
 - **Network**, **CoreWLAN** and **SystemConfiguration** for network change detection.
 - **ServiceManagement**, **UserNotifications**, **LocalAuthentication**, **SwiftUI** and **AppKit**.
+
+## Service categories (Sniffnet, MIT License)
+
+`Resources/ServiceCategories.tsv` maps service names to categories (web, email, chat, media, files …). It is taken from `resources/services/categories.txt` of [Sniffnet](https://github.com/GyulyVGC/sniffnet) (dual-licensed MIT / Apache-2.0; used here under the MIT License), with the entries of the category "other" omitted. No Sniffnet code is used.
+
+```
+MIT License
+
+Copyright (c) 2022 - Bellini Giuliano
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Organization data (DB-IP ASN Lite, optional)
+
+When the user turns on *Settings › Monitor › Show organizations (ASN)*, Paravan downloads the free **IP to ASN Lite** database published by [DB-IP](https://db-ip.com) and converts it on the Mac; it is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and attributed in the settings. Service names come from the system file `/etc/services` (IANA registry), which is not redistributed.
 
 ## Geolocation data (regional internet registries)
 
