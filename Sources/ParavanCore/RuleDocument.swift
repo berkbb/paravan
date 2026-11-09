@@ -17,10 +17,13 @@ public struct RuleDocument: Codable, Equatable, Sendable {
     public var blocklists: [Blocklist]
     public var activeProfileID: UUID?
     public var profileSwitching: ProfileSwitching
+    /// Süresi dolan geçici kurallar (öneri olarak; kalıcı yapılabilir). En çok `expiredLimit`.
+    public var expiredRules: [Rule]
+    public static let expiredLimit = 100
 
     public init(
         rules: [Rule] = [], profiles: [Profile] = [], blocklists: [Blocklist] = [], activeProfileID: UUID? = nil,
-        profileSwitching: ProfileSwitching = ProfileSwitching(), exportedAt: Date = Date()
+        profileSwitching: ProfileSwitching = ProfileSwitching(), expiredRules: [Rule] = [], exportedAt: Date = Date()
     ) {
         version = Self.currentVersion
         self.exportedAt = exportedAt
@@ -29,9 +32,10 @@ public struct RuleDocument: Codable, Equatable, Sendable {
         self.blocklists = blocklists
         self.activeProfileID = activeProfileID
         self.profileSwitching = profileSwitching
+        self.expiredRules = expiredRules
     }
 
-    private enum CodingKeys: String, CodingKey { case version, exportedAt, rules, profiles, blocklists, activeProfileID, profileSwitching }
+    private enum CodingKeys: String, CodingKey { case version, exportedAt, rules, profiles, blocklists, activeProfileID, profileSwitching, expiredRules }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -42,6 +46,7 @@ public struct RuleDocument: Codable, Equatable, Sendable {
         blocklists = try container.decodeIfPresent([Blocklist].self, forKey: .blocklists) ?? []
         activeProfileID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
         profileSwitching = try container.decodeIfPresent(ProfileSwitching.self, forKey: .profileSwitching) ?? ProfileSwitching()
+        expiredRules = try container.decodeIfPresent([Rule].self, forKey: .expiredRules) ?? []
     }
 
     public static func encoder() -> JSONEncoder {

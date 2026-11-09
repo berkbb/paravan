@@ -19,6 +19,7 @@ extension AppModel {
         case .recentlyUsed: scoped = rules.filter { ($0.lastUsedAt ?? .distantPast) > now.addingTimeInterval(-30 * 60) }
         case .temporary: scoped = rules.filter { $0.lifetime.isTemporary }
         case .unapproved: scoped = rules.filter { !$0.isApproved }
+        case .unused: scoped = unusedRules
         case .redundant:
             let findings = redundancyFindings
             scoped = rules.filter { findings[$0.id] != nil }
@@ -451,8 +452,10 @@ extension AppModel {
 
     /// Oturum kapanıyor ya da Mac kapanıyor/yeniden başlıyor: oturum kuralları silinir, uzantıya ve belgeye hemen yazılır.
     func endSession() {
+        let previous = rules
         let before = rules.count
         rules = RuleOperations.pruneAtLogout(rules)
+        retireTemporaryRules(previous)
         guard rules.count != before else { return }
         log.info(.rules, "Session ends; removed \(before - rules.count) session rule(s)")
         pushConfiguration()
@@ -460,6 +463,8 @@ extension AppModel {
     }
 
     func pruneExpiredRules() {
+        let previous = rules
+        defer { retireTemporaryRules(previous) }
         let before = rules.count
         // "Süreç kapanınca" kuralları: süzgeç kipinde de çalışan süreçlerin yollarına bakılır.
         let hasQuitRules = rules.contains { $0.lifetime == .untilQuit }

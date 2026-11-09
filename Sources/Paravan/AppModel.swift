@@ -54,6 +54,10 @@ final class AppModel {
     var profiles: [Profile] = []
     var blocklists: [Blocklist] = []
     var activeProfileID: UUID?
+    /// Süresi dolan geçici kurallar (Öneriler'de kalıcı yapılabilir).
+    var expiredRules: [Rule] = []
+    /// Kullanılmayan kurallar bölümünün süresi (ay).
+    var unusedPeriodMonths = 3
     var profileSwitching = ProfileSwitching()
 
     // MARK: İzleyici
@@ -195,18 +199,21 @@ final class AppModel {
             blocklists = document.blocklists
             activeProfileID = document.activeProfileID
             profileSwitching = document.profileSwitching
+            expiredRules = document.expiredRules
             log.info(.rules, "Loaded \(rules.count) rules, \(profiles.count) profiles, \(blocklists.count) blocklists")
         } else {
             log.info(.rules, "No rule file yet; starting with factory rules")
         }
         // Uzantı yeniden başlamış olabilir: oturum kuralları baştan.
+        let before = rules
         rules = RuleOperations.pruneSessionRules(RuleOperations.pruneExpired(rules))
+        retireTemporaryRules(before)
         FactoryRules.ensure(in: &rules)
         if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
     }
 
     var document: RuleDocument {
-        RuleDocument(rules: rules, profiles: profiles, blocklists: blocklists, activeProfileID: activeProfileID, profileSwitching: profileSwitching)
+        RuleDocument(rules: rules, profiles: profiles, blocklists: blocklists, activeProfileID: activeProfileID, profileSwitching: profileSwitching, expiredRules: expiredRules)
     }
 
     /// Değişiklikler kısa bir gecikmeyle tek seferde yazılır; uzantıya da yeni yapılandırma gönderilir.

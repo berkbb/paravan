@@ -874,3 +874,9 @@
 "buttonNext" = "Continue";
 "buttonBack" = "Back";
 "buttonFinish" = "Finish";
+"scopeUnused" = "Unused";
+"scopeUnusedDescription" = "Rules that have not matched any connection for the chosen period. Rules that never match only make the rule set harder to read; delete them if you no longer need them.";
+"unusedPeriod" = "Unused for";
+"unusedMonthsFormat" = "%ld months";
+"unusedDeleteAll" = "Delete All Unused";
+"expiredRulesTitle" = "Expired temporary rules";

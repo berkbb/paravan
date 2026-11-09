@@ -874,3 +874,9 @@
 "buttonNext" = "Devam";
 "buttonBack" = "Geri";
 "buttonFinish" = "Bitir";
+"scopeUnused" = "Kullanılmayanlar";
+"scopeUnusedDescription" = "Seçilen süre boyunca hiçbir bağlantıya uymamış kurallar. Hiç uymayan kurallar yalnızca kural listesini okumayı zorlaştırır; artık gerekmiyorsa silin.";
+"unusedPeriod" = "Kullanılmama süresi";
+"unusedMonthsFormat" = "%ld ay";
+"unusedDeleteAll" = "Kullanılmayanların Hepsini Sil";
+"expiredRulesTitle" = "Süresi dolan geçici kurallar";

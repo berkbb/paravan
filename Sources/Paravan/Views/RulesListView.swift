@@ -11,6 +11,12 @@ struct RulesListView: View {
     var body: some View {
         if model.selectedSection == .suggestions {
             SuggestionsView()
+        } else if model.selectedSection == .unused {
+            VStack(spacing: 0) {
+                unusedBar
+                Divider()
+                rulesList
+            }
         } else if model.selectedSection == .redundant {
             VStack(spacing: 0) {
                 redundancyBar
@@ -81,6 +87,28 @@ struct RulesListView: View {
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .onDeleteCommand { model.requestDelete(model.selectedRuleIDs) }
+    }
+
+    /// Kullanılmayan kurallar: süre seçimi ve toplu silme.
+    private var unusedBar: some View {
+        @Bindable var model = model
+        return HStack(spacing: 8) {
+            Picker(settings.t(.unusedPeriod), selection: $model.unusedPeriodMonths) {
+                ForEach([1, 3, 6, 12], id: \.self) { Text(settings.t(.unusedMonthsFormat, $0)).tag($0) }
+            }
+            .fixedSize()
+            Button {
+                model.deleteUnusedRules()
+            } label: {
+                Label(settings.t(.unusedDeleteAll), systemImage: "trash")
+            }
+            .buttonStyle(.glass)
+            .disabled(model.unusedRules.isEmpty || !model.canEdit)
+            Spacer()
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     /// Gereksiz kurallar bölümünün toplu işlemleri.
@@ -347,12 +375,30 @@ struct SuggestionsView: View {
                 ForEach(suggestions) { suggestion in
                     SuggestionCard(suggestion: suggestion)
                 }
+                // Süresi dolan geçici kurallar: kalıcı yapılabilir.
+                if !model.expiredRules.isEmpty {
+                    Text(settings.t(.expiredRulesTitle)).font(.headline).padding(.top, 8)
+                    ForEach(model.expiredRules.reversed()) { rule in
+                        HStack(spacing: 10) {
+                            ProcessIcon(process: rule.process, size: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.processName(rule.process)).font(.callout.weight(.medium))
+                                Text(model.ruleSummary(rule) + " · " + model.lifetimeTitle(rule.lifetime)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(settings.t(.ruleMakePermanent)) { model.restoreExpiredRule(rule.id) }
+                            Button(settings.t(.signatureDismiss)) { model.dismissExpiredRule(rule.id) }
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay {
-            if suggestions.isEmpty {
+            if suggestions.isEmpty, model.expiredRules.isEmpty {
                 ContentUnavailableView {
                     Label(settings.t(.suggestionsEmptyTitle), systemImage: "lightbulb")
                 } description: {

@@ -874,3 +874,9 @@
 "buttonNext" = "Continuă";
 "buttonBack" = "Înapoi";
 "buttonFinish" = "Termină";
+"scopeUnused" = "Neutilizate";
+"scopeUnusedDescription" = "Reguli care nu s-au potrivit cu nicio conexiune în perioada aleasă. Regulile care nu se potrivesc niciodată doar îngreunează citirea; ștergeți-le dacă nu mai sunt necesare.";
+"unusedPeriod" = "Neutilizate de";
+"unusedMonthsFormat" = "%ld luni";
+"unusedDeleteAll" = "Șterge toate neutilizatele";
+"expiredRulesTitle" = "Reguli temporare expirate";

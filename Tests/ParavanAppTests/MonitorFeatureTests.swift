@@ -556,6 +556,32 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.alert = nil
     }
 
+    @Test func unusedRulesAndExpiredTemporaryRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let process = sampleRecord("App").process
+        let stale = Rule(process: process, action: .allow, remote: .domain("old.example"), createdAt: Date().addingTimeInterval(-200 * 24 * 3600))
+        var used = Rule(process: process, action: .allow, remote: .domain("new.example"), createdAt: Date().addingTimeInterval(-200 * 24 * 3600))
+        used.lastUsedAt = Date()
+        let temporary = Rule(process: process, action: .deny, remote: .domain("t.example"), lifetime: .oneMinute, createdAt: Date().addingTimeInterval(-120))
+        model.rules += [stale, used, temporary]
+        model.selectedSection = .unused
+        #expect(model.visibleRules.map(\.id) == [stale.id])
+        model.pruneExpiredRules()
+        #expect(!model.rules.contains { $0.id == temporary.id })
+        let expired = try #require(model.expiredRules.first)
+        #expect(expired.remote == .domain("t.example"))
+        model.restoreExpiredRule(expired.id)
+        #expect(model.rules.contains { $0.remote == .domain("t.example") && $0.lifetime == .forever })
+        #expect(model.expiredRules.isEmpty)
+        // Belgeye yazılıp okunur.
+        let document = try RuleDocument.decode(model.document.encoded())
+        #expect(document.expiredRules.isEmpty)
+    }
+
     @Test func newViewsRender() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

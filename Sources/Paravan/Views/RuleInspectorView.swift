@@ -164,6 +164,7 @@ struct RuleInspectorView: View {
         case .temporary: .scopeTemporaryDescription
         case .unapproved: .scopeUnapprovedDescription
         case .redundant: .scopeRedundantDescription
+        case .unused: .scopeUnusedDescription
         case .factory: .scopeFactoryDescription
         case .monitor: .navMonitor
         case .suggestions: .scopeSuggestionsDescription

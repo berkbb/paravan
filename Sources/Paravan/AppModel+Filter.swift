@@ -175,7 +175,9 @@ extension AppModel {
                 RuleOperations.recordUse(of: id, in: &rules, at: date)
                 touchedRules = true
             case .rulesPruned(let ids):
+                let previous = rules
                 rules.removeAll { ids.contains($0.id) }
+                retireTemporaryRules(previous)
                 touchedRules = true
             }
         }
