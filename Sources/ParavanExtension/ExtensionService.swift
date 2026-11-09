@@ -340,15 +340,18 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     // MARK: - NSXPCListenerDelegate
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
-        // Yalnızca aynı takımın imzaladığı Paravan uygulaması bağlanabilir.
-        if let team = CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier {
-            let requirement = "anchor apple generic and identifier \"\(ParavanIPC.appBundleIdentifier)\" and certificate leaf[subject.OU] = \"\(team)\""
-            do {
-                try newConnection.setCodeSigningRequirement(requirement)
-            } catch {
-                AppLog.shared.warning(.filter, "Rejected an XPC client that does not satisfy the code signing requirement")
-                return false
-            }
+        // Yalnızca aynı takımın imzaladığı Paravan uygulaması bağlanabilir. Uzantının takımı okunamazsa (imzasız ya da
+        // ad-hoc) hiçbir istemci kabul edilmez: koşulsuz bağlantı, herhangi bir sürecin kuralları değiştirmesine izin verirdi.
+        guard let team = CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier else {
+            AppLog.shared.warning(.filter, "Rejected an XPC client because the extension has no team identifier")
+            return false
+        }
+        let requirement = "anchor apple generic and identifier \"\(ParavanIPC.appBundleIdentifier)\" and certificate leaf[subject.OU] = \"\(team)\""
+        do {
+            try newConnection.setCodeSigningRequirement(requirement)
+        } catch {
+            AppLog.shared.warning(.filter, "Rejected an XPC client that does not satisfy the code signing requirement")
+            return false
         }
         newConnection.exportedInterface = NSXPCInterface(with: ProviderXPC.self)
         newConnection.exportedObject = self
