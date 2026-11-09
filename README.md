@@ -31,6 +31,9 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Observation-driven suggestions:** the *Suggestions* section lists processes seen in the last 24 hours that no rule covers, with the domains they used and one-click "allow these domains", "allow everything" or "deny everything".
 - **Registry-based geolocation, offline:** the map and the country statistics use the public statistics of the five regional internet registries, refreshed by a script or in-app. No third-party service, no API key. City-level locations are an opt-in download of the free DB-IP City Lite database (CC BY 4.0, about 85 MB), converted on your Mac into a compact binary file; lookups never leave the computer.
 - **Connection export:** the visible connections of the monitor can be saved as CSV for your own analysis.
+- **Signature-change tracking:** a program at a known path that is suddenly signed by someone else (or not at all) is reported and Paravan asks whether to trust the new signature (rules move with it) or deny the program's connections.
+- **Destination blocking without the extension:** Paravan can load your "Any Process" deny rules for addresses, ranges, domains and hosts into the macOS packet filter (pf). That really blocks those destinations, for every program, after an administrator password; per-application decisions still need the network extension.
+- **Rule hygiene:** the *Redundant* section finds rules another rule already covers and priorities that never matter; the monitor's *Listening* view shows which programs accept incoming connections and whether the network can reach them.
 - **Its own look:** an Overview dashboard, a three-position mode dial, mirrored violet/teal traffic curves, process cards with verdict stripes and chips, a ring-countdown connection alert and sidebar-style settings. Not a copy of any existing firewall's layout.
 - **No licensing layer, no telemetry, GPL-3.0, Turkish-first trilingual UI.**
 
@@ -39,7 +42,8 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Operation modes:** Alert, Silent Allow, Silent Deny; filter on/off; editing lock protected by Touch ID or an administrator password.
 - **Factory rules** keep macOS working (local network, DHCP, mDNS, ICMP, Apple services for Apple processes); they can be disabled but not deleted.
 - **Unapproved rules** (blue dot) from alerts, the monitor or blocklist updates; approve with ⌘K or on selection.
-- **Notifications** for silent-mode decisions, alert timeouts, blocklist updates and automatic profile switches.
+- **Notifications** for silent-mode decisions, alert timeouts, blocklist updates, automatic profile switches, code-signature changes and rules you mark with "Show a notification" (rules can also play a sound).
+- **Monitor comfort:** hide noisy processes, keep an encrypted traffic history between launches (AES-GCM, key in the login keychain, 3–30 days), minimized connection alerts and a review list for queued alerts.
 - **Trilingual Localization:** 100% native Turkish (default), English and Romanian tables with 1:1 key parity, enforced by tests.
 - **Console-style Log Window** (⌥⌘L) mirroring events to Apple Unified Logging (`com.babadogantech.paravan`) and `~/Library/Logs/Paravan/Paravan.log`.
 - **Finder services:** "Block Internet Access with Paravan" and "Show Connections in Paravan" on application bundles; dropping an app on the rules window creates a deny rule.
@@ -64,7 +68,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 
 ### Filtering versus observation
 
-macOS loads network filter system extensions only when the app and the extension are signed with an Apple Developer provisioning profile that carries the Network Extension capability. The ad-hoc builds published on GitHub therefore run in **observation mode**: the monitor, rules editor, profiles, blocklists and DNS settings all work, but connections are not blocked. To enable filtering, build Paravan yourself with a signing identity and provisioning profiles as described in [DEVELOPMENT.md](DEVELOPMENT.md); Paravan then offers "Install Network Filter…" and macOS asks for your approval once in System Settings › General › Login Items & Extensions.
+macOS loads network filter system extensions only when the app and the extension are signed with an Apple Developer provisioning profile that carries the Network Extension capability. The ad-hoc builds published on GitHub therefore run in **observation mode**: the monitor, rules editor, profiles, blocklists and DNS settings all work, but connections are not blocked by application. Destinations can still be blocked for every program with Settings › Security › Destination Blocking (pf). To enable per-application filtering, build Paravan yourself with a signing identity and provisioning profiles as described in [DEVELOPMENT.md](DEVELOPMENT.md); Paravan then offers "Install Network Filter…" and macOS asks for your approval once in System Settings › General › Login Items & Extensions.
 
 ---
 

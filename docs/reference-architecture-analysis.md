@@ -54,6 +54,24 @@ Observed: stored signing requirement per process with automatic extra-high deny 
 
 **Paravan mapping:** code-signature based identity with team check, unsigned processes denied without asking, path-only warning in the inspector, editing lock with `LocalAuthentication`, HTTPS-only blocklists, XPC code-signing requirement between app and extension, persisted extension configuration for pre-login filtering. Configuration encryption and signature-change tracking are left for a later version.
 
+## 7a. Process identity checks in detail (read-only resource inspection, version 6.5 build 7303, 2026-11-09)
+
+Method: the installed bundle was inspected read-only (`plutil -p` on the English string tables of the app, the agent, the network monitor and the extensions; `strings` on the agent and daemon executables for symbol names; nib text). Nothing was executed or modified. Findings are paraphrased; no text is copied.
+
+**What is stored.** On a program's first connection the reference stores identifying characteristics (a code requirement) next to the rule. Per process the rule can use one of four identity levels: trusted code signature, code identifier, path only (no identity check), or identity check disabled. Ad-hoc signed programs are tracked by a checksum of the code (CDHash), so rebuilding an ad-hoc program is detected as a modification.
+
+**What counts as a change.** Separate explanations exist for: Apple-signed program now unsigned or signed by another developer; developer-signed program now unsigned, signed by another developer, signed with a different key, or signed under a different identifier (rename vs. hijack by a script interpreter); untrusted certificate authority; revoked certificate; formally invalid signature; signature invalid because an unsigned library was loaded; checksum mismatch for ad-hoc programs; developer builds; executable unreadable.
+
+**How it is presented.** There is no separate notification category for signature changes. The change is shown inside the connection alert: a "program has been modified" headline, the explanation for the specific case, and the buttons *Accept Modification*, *Disable Identity Check* and an option to *Modify Existing Rules* (with a confirmation text). A menu entry "<program>: Program Modified" exists for queued alerts.
+
+**Precautionary denial.** A dedicated extra-high rule priority (above normal priority rules) is used to deny all connections of a modified program "as a precaution". The rules window shows it with a tooltip and offers *Revoke Connection Denial…*, which accepts the modification afterwards.
+
+**Wildcard rules.** Rules for "any process" are not applied to a process whose signature is invalid, missing where it is required, revoked or modified; the connection is treated as unmatched (alert in Alert mode), and the alert explains that the wildcard rule was skipped.
+
+**Silent modes.** The settings text states that no connection alert is shown in Silent Mode. Since the modification question lives in the connection alert, it cannot be asked there; the resources do not state explicitly which decision is taken for a modified program in Silent Allow. The extra-high precautionary deny is the documented mechanism, so the likely behaviour is denial until the user accepts the modification. This is an inference, not verified at runtime.
+
+**Paravan mapping (2026-11-09).** Signature changes are tracked per executable path (signing identifier + team, plus CDHash for ad-hoc programs). By default the response follows the operation mode: Alert mode asks inside the connection alert when the extension runs (Accept Modification / Deny Connections), otherwise in a floating panel; both silent modes create a precautionary deny rule (origin *Identity check*, priority) that "Revoke Connection Denial…" removes while moving the program's rules to the new signature. Rules for any process are skipped for processes with a missing or invalid signature (factory rules excepted), and the alert names the skipped rule. Not yet implemented: revoked-certificate, unsigned-library and developer-build detection, per-rule identity levels, and a separate extra-high priority level (Paravan uses its normal priority flag on a process-specific rule).
+
 ## 8. Localization
 
 The reference ships English and German (`Base`, `en`, `de`); 57 string tables in the main app with about 1,500 keys. Paravan ships Turkish, English and Romanian with one table of 556 keys and parity tests.

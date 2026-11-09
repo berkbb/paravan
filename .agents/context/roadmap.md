@@ -20,10 +20,7 @@
 
 ## 2. Future Milestones (Post-v1.0)
 
-- [ ] **Signature-change tracking:** remember the signing requirement seen for each process and create an automatic deny rule with an explanation when a program's signature changes.
-- [ ] **Incoming-connection rules with local port** and listening-socket overview in the monitor.
-- [ ] **Per-rule notification and sound actions** (show notification when allowed/denied, play sound).
-- [ ] **Hidden connections** (exclude noisy processes from the monitor without affecting filtering).
-- [ ] **Redundancy analysis** (rules covered by other rules; unnecessary priority).
-- [ ] **Traffic history persistence** across launches (bounded, encrypted at rest).
-- [ ] **Minimized alert variant** and alert queue review ("Review Others", "Cancel All").
+- [ ] **More identity checks:** revoked signing certificates, signatures invalidated by an unsigned library loaded into the process, developer builds and unreadable executables, each with its own explanation in the alert and the signature-change list.
+- [ ] **Per-rule identity level:** choose per process between trusted code signature, code identifier, path only (no identity check) or identity check disabled, with a confirmation when weakening it; a dedicated extra-high priority level for precautionary denials.
+
+_All post-v1.0 milestones from the original list are delivered in the Unreleased section of `CHANGELOG.md` (signature-change tracking, local-port incoming rules and listening sockets, per-rule notification and sound, hidden processes, redundancy analysis, encrypted traffic history, minimized alerts and the alert queue). Add new items here._
