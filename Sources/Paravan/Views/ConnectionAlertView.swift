@@ -26,6 +26,7 @@ struct ConnectionAlertView: View {
 
     var body: some View {
         content
+            .background { if armed { keyboardShortcuts } }
             .onAppear {
                 lifetime = settings.alertLifetime
                 remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
@@ -65,6 +66,67 @@ struct ConnectionAlertView: View {
                 if cancelled, remaining != nil { model.holdAlert(flow) }
             }
             .accessibilityIdentifier("paravan.alert")
+    }
+
+    /// Klavye kısayolları (görünmez düğmeler; ilk saniyeden sonra etkin):
+    /// süre 1/F sonsuza dek, 2/→ sonraki, 3/← önceki, 0 bir dakika, Q program kapanana dek, R ve L yeniden başlatma ya da
+    /// oturum kapanana dek, O yalnızca bu kez; kapsam A herhangi bir bağlantı, ↑/↓ önceki/sonraki, S sıradaki;
+    /// profil P değiştir, 4 etkin profil, 5 tüm profiller; ⌘M küçült.
+    private var keyboardShortcuts: some View {
+        Group {
+            shortcut("1") { lifetime = .forever }
+            shortcut("f") { lifetime = .forever }
+            shortcut(.rightArrow) { stepLifetime(1) }
+            shortcut("2") { stepLifetime(1) }
+            shortcut(.leftArrow) { stepLifetime(-1) }
+            shortcut("3") { stepLifetime(-1) }
+            shortcut("0") { lifetime = .oneMinute }
+            shortcut("q") { lifetime = .untilQuit }
+            shortcut("r") { lifetime = .untilRestart }
+            shortcut("l") { lifetime = .untilRestart }
+            shortcut("o") { once.toggle() }
+            shortcut("a") { remoteScope = .any }
+            shortcut(.downArrow) { stepScope(1) }
+            shortcut("s") { stepScope(1) }
+            shortcut(.upArrow) { stepScope(-1) }
+            shortcut("p") { inActiveProfile.toggle() }
+            shortcut("4") { inActiveProfile = true }
+            shortcut("5") { inActiveProfile = false }
+            Button("") { expanded = false }.keyboardShortcut("m", modifiers: .command)
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    private func shortcut(_ key: KeyEquivalent, _ action: @escaping () -> Void) -> some View {
+        Button("") {
+            countdownCancelled = true
+            action()
+        }
+        .keyboardShortcut(key, modifiers: [])
+    }
+
+    private func stepLifetime(_ step: Int) {
+        let all = RuleLifetime.allCases
+        guard let index = all.firstIndex(of: lifetime) else { return }
+        lifetime = all[(index + step + all.count) % all.count]
+    }
+
+    /// Uyarıda sunulan kapsamlar, görünüş sırasıyla.
+    private var scopes: [RuleTemplate.RemoteScope] {
+        var list: [RuleTemplate.RemoteScope] = []
+        if flow.remoteHost != nil { list += [.domain, .host] }
+        list.append(.address)
+        if IPAddress.isLocal(flow.remoteAddress) { list.append(.localNetwork) }
+        list.append(.any)
+        return list
+    }
+
+    private func stepScope(_ step: Int) {
+        let list = scopes
+        let index = list.firstIndex(of: remoteScope) ?? 0
+        remoteScope = list[(index + step + list.count) % list.count]
     }
 
     @ViewBuilder
