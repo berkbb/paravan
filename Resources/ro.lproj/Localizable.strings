@@ -1058,3 +1058,14 @@
 "notificationHistorySection" = "Istoricul notificărilor";
 "notificationHistoryEmpty" = "Încă nu există notificări.";
 "notificationHistoryClear" = "Șterge istoricul";
+"monitorViewFlows" = "Fluxuri de rețea";
+"flowsEnable" = "Colectează";
+"flowsClear" = "Golește";
+"flowsOff" = "Colectorul de fluxuri este dezactivat";
+"flowsListening" = "Ascultă IPFIX / NetFlow pe UDP %ld";
+"flowsFailed" = "Nu poate asculta: %@";
+"flowsExporters" = "%1$ld dispozitive care exportă · %2$ld fluxuri";
+"flowsHint" = "Setați routerul să exporte IPFIX (sau NetFlow v9 / v5) la adresa acestui Mac, portul UDP %ld, pentru a vedea traficul fiecărui dispozitiv din rețea. Sunt acceptați doar expeditorii din rețeaua locală; fluxurile nu conțin informații despre aplicații.";
+"flowsPackets" = "%ld pachete";
+"flowsEmpty" = "Încă nu s-au primit fluxuri";
+"settingsFlowPort" = "Portul colectorului de fluxuri (UDP)";

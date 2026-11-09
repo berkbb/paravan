@@ -164,6 +164,11 @@ final class AppModel {
     var notificationLog: [LoggedNotification] = []
     @ObservationIgnored var notificationSaveTask: Task<Void, Never>?
     @ObservationIgnored var webhookSentAt: [Date] = []
+    @ObservationIgnored var flowCollector: FlowCollector?
+    /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
+    var flowAggregates: [String: FlowAggregate] = [:]
+    var flowExporters: [String: Date] = [:]
+    var flowCollectorError: String?
     @ObservationIgnored var reverseLookupsInFlight: Set<String> = []
     var cityUpdating = false
     /// İndirme sırasında nil (belirsiz), dönüştürme sırasında 0…1.
@@ -224,6 +229,7 @@ final class AppModel {
         updateCityDatabaseIfDue()
         updateASNDatabaseIfDue()
         scheduleNetworkTableRefresh()
+        applyFlowCollectorSetting()
         refreshLocationIfNeeded()
         schedulePruning()
         scheduleBlocklistUpdates()

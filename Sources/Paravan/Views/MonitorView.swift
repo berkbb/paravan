@@ -27,6 +27,7 @@ struct MonitorView: View {
                         case .map: MapMonitorView()
                         case .listening: ListeningSocketsView()
                         case .devices: LocalDevicesView()
+                        case .flows: ExportedFlowsView()
                         case .log: ConnectionLogView()
                         }
                     }

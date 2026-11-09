@@ -1058,3 +1058,14 @@
 "notificationHistorySection" = "Notification History";
 "notificationHistoryEmpty" = "No notifications yet.";
 "notificationHistoryClear" = "Clear History";
+"monitorViewFlows" = "Network Flows";
+"flowsEnable" = "Collect";
+"flowsClear" = "Clear";
+"flowsOff" = "Flow collector is off";
+"flowsListening" = "Listening for IPFIX / NetFlow on UDP %ld";
+"flowsFailed" = "Cannot listen: %@";
+"flowsExporters" = "%1$ld exporting devices · %2$ld flows";
+"flowsHint" = "Set your router to export IPFIX (or NetFlow v9 / v5) to this Mac's address, UDP port %ld, to see the traffic of every device on the network. Only senders on the local network are accepted; flows carry no app information.";
+"flowsPackets" = "%ld packets";
+"flowsEmpty" = "No flows received yet";
+"settingsFlowPort" = "Flow collector port (UDP)";

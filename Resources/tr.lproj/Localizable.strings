@@ -1058,3 +1058,14 @@
 "notificationHistorySection" = "Bildirim Geçmişi";
 "notificationHistoryEmpty" = "Henüz bildirim yok.";
 "notificationHistoryClear" = "Geçmişi Temizle";
+"monitorViewFlows" = "Ağ Akışları";
+"flowsEnable" = "Topla";
+"flowsClear" = "Temizle";
+"flowsOff" = "Akış toplayıcı kapalı";
+"flowsListening" = "UDP %ld üzerinde IPFIX / NetFlow dinleniyor";
+"flowsFailed" = "Dinlenemiyor: %@";
+"flowsExporters" = "%1$ld gönderen aygıt · %2$ld akış";
+"flowsHint" = "Ağdaki her aygıtın trafiğini görmek için yönlendiricinizi IPFIX'i (ya da NetFlow v9 / v5) bu Mac'in adresine, UDP %ld bağlantı noktasına göndermeye ayarlayın. Yalnızca yerel ağdaki göndericiler kabul edilir; akışlar uygulama bilgisi taşımaz.";
+"flowsPackets" = "%ld paket";
+"flowsEmpty" = "Henüz akış gelmedi";
+"settingsFlowPort" = "Akış toplayıcı bağlantı noktası (UDP)";

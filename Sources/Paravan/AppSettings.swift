@@ -139,7 +139,7 @@ enum MonitorSorting: String, CaseIterable, Identifiable {
 }
 
 enum MonitorViewMode: String, CaseIterable, Identifiable {
-    case list, chart, map, listening, devices, log
+    case list, chart, map, listening, devices, flows, log
 
     var id: String { rawValue }
 
@@ -150,6 +150,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .map: .monitorViewMap
         case .listening: .monitorViewListening
         case .devices: .monitorViewDevices
+        case .flows: .monitorViewFlows
         case .log: .monitorViewLog
         }
     }
@@ -161,6 +162,7 @@ enum MonitorViewMode: String, CaseIterable, Identifiable {
         case .map: "map"
         case .listening: "ear"
         case .devices: "laptopcomputer.and.iphone"
+        case .flows: "arrow.triangle.branch"
         case .log: "list.bullet.rectangle"
         }
     }
@@ -348,6 +350,8 @@ final class AppSettings {
         static let notifyRateMBps = "notifyRateMBps"
         static let webhookEnabled = "webhookEnabled"
         static let webhookURL = "webhookURL"
+        static let flowCollectorEnabled = "flowCollectorEnabled"
+        static let flowCollectorPort = "flowCollectorPort"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
         static let monitorShowHidden = "monitorShowHidden"
@@ -387,7 +391,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
@@ -483,6 +487,9 @@ final class AppSettings {
     /// Bildirimler ayrıca bu https adresine JSON olarak gönderilir (varsayılan kapalı).
     var webhookEnabled: Bool { didSet { defaults.set(webhookEnabled, forKey: Key.webhookEnabled) } }
     var webhookURL: String { didSet { defaults.set(webhookURL, forKey: Key.webhookURL) } }
+    /// IPFIX / NetFlow toplayıcı (yönlendiricinin dışa aktardığı akışlar); varsayılan kapalı.
+    var flowCollectorEnabled: Bool { didSet { defaults.set(flowCollectorEnabled, forKey: Key.flowCollectorEnabled) } }
+    var flowCollectorPort: Int { didSet { defaults.set(flowCollectorPort, forKey: Key.flowCollectorPort) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
     /// İzleyicide gizlenen süreçler (süzmeyi etkilemez).
     var monitorHiddenProcesses: [HiddenProcess] {
@@ -590,6 +597,8 @@ final class AppSettings {
         notifyRateMBps = defaults.object(forKey: Key.notifyRateMBps) as? Int ?? 0
         webhookEnabled = defaults.object(forKey: Key.webhookEnabled) as? Bool ?? false
         webhookURL = defaults.string(forKey: Key.webhookURL) ?? ""
+        flowCollectorEnabled = defaults.object(forKey: Key.flowCollectorEnabled) as? Bool ?? false
+        flowCollectorPort = defaults.object(forKey: Key.flowCollectorPort) as? Int ?? 4739
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
             monitorHiddenProcesses = decoded
@@ -678,6 +687,8 @@ final class AppSettings {
         notifyRateMBps = 0
         webhookEnabled = false
         webhookURL = ""
+        flowCollectorEnabled = false
+        flowCollectorPort = 4739
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
         monitorShowHidden = false

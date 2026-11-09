@@ -440,6 +440,10 @@ private struct MonitorSettingsView: View {
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Toggle(settings.t(.settingsReverseDNS), isOn: $settings.monitorReverseDNS)
+                        Stepper(value: $settings.flowCollectorPort, in: 1_024...65_535) {
+                            LabeledContent(settings.t(.settingsFlowPort), value: String(settings.flowCollectorPort))
+                        }
+                        .onChange(of: settings.flowCollectorPort) { model.applyFlowCollectorSetting() }
                         Text(settings.t(.settingsReverseDNSNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 } header: {

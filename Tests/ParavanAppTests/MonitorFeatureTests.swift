@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import Foundation
+import Network
 import SwiftUI
 import Testing
 @testable import Paravan
@@ -549,6 +550,34 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.webhookSentAt.isEmpty)
         model.clearNotificationLog()
         #expect(model.notificationLog.isEmpty)
+    }
+
+    @Test func flowCollectorReceivesNetFlowOverLoopback() async throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            model.settings.flowCollectorEnabled = false
+            model.applyFlowCollectorSetting()
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let port = Int.random(in: 40_000...50_000)
+        model.settings.flowCollectorPort = port
+        model.settings.flowCollectorEnabled = true
+        model.applyFlowCollectorSetting()
+        func u16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
+        func u32(_ v: Int) -> [UInt8] { u16(v >> 16) + u16(v) }
+        let record: [UInt8] = [192, 168, 1, 5] + [8, 8, 8, 8] + u32(0) + u16(1) + u16(2) + u32(2) + u32(300) + u32(1_000) + u32(2_000)
+            + u16(50_000) + u16(53) + [0, 0, 17, 0] + u16(0) + u16(0) + [0, 0] + u16(0)
+        let datagram = Data(u16(5) + u16(1) + u32(3_000) + u32(1_800_000_000) + u32(0) + u32(0) + [0, 0] + u16(0) + record)
+        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .udp)
+        connection.start(queue: .global())
+        defer { connection.cancel() }
+        for _ in 0..<30 where model.flowAggregates.isEmpty {
+            connection.send(content: datagram, completion: .contentProcessed { _ in })
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(model.flowAggregates.values.first?.flow.destination == "8.8.8.8")
+        #expect(model.flowExporters.keys.contains("127.0.0.1"))
     }
 
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {

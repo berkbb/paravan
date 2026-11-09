@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Service categories:** connections are grouped into web, email, chat, media, files, remote access and 14 other categories (mapping from Sniffnet, MIT License); icons in the monitor, grouping by category and `category:` search.
+- **Address types:** special-purpose ranges (carrier-grade NAT, documentation, benchmarking, ULA, link-local …) are named in the monitor and the alert; connections to addresses that should not appear on the internet are flagged.
+- **Latency:** "Measure" in the monitor inspector sends three ICMP echo requests (no administrator rights needed) and shows the average round-trip time.
+- **Notification history and remote notifications:** every notification is kept in Settings › Notifications (last 500), and can optionally be sent as JSON to an https webhook (ntfy, Home Assistant …), at most 30 a minute.
+- **Network flows (IPFIX / NetFlow v9 / v5 collector):** an optional UDP collector shows the traffic of every device on the network exported by a router; only local senders are accepted.
+- **Security documents:** `SECURITY.md`, `THREAT_MODEL.md` (STRIDE) and `INCIDENT_RESPONSE.md`.
+
 - **Connection details:** service names from the system's IANA list (`/etc/services`), the owning network (ASN) from the optional DB-IP ASN Lite database (CC BY 4.0, built on this Mac), optional reverse DNS names, and the network interface a connection leaves through (routing table: Wi-Fi, Ethernet, VPN); shown in the monitor, the alert and the search (`service:`, `org:`, `iface:`).
 - **Local devices:** a Devices view in the monitor lists the devices seen on the local network with the apps that talk to them, traffic, interface and, when macOS reveals it, the MAC address.
 - **Favorites and flag-only lists:** star apps or domains to highlight and filter them; a blocklist can only flag (marked in the monitor and notified, not denied).
@@ -20,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Managed deployment:** a configuration profile (`Support/ManagedConfiguration-Example.mobileconfig`) can force the operation mode, the filter, the editing lock, unsigned-process denial and server-name verification, and distribute rule groups that users cannot remove or turn off.
 
 ### Fixed
+- **Security:** the network extension rejects every XPC client when its own team identifier cannot be read, instead of accepting any client.
 - **Security:** the editing lock is backed by a root-owned marker (`/Library/Application Support/Paravan/editing-lock`) that only an administrator can remove, so it can no longer be turned off with `defaults write`. Locking also stores a root-owned copy of the protected rules, profiles and blocklist subscriptions (`locked-rules.json`); if the rule file was edited outside Paravan while locked, the protected part is restored at launch. Changes made while unlocked for the session are saved into the copy at quit with an administrator prompt.
 
 - **Control Center:** the status menu lists the busiest processes with five-minute Allow/Deny buttons and a countdown badge for temporary rules, and the recently denied connections grouped by process with actions (allow for five minutes, show the rules, show the blocklist entry, copy).
