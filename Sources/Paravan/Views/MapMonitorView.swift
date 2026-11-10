@@ -76,120 +76,9 @@ struct MapMonitorView: View {
         .accessibilityIdentifier("paravan.monitor.map")
     }
 
-    @MapContentBuilder
-    private func marker(_ node: Node, peak: Int64) -> some MapContent {
-        let isSelected = selectedNode == node.id
-        let dimmed = selectedNode != nil && !isSelected
-        Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
-            NodeMarker(node: node, size: size(for: node.bytes, peak: peak), selected: isSelected)
-                .opacity(dimmed ? 0.55 : 1)
-                .overlay {
-                    if model.mapFilterKeys.contains(node.id) { Circle().strokeBorder(Color.accentColor, lineWidth: 3) }
-                }
-                .onTapGesture {
-                    // ⌘ ile tıklama yeri listenin süzgecine ekler ya da çıkarır.
-                    if NSEvent.modifierFlags.contains(.command) {
-                        if model.mapFilterKeys.contains(node.id) { model.mapFilterKeys.remove(node.id) } else { model.mapFilterKeys.insert(node.id) }
-                    } else {
-                        selectedNode = isSelected ? nil : node.id
-                    }
-                }
-                .accessibilityLabel(model.mapTitle(node.location))
-                .accessibilityAddTraits(.isButton)
-        }
-    }
-
-    /// Kümeye tıklanınca harita üyelerini kapsayacak biçimde yakınlaşır.
-    private func zoom(to cluster: MapClustering.Cluster) {
-        let latitudeDelta = max(4, (cluster.maxLatitude - cluster.minLatitude) * 1.6)
-        let longitudeDelta = max(4, min(MapClustering.minimumSpan * 0.9, (cluster.maxLongitude - cluster.minLongitude) * 1.6))
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (cluster.minLatitude + cluster.maxLatitude) / 2, longitude: (cluster.minLongitude + cluster.maxLongitude) / 2),
-            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
-        )
-        withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
-    }
-
     private func map(nodes: [Node], home: CLLocationCoordinate2D) -> some View {
-        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
-        let hasActive = nodes.contains(where: \.active)
-        return MapReader { proxy in
-        Map(position: $position) {
-            ForEach(nodes) { node in
-                let tint = node.incoming ? Theme.inbound : Theme.outbound
-                let isSelected = selectedNode == node.id
-                // Bir yer seçiliyken öteki hatlar soluklaşır, seçili hat kalınlaşır.
-                let dimmed = selectedNode != nil && !isSelected
-                // Hat rengi: açık bağlantı yönün rengi, yalnızca reddedilenler kırmızı, etkin olmayanlar gri.
-                let color: Color = node.active ? tint : (node.denied > 0 && node.denied == node.connections ? Theme.deny : .gray)
-                MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
-                    .stroke(
-                        isSelected ? Color.white : color.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.55),
-                        style: StrokeStyle(lineWidth: isSelected ? 4 : node.active ? 2.5 : 1.2, lineCap: .round)
-                    )
-            }
-            // İşaretler: uzaklaştırınca yakın yerler sayaçlı tek kümede; seçili yer her zaman tek başına görünür.
-            let clusters = MapClustering.clusters(
-                nodes.filter { $0.id != selectedNode }.map { MapClustering.Point(id: $0.id, latitude: $0.location.coordinate.latitude, longitude: $0.location.coordinate.longitude) },
-                span: span
-            )
-            ForEach(clusters, id: \.ids) { cluster in
-                if cluster.ids.count > 1 {
-                    let members = nodes.filter { cluster.ids.contains($0.id) }
-                    Annotation(settings.t(.mapClusterTitle, cluster.ids.count), coordinate: CLLocationCoordinate2D(latitude: cluster.latitude, longitude: cluster.longitude)) {
-                        ClusterMarker(count: cluster.ids.count, active: members.contains(where: \.active), denied: members.contains { $0.denied > 0 })
-                            .onTapGesture { zoom(to: cluster) }
-                            .accessibilityLabel(settings.t(.mapClusterTitle, cluster.ids.count))
-                            .accessibilityAddTraits(.isButton)
-                    }
-                } else if let node = nodes.first(where: { $0.id == cluster.ids.first }) {
-                    marker(node, peak: peak)
-                }
-            }
-            if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
-                marker(node, peak: peak)
-            }
-            Annotation(settings.t(.mapMyLocation), coordinate: home) {
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 14, weight: .semibold))
-                    .padding(7)
-                    .background(Color.white.opacity(0.95), in: Circle())
-                    .foregroundStyle(.black)
-                    .shadow(radius: 3)
-                    .accessibilityLabel(settings.t(.mapMyLocation))
-            }
-        }
-        .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
-        // Hat boyunca akan ışık noktaları: yalnızca açık bağlantı varken, haritanın üstünde hafif bir Canvas.
-        .overlay {
-            TimelineView(.animation(minimumInterval: 1 / 12, paused: !hasActive)) { frame in
-                Canvas { context, _ in
-                    for pulse in pulses(nodes: nodes, home: home, date: frame.date) {
-                        guard let point = proxy.convert(pulse.coordinate, to: .local) else { continue }
-                        let color = pulse.incoming ? Theme.inbound : Theme.outbound
-                        context.fill(Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)), with: .color(color.opacity(0.25)))
-                        context.fill(Path(ellipseIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)), with: .color(color))
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-        .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
-        .mapControls {
-            MapZoomStepper()
-            MapCompass()
-        }
-        // Hatlar (MapPolyline) kendi başına tıklanamaz: tıklanan nokta ekranda en yakın hatta ya da düğüme eşlenir.
-        .onTapGesture(coordinateSpace: .local) { point in
-            let routes = nodes.compactMap { node -> Route? in
-                let points = Self.arc(from: home, to: node.coordinate).compactMap { proxy.convert($0, to: .local) }
-                guard let marker = proxy.convert(node.coordinate, to: .local), points.count > 1 else { return nil }
-                return Route(id: node.id, points: points, marker: marker, radius: size(for: node.bytes, peak: peak) / 2)
-            }
-            selectedNode = Self.hitTest(point, routes: routes)
-        }
-        }
+        MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, position: $position, span: $span, selectedNode: $selectedNode)
+            .equatable()
     }
 
     /// Ekrandaki hat: kavis noktaları ve düğüm işaretinin merkezi.
@@ -244,21 +133,6 @@ struct MapMonitorView: View {
     }
 
     /// Açık bağlantısı olan en yoğun düğümler için hat üzerindeki anlık nokta; her düğüm farklı evrede başlar.
-    private func pulses(nodes: [Node], home: CLLocationCoordinate2D, date: Date) -> [Pulse] {
-        let time = date.timeIntervalSinceReferenceDate
-        return nodes.lazy.filter(\.active).prefix(Self.maxPulses).map { node in
-            let offset = Double(abs(node.id.hashValue % 1000)) / 1000
-            let phase = ((time / Self.pulsePeriod) + offset).truncatingRemainder(dividingBy: 1)
-            let points = Self.arc(from: home, to: node.coordinate)
-            let index = Int(phase * Double(points.count - 1))
-            let point = node.incoming ? points[points.count - 1 - index] : points[index]
-            return Pulse(id: "pulse-" + node.id, coordinate: point, incoming: node.incoming)
-        }
-    }
-
-    private func size(for bytes: Int64, peak: Int64) -> CGFloat {
-        18 + 18 * CGFloat(Double(bytes) / Double(peak)).squareRoot()
-    }
 
     /// Büyük daire yaklaşımı: iki nokta arasında orta noktası kutuplara doğru kaydırılmış ikinci dereceden kavis.
     static func arc(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D, segments: Int = 24) -> [CLLocationCoordinate2D] {
@@ -735,6 +609,172 @@ enum ConnectionLogDays {
             }
         }
         return result
+    }
+}
+
+/// Haritanın kendisi: hatlar, işaretler, kümeler ve ışık noktaları. `Equatable`: yalnızca görünür bir şey değişince
+/// (düğüm kümesi, etkinlik, ret, seçim, boyut kademesi, yakınlık, süzgeç) yeniden kurulur, her saniye değil. MapKit her
+/// kuruluşta bütün hat katmanlarını yeniden ürettiğinden işlemci kullanımını bu ayrım belirler.
+private struct MapLayer: View, Equatable {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let nodes: [MapMonitorView.Node]
+    let home: CLLocationCoordinate2D
+    let filterKeys: Set<String>
+    @Binding var position: MapCameraPosition
+    @Binding var span: Double
+    @Binding var selectedNode: String?
+
+    static func == (lhs: MapLayer, rhs: MapLayer) -> Bool { lhs.signature == rhs.signature }
+
+    /// Yeniden kurulmayı tetikleyen durumun özeti.
+    var signature: [String] {
+        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
+        var parts = nodes.map { node in
+            "\(node.id)|\(node.active)|\(node.incoming)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
+        }
+        parts.append("sel:" + (selectedNode ?? ""))
+        parts.append("span:\(Int(log2(max(1, span)) * 2))")
+        parts.append("home:\(home.latitude),\(home.longitude)")
+        parts.append("filter:" + filterKeys.sorted().joined(separator: ","))
+        return parts
+    }
+
+    /// İşaret boyutu 7 kademede (0…6): küçük trafik değişimleri haritayı yeniden kurmaz.
+    static func sizeLevel(_ bytes: Int64, peak: Int64) -> Int {
+        Int((CGFloat(Double(bytes) / Double(peak)).squareRoot() * 6).rounded())
+    }
+
+    static func size(level: Int) -> CGFloat { 18 + 18 * CGFloat(level) / 6 }
+
+    var body: some View {
+        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
+        let hasActive = nodes.contains(where: \.active)
+        // Kavisler bir kez hesaplanır; hatlar, ışık noktaları ve tıklama sınaması aynı noktaları kullanır.
+        let arcs = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, MapMonitorView.arc(from: home, to: $0.coordinate)) })
+        MapReader { proxy in
+            Map(position: $position) {
+                ForEach(nodes) { node in
+                    let tint = node.incoming ? Theme.inbound : Theme.outbound
+                    let isSelected = selectedNode == node.id
+                    // Bir yer seçiliyken öteki hatlar soluklaşır, seçili hat kalınlaşır.
+                    let dimmed = selectedNode != nil && !isSelected
+                    // Hat rengi: açık bağlantı yönün rengi, yalnızca reddedilenler kırmızı, etkin olmayanlar gri.
+                    let color: Color = node.active ? tint : (node.denied > 0 && node.denied == node.connections ? Theme.deny : .gray)
+                    MapPolyline(coordinates: arcs[node.id] ?? [])
+                        .stroke(
+                            isSelected ? Color.white : color.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.55),
+                            style: StrokeStyle(lineWidth: isSelected ? 4 : node.active ? 2.5 : 1.2, lineCap: .round)
+                        )
+                }
+                // İşaretler: uzaklaştırınca yakın yerler sayaçlı tek kümede; seçili yer her zaman tek başına görünür.
+                let clusters = MapClustering.clusters(
+                    nodes.filter { $0.id != selectedNode }.map { MapClustering.Point(id: $0.id, latitude: $0.location.coordinate.latitude, longitude: $0.location.coordinate.longitude) },
+                    span: span
+                )
+                ForEach(clusters, id: \.ids) { cluster in
+                    if cluster.ids.count > 1 {
+                        let members = nodes.filter { cluster.ids.contains($0.id) }
+                        Annotation(settings.t(.mapClusterTitle, cluster.ids.count), coordinate: CLLocationCoordinate2D(latitude: cluster.latitude, longitude: cluster.longitude)) {
+                            ClusterMarker(count: cluster.ids.count, active: members.contains(where: \.active), denied: members.contains { $0.denied > 0 })
+                                .onTapGesture { zoom(to: cluster) }
+                                .accessibilityLabel(settings.t(.mapClusterTitle, cluster.ids.count))
+                                .accessibilityAddTraits(.isButton)
+                        }
+                    } else if let node = nodes.first(where: { $0.id == cluster.ids.first }) {
+                        marker(node, peak: peak)
+                    }
+                }
+                if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
+                    marker(node, peak: peak)
+                }
+                Annotation(settings.t(.mapMyLocation), coordinate: home) {
+                    Image(systemName: "laptopcomputer")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(7)
+                        .background(Color.white.opacity(0.95), in: Circle())
+                        .foregroundStyle(.black)
+                        .shadow(radius: 3)
+                        .accessibilityLabel(settings.t(.mapMyLocation))
+                }
+            }
+            .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
+            // Hat boyunca akan ışık noktaları: yalnızca açık bağlantı varken, haritanın üstünde hafif bir Canvas.
+            .overlay {
+                TimelineView(.animation(minimumInterval: 1 / 10, paused: !hasActive)) { frame in
+                    Canvas { context, _ in
+                        for pulse in pulses(arcs: arcs, date: frame.date) {
+                            guard let point = proxy.convert(pulse.coordinate, to: .local) else { continue }
+                            let color = pulse.incoming ? Theme.inbound : Theme.outbound
+                            context.fill(Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)), with: .color(color.opacity(0.25)))
+                            context.fill(Path(ellipseIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)), with: .color(color))
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
+            .mapControls {
+                MapZoomStepper()
+                MapCompass()
+            }
+            // Hatlar (MapPolyline) kendi başına tıklanamaz: tıklanan nokta ekranda en yakın hatta ya da düğüme eşlenir.
+            .onTapGesture(coordinateSpace: .local) { point in
+                let routes = nodes.compactMap { node -> MapMonitorView.Route? in
+                    let points = (arcs[node.id] ?? []).compactMap { proxy.convert($0, to: .local) }
+                    guard let marker = proxy.convert(node.coordinate, to: .local), points.count > 1 else { return nil }
+                    return MapMonitorView.Route(id: node.id, points: points, marker: marker, radius: Self.size(level: Self.sizeLevel(node.bytes, peak: peak)) / 2)
+                }
+                selectedNode = MapMonitorView.hitTest(point, routes: routes)
+            }
+        }
+    }
+
+    @MapContentBuilder
+    private func marker(_ node: MapMonitorView.Node, peak: Int64) -> some MapContent {
+        let isSelected = selectedNode == node.id
+        let dimmed = selectedNode != nil && !isSelected
+        Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
+            NodeMarker(node: node, size: Self.size(level: Self.sizeLevel(node.bytes, peak: peak)), selected: isSelected)
+                .opacity(dimmed ? 0.55 : 1)
+                .overlay {
+                    if filterKeys.contains(node.id) { Circle().strokeBorder(Color.accentColor, lineWidth: 3) }
+                }
+                .onTapGesture {
+                    // ⌘ ile tıklama yeri listenin süzgecine ekler ya da çıkarır.
+                    if NSEvent.modifierFlags.contains(.command) {
+                        if model.mapFilterKeys.contains(node.id) { model.mapFilterKeys.remove(node.id) } else { model.mapFilterKeys.insert(node.id) }
+                    } else {
+                        selectedNode = isSelected ? nil : node.id
+                    }
+                }
+                .accessibilityLabel(model.mapTitle(node.location))
+                .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    /// Kümeye tıklanınca harita üyelerini kapsayacak biçimde yakınlaşır.
+    private func zoom(to cluster: MapClustering.Cluster) {
+        let latitudeDelta = max(4, (cluster.maxLatitude - cluster.minLatitude) * 1.6)
+        let longitudeDelta = max(4, min(MapClustering.minimumSpan * 0.9, (cluster.maxLongitude - cluster.minLongitude) * 1.6))
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (cluster.minLatitude + cluster.maxLatitude) / 2, longitude: (cluster.minLongitude + cluster.maxLongitude) / 2),
+            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+        )
+        withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
+    }
+
+    private func pulses(arcs: [String: [CLLocationCoordinate2D]], date: Date) -> [MapMonitorView.Pulse] {
+        let time = date.timeIntervalSinceReferenceDate
+        return nodes.lazy.filter(\.active).prefix(MapMonitorView.maxPulses).compactMap { node in
+            guard let points = arcs[node.id], points.count > 1 else { return nil }
+            let offset = Double(abs(node.id.hashValue % 1000)) / 1000
+            let phase = ((time / MapMonitorView.pulsePeriod) + offset).truncatingRemainder(dividingBy: 1)
+            let index = Int(phase * Double(points.count - 1))
+            let point = node.incoming ? points[points.count - 1 - index] : points[index]
+            return MapMonitorView.Pulse(id: "pulse-" + node.id, coordinate: point, incoming: node.incoming)
+        }
     }
 }
 
