@@ -454,6 +454,18 @@ extension AppModel {
         }
     }
 
+    /// Süreyi okunur biçimde verir ("5 dk", "6 sa", "7 gün"), arayüz diline göre.
+    func durationTitle(_ seconds: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 1
+        formatter.allowedUnits = [.minute, .hour, .day]
+        var calendar = Calendar.current
+        calendar.locale = settings.locale
+        formatter.calendar = calendar
+        return formatter.string(from: seconds) ?? String(Int(seconds))
+    }
+
     /// Çoklu düzenleme: fabrika kuralları dışındaki seçili kurallara değişiklikler uygulanır.
     func applyBulkChange(_ change: BulkRuleChange, to ids: Set<UUID>) {
         guard requireEditing(), !change.isEmpty else { return }

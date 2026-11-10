@@ -187,7 +187,8 @@ public struct TrafficHistory: Sendable, Equatable {
         }
         for sample in samples {
             let offset = sample.date.timeIntervalSince(now) + window
-            guard offset >= 0 else { continue }
+            // Pencerenin dışındaki örnekler (öncesi ya da geçmiş bir sayfada sonrası) sayılmaz.
+            guard offset >= 0, offset <= window else { continue }
             let index = min(buckets - 1, Int(offset / bucketLength))
             result[index].bytesIn += sample.bytesIn
             result[index].bytesOut += sample.bytesOut

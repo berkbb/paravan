@@ -1245,3 +1245,9 @@
 "bulkAppendNote" = "Notlara ekle";
 "bulkCount" = "%ld kural seçili";
 "bulkApplied" = "%ld kural değiştirildi";
+"chartBack" = "Geri (⌘ ile en eskiye)";
+"chartForward" = "İleri (⌘ ile şimdiye)";
+"chartZoomIn" = "Yakınlaştır";
+"chartZoomOut" = "Uzaklaştır";
+"chartPageFromRange" = "Zaman Aralığını Kullan";
+"chartNow" = "Şimdi";

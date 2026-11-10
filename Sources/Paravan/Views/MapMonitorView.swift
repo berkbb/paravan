@@ -335,13 +335,31 @@ struct ChartMonitorView: View {
     @Environment(AppSettings.self) private var settings
     @State private var dragStart: CGFloat?
     @State private var dragEnd: CGFloat?
+    /// Seçilen sayfa boyutu (nil: zaman aralığı süzgecinden) ve şimdiden kaç sayfa geride olunduğu.
+    @State private var pageSize: TimeInterval?
+    @State private var pageOffset = 0
 
-    /// Zaman aralığına göre pencere; 10 dakikaya kadar saniyelik, daha uzununda dakikalık geçmiş (30 güne kadar).
+    static let pageSizes: [TimeInterval] = [60, 300, 900, 3_600, 6 * 3_600, 24 * 3_600, 7 * 24 * 3_600, 30 * 24 * 3_600]
+    private var maximumWindow: TimeInterval { Double(model.trafficMinutes.capacity) * 60 }
+
+    /// Pencere: seçilen sayfa boyutu ya da zaman aralığı (30 güne kadar).
     private var window: TimeInterval {
-        min(settings.monitorTimeRange.seconds ?? Double(model.trafficMinutes.capacity) * 60, Double(model.trafficMinutes.capacity) * 60)
+        min(pageSize ?? settings.monitorTimeRange.seconds ?? maximumWindow, maximumWindow)
     }
 
-    private var history: TrafficHistory { window <= Double(model.traffic.capacity) ? model.traffic : model.trafficMinutes }
+    /// Pencerenin bitişi: şimdi ya da `pageOffset` sayfa geride.
+    private func windowEnd(now: Date = Date()) -> Date { now.addingTimeInterval(-Double(pageOffset) * window) }
+
+    /// Saniyelik geçmiş yalnızca son dakikaları tutar; daha eskisi ya da uzun pencereler dakikalık geçmişten çizilir.
+    private var history: TrafficHistory {
+        Date().timeIntervalSince(windowEnd()) + window <= Double(model.traffic.capacity) ? model.traffic : model.trafficMinutes
+    }
+
+    private func zoom(_ factor: Double) {
+        let current = window
+        pageSize = min(maximumWindow, max(60, current * factor))
+        pageOffset = 0
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -359,11 +377,43 @@ struct ChartMonitorView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(settings.t(.chartClearRange))
                 }
-                Text(settings.t(settings.monitorTimeRange.titleKey)).font(.callout).foregroundStyle(.secondary)
+                // Sayfalama: geri / ileri (⌘ ile en başa ya da şimdiye), yakınlaştır / uzaklaştır, sayfa boyutu, şimdi.
+                ControlGroup {
+                    Button { pageOffset = NSEvent.modifierFlags.contains(.command) ? max(0, Int(maximumWindow / window) - 1) : pageOffset + 1 } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .help(settings.t(.chartBack)).accessibilityLabel(settings.t(.chartBack))
+                    .disabled(Double(pageOffset + 1) * window >= maximumWindow)
+                    Button { pageOffset = NSEvent.modifierFlags.contains(.command) ? 0 : max(0, pageOffset - 1) } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .help(settings.t(.chartForward)).accessibilityLabel(settings.t(.chartForward))
+                    .disabled(pageOffset == 0)
+                }
+                .fixedSize()
+                ControlGroup {
+                    Button { zoom(0.5) } label: { Image(systemName: "plus.magnifyingglass") }
+                        .help(settings.t(.chartZoomIn)).accessibilityLabel(settings.t(.chartZoomIn))
+                        .disabled(window <= 60)
+                    Button { zoom(2) } label: { Image(systemName: "minus.magnifyingglass") }
+                        .help(settings.t(.chartZoomOut)).accessibilityLabel(settings.t(.chartZoomOut))
+                        .disabled(window >= maximumWindow)
+                }
+                .fixedSize()
+                Menu(pageSize.map(model.durationTitle) ?? settings.t(settings.monitorTimeRange.titleKey)) {
+                    Button(settings.t(.chartPageFromRange)) { pageSize = nil; pageOffset = 0 }
+                    Divider()
+                    ForEach(Self.pageSizes, id: \.self) { size in
+                        Button(model.durationTitle(size)) { pageSize = size; pageOffset = 0 }
+                    }
+                }
+                .fixedSize()
+                Button(settings.t(.chartNow)) { pageOffset = 0 }
+                    .disabled(pageOffset == 0)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
-                    TrafficGraphView(history: history, window: window, buckets: 90, colored: settings.monitorColoredGraph)
+                    TrafficGraphView(history: history, window: window, buckets: 90, colored: settings.monitorColoredGraph, end: pageOffset == 0 ? nil : windowEnd())
                     if let start = dragStart, let end = dragEnd {
                         Rectangle()
                             .fill(Theme.outbound.opacity(0.18))
@@ -383,8 +433,8 @@ struct ChartMonitorView: View {
                         }
                         .onEnded { value in
                             let width = max(1, proxy.size.width)
-                            let now = Date()
-                            func date(_ x: CGFloat) -> Date { now.addingTimeInterval(-window + window * Double(min(max(x, 0), width) / width)) }
+                            let end = windowEnd()
+                            func date(_ x: CGFloat) -> Date { end.addingTimeInterval(-window + window * Double(min(max(x, 0), width) / width)) }
                             let a = date(value.startLocation.x), b = date(value.location.x)
                             model.monitorChartRange = min(a, b)...max(a, b)
                             dragStart = nil

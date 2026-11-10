@@ -10,13 +10,15 @@ struct TrafficGraphView: View {
     var buckets = 60
     var colored = true
     var showsLabels = true
+    /// Pencerenin bitişi (sayfalarken geçmişte bir an); nil ise şimdi.
+    var end: Date?
     @Environment(AppSettings.self) private var settings
 
     static let outboundColor = Theme.outbound
     static let inboundColor = Theme.inbound
 
     var body: some View {
-        let samples = history.buckets(count: buckets, window: window)
+        let samples = history.buckets(count: buckets, window: window, now: end ?? Date())
         let peak = max(1, samples.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
         VStack(alignment: .leading, spacing: 4) {
             GeometryReader { proxy in
@@ -49,9 +51,13 @@ struct TrafficGraphView: View {
             .accessibilityLabel(settings.t(.graphAccessibility, settings.bytes(samples.reduce(0) { $0 + $1.bytesOut }), settings.bytes(samples.reduce(0) { $0 + $1.bytesIn })))
             if showsLabels {
                 HStack {
-                    Text(settings.t(.graphAgo, Int(window / 60)))
+                    if let end {
+                        Text(settings.date(end.addingTimeInterval(-window)))
+                    } else {
+                        Text(settings.t(.graphAgo, Int(window / 60)))
+                    }
                     Spacer()
-                    Text(settings.t(.graphNow))
+                    Text(end.map { settings.date($0) } ?? settings.t(.graphNow))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)

@@ -1245,3 +1245,9 @@
 "bulkAppendNote" = "Adaugă la note";
 "bulkCount" = "%ld reguli selectate";
 "bulkApplied" = "%ld reguli modificate";
+"chartBack" = "Mai devreme (⌘-clic: cel mai vechi)";
+"chartForward" = "Mai târziu (⌘-clic: acum)";
+"chartZoomIn" = "Mărește";
+"chartZoomOut" = "Micșorează";
+"chartPageFromRange" = "Folosește intervalul de timp";
+"chartNow" = "Acum";

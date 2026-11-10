@@ -278,3 +278,16 @@ import Testing
         #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", file: "/tmp/a.pcap", seconds: 30, owner: 501) == nil)
     }
 }
+
+@Suite struct ChartPagingTests {
+    @Test func bucketsEndAtAPastMoment() {
+        var history = TrafficHistory(capacity: 100)
+        let now = Date()
+        history.append(TrafficSample(date: now.addingTimeInterval(-3_000), bytesIn: 7, bytesOut: 0))
+        history.append(TrafficSample(date: now.addingTimeInterval(-10), bytesIn: 9, bytesOut: 0))
+        let past = history.buckets(count: 10, window: 600, now: now.addingTimeInterval(-2_700))
+        #expect(past.reduce(0) { $0 + $1.bytesIn } == 7)
+        let current = history.buckets(count: 10, window: 600, now: now)
+        #expect(current.reduce(0) { $0 + $1.bytesIn } == 9)
+    }
+}

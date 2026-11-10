@@ -1245,3 +1245,9 @@
 "bulkAppendNote" = "Add to notes";
 "bulkCount" = "%ld rules selected";
 "bulkApplied" = "%ld rules changed";
+"chartBack" = "Earlier (⌘-click: oldest)";
+"chartForward" = "Later (⌘-click: now)";
+"chartZoomIn" = "Zoom In";
+"chartZoomOut" = "Zoom Out";
+"chartPageFromRange" = "Use the Time Range";
+"chartNow" = "Now";
