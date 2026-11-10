@@ -216,10 +216,13 @@ struct LiveRatePills: View {
     var body: some View {
         let rates = model.currentRates
         let packets = showsPackets ? model.currentPacketRates : (inbound: 0, outbound: 0)
+        // Sabit (ya da kabın tamamına yayılan) genişlik: metin "1 kB/sn"den "12 kB/sn"ye geçince kutu büyümez. Büyüseydi
+        // AppKit her saniye pencerenin bütün barındırma ağacını yeniden yerleştirirdi (izleyicide ölçülen %10 işlemci).
         HStack(spacing: 6) {
-            RatePill(rate: rates.outbound, outbound: true, packets: packets.outbound).frame(width: width)
-            RatePill(rate: rates.inbound, outbound: false, packets: packets.inbound).frame(width: width)
+            RatePill(rate: rates.outbound, outbound: true, packets: packets.outbound).frame(width: width).frame(maxWidth: width == nil ? .infinity : nil)
+            RatePill(rate: rates.inbound, outbound: false, packets: packets.inbound).frame(width: width).frame(maxWidth: width == nil ? .infinity : nil)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

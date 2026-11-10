@@ -399,9 +399,27 @@ struct ProcessIcon: View {
         if let cached = cache[process.path] { return cached }
         let url = CodeSignature.enclosingBundle(ofExecutable: process.path)?.url ?? URL(fileURLWithPath: process.path)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
+        // Sistem simgeleri 1024 piksellik temsiller taşır; her çizimde yeniden küçültülmesinler diye bir kez 32 pt (2×)
+        // bitmap'e çizilir. Listeler her güncellemede simgeleri yeniden çizer; bu, liste kipinde en büyük kalemdi.
+        let image = Self.rasterized(NSWorkspace.shared.icon(forFile: url.path), points: 32)
         cache[process.path] = image
         return image
+    }
+
+    static func rasterized(_ image: NSImage, points: CGFloat) -> NSImage {
+        let pixels = Int(points * 2)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return image }
+        rep.size = NSSize(width: points, height: points)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: points, height: points), from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        let result = NSImage(size: NSSize(width: points, height: points))
+        result.addRepresentation(rep)
+        return result
     }
 }
 
