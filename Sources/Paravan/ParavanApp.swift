@@ -242,6 +242,15 @@ struct AppCommands: Commands {
 }
 
 extension OperationMode {
+    /// Dar yerler (menü paneli) için kısa ve ayırt edici ad: "Uyarı", "İzin Ver", "Reddet".
+    var shortTitleKey: LKey {
+        switch self {
+        case .alert: .modeShortAlert
+        case .silentAllow: .modeShortAllow
+        case .silentDeny: .modeShortDeny
+        }
+    }
+
     var titleKey: LKey {
         switch self {
         case .alert: .modeAlert

@@ -33,7 +33,7 @@ struct StatusMenuView: View {
                     .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
                     .accessibilityLabel(settings.t(.menuFilterEnabled))
             }
-            ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) })
+            ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) }, short: true)
 
             // Trafik: aynalı alan grafiği
             VStack(spacing: 8) {
@@ -71,8 +71,13 @@ struct StatusMenuView: View {
 
             Divider()
             HStack(spacing: 8) {
-                Button(settings.t(.navOverview), systemImage: "square.grid.2x2") { model.presentMainWindow(section: .overview) }
-                Button(settings.t(.menuShowMonitor), systemImage: "waveform.path.ecg") { model.openWindow(WindowID.monitor) }
+                // Dar panelde yalnızca simge; ad ipucunda ve erişilebilirlik etiketinde.
+                Button { model.presentMainWindow(section: .overview) } label: { Image(systemName: "square.grid.2x2") }
+                    .help(settings.t(.navOverview))
+                    .accessibilityLabel(settings.t(.navOverview))
+                Button { model.openWindow(WindowID.monitor) } label: { Image(systemName: "waveform.path.ecg") }
+                    .help(settings.t(.menuShowMonitor))
+                    .accessibilityLabel(settings.t(.menuShowMonitor))
                 Spacer()
                 if !detached {
                     Button {

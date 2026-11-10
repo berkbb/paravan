@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case modeShortAlert, modeShortAllow, modeShortDeny
     case mapClusterTitle
     case simulatedInputTitle, simulatedInputBody, securitySimulatedInput, securitySimulatedInputNote
     case appleServicePush, appleServiceTrust, appleServiceURLSession, appleServiceCloudKit, appleServiceCloudDrive, appleServiceDNS, appleServiceSoftwareUpdate, appleServiceAppleAccount, appleServiceIDS, appleServiceLocation, appleServiceTime, appleServiceMobileAsset, appleServiceSuggestions, appleServiceSiri, appleServiceRapport, appleServiceSharing, appleServiceURLStorage, appleServiceAccounts, appleServiceStoreDownload, appleServiceAppStoreAgent, appleServiceCalendar, appleServiceContacts, appleServiceMessages, appleServiceFaceTime, appleServiceGatekeeper, appleServiceWebKit, appleServiceMaps, appleServiceSuggestD, appleServiceTrial, appleServiceAdPrivacy, iapBuiltinSource

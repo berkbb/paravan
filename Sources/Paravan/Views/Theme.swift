@@ -52,7 +52,9 @@ struct StatTile: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: systemImage).foregroundStyle(tint)
-                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // Dar kutularda başlık kesilmesin: iki satıra kırılır, gerekirse biraz küçülür.
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(value)
                 .font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
@@ -76,6 +78,8 @@ struct ModeDial: View {
     let mode: OperationMode
     let onChange: (OperationMode) -> Void
     var compact = false
+    /// Kısa adlar (dar panel); tam ad ipucunda ve erişilebilirlik etiketinde kalır.
+    var short = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -87,7 +91,7 @@ struct ModeDial: View {
                     HStack(spacing: 6) {
                         Image(systemName: candidate.systemImage)
                         if !compact || selected {
-                            Text(settings.t(candidate.titleKey)).lineLimit(1)
+                            Text(settings.t(short ? candidate.shortTitleKey : candidate.titleKey)).lineLimit(1).minimumScaleFactor(0.85)
                         }
                     }
                     .font(.callout.weight(selected ? .semibold : .regular))
@@ -98,6 +102,7 @@ struct ModeDial: View {
                     .foregroundStyle(selected ? Color.white : Color.secondary)
                 }
                 .buttonStyle(.plain)
+                .help(settings.t(candidate.titleKey))
                 .accessibilityLabel(settings.t(candidate.titleKey))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }

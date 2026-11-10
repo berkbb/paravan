@@ -84,7 +84,9 @@ struct TrafficGraphView: View {
             .font(.caption2.monospacedDigit().weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
+            // Opak zemin: etiket eğrinin tepesine denk gelse de okunur.
             .background(color.opacity(0.35), in: RoundedRectangle(cornerRadius: 5))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
             .padding(4)
             .accessibilityHidden(true)
     }
