@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Ask action:** a rule can send matching connections back to the alert (or to the silent mode's decision), overriding a broader allow or deny rule; at equal specificity deny and allow win over ask.
+- **Several destinations in one rule:** separate domains, hosts, addresses or ranges of the same kind with commas; matching, the rule index, redundancy analysis and the packet filter use all of them.
+- **Local rule groups:** a "Rule Groups" section in the sidebar; create, rename, drag rules onto a group or use "Rule Group" in the rule menu, turn every rule in a group on or off with its checkbox, and delete a group with or without its rules.
+- **Monitor tree:** "Group Connections by Domain" shows each domain as a collapsible branch with connection count, denied count and bytes, with Expand All / Collapse All.
+- **Row rule button:** every monitor row shows whether its connection is allowed, denied, has no rule, is waiting for an alert or has an identity problem, with allow, deny and show-rule actions.
+- **Traffic chart paging:** back, forward, zoom, page sizes and Now; samples after a past window no longer pile into its last bar.
+- **Import choices and multi-rule edit:** keep mine, prefer imported or replace (with a backup) when importing, with a report of added, replaced and removed rules; edit several rules at once.
+- **Blocklist catalogue:** categories (ads, security, addresses), descriptions, sizes and licenses; the dead URLhaus host file was replaced.
+- **Rule index:** rules are indexed by domain and host, so large blocklists stay fast in the extension and in the app.
 - **Simulated input protection:** clicks and keys in connection alerts that do not come from the keyboard or mouse (for example from a program with accessibility access) are ignored and reported; VoiceOver keeps working. Settings › Security.
 - **Apple service explanations:** short explanations of what the 30 most common macOS services do and what happens if they are denied (push, certificates, iCloud, time, location, updates …), shown where an app's own Internet Access Policy would be.
 - **Map clustering:** when zoomed out, nearby places gather into one numbered marker; clicking it zooms in.
