@@ -289,7 +289,7 @@
 "monitorEmptyOff" = "İzleme kapalı. Ağ süzgecini kurun ya da gözlem kipini açın.";
 "monitorCopyEndpoint" = "Sunucu Adresini Kopyala";
 "monitorSourceFilter" = "Ağ uzantısı (canlı)";
-"monitorSourceSampling" = "Gözlem (lsof ve nettop)";
+"monitorSourceSampling" = "Gözlem (sistem yuva listesi)";
 "monitorSourceOff" = "Kapalı";
 "columnState" = "Durum";
 "columnProcess" = "Süreç";
@@ -450,9 +450,9 @@
 "settingsCapacity" = "Kapasite";
 "connectionsFormat" = "%@ bağlantı";
 "settingsSamplingSection" = "Gözlem Kipi";
-"settingsSamplingInterval" = "Bağlantı listesi yenileme (lsof)";
+"settingsSamplingInterval" = "Bağlantı listesi yenileme";
 "settingsMonitorSource" = "Veri kaynağı";
-"settingsSamplingNote" = "Ağ uzantısı çalışmıyorken Paravan açık bağlantıları lsof ile, trafiği nettop ile örnekler. Gözlem bağlantıları engelleyemez.";
+"settingsSamplingNote" = "Ağ uzantısı çalışmıyorken Paravan açık bağlantıları ve bayt sayaçlarını doğrudan çekirdeğin yuva listesinden okur (yardımcı süreç yok); lsof ve nettop yalnızca o liste okunamazsa kullanılır. Gözlem bağlantıları engelleyemez.";
 
 "settingsAPSEnable" = "Otomatik profil değişimini aç";
 "settingsAPSNote" = "Bilinen bir ağa katılınca atanan profil kendiliğinden etkinleşir. Wi-Fi adları Konum Servisleri izni gerektirir; yoksa ağlar yönlendiricilerinden tanınır.";

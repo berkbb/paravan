@@ -14,11 +14,12 @@ extension AppModel {
         }
         guard samplingTask == nil else { return }
         monitorMode = .sampling
-        log.info(.monitor, "Observation mode: lsof every \(settings.monitorSamplingInterval) s, nettop one-shot back to back, interface counters every second")
-        startNettopLoop()
+        log.info(.monitor, "Observation mode: interface counters every second; socket source decided at the first sample")
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.sampleOnce()
+                // Okuma ucuz olsa da her örnek bağlantı listesini değiştirir ve açık pencereleri yeniden çizdirir;
+                // aralık ayardan gelir (varsayılan 2 s). Canlı grafik ve hızlar zaten arayüz sayaçlarından saniyeliktir.
                 let interval = self?.settings.monitorSamplingInterval ?? 2
                 try? await Task.sleep(for: .seconds(max(1, interval)))
             }
@@ -34,9 +35,55 @@ extension AppModel {
     }
 
     func sampleOnce() async {
-        let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15, quiet: true)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
-        // Süreç başına baytlar ayrı döngüden gelir (`startNettopLoop`); burada yalnızca yuvalar okunur.
+        var sockets: [SamplingParsers.OpenSocket] = []
+        var socketCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:]
+        // Çekirdek yuva listesi (alt süreçsiz). İlk örnekte `lsof` ile karşılaştırılır: bağlı yuvaların en az %80'i
+        // uyuşuyorsa bundan sonra yalnızca çekirdek okunur ve `nettop` hiç başlatılmaz.
+        let kernel = socketSource == .lsof ? nil : KernelSocketList.read()
+        if let kernel {
+            sockets = KernelSocketList.openSockets(kernel, names: &processNameCache, users: &userNameCache)
+            socketCounters = KernelSocketList.counters(kernel, names: processNameCache)
+        }
+        if socketSource == .undecided {
+            let lsof = CommandRunner(path: "/usr/sbin/lsof")
+            let listed = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15, quiet: true)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+            let agreement = kernel.map { _ in KernelSocketList.agreement(kernel: sockets, lsof: listed) } ?? 0
+            if let kernel, !kernel.sockets.isEmpty, agreement >= 0.8 {
+                socketSource = .kernel
+                log.info(.monitor, "Socket source: kernel list (\(kernel.sockets.count) sockets, \(kernel.hasCounters ? "with" : "without") byte counters, \(Int(agreement * 100))% agreement with lsof)")
+                if !kernel.hasCounters { startNettopLoop() }
+            } else {
+                socketSource = .lsof
+                sockets = listed
+                socketCounters = [:]
+                log.info(.monitor, "Socket source: lsof and nettop (kernel list \(kernel == nil ? "unavailable" : "disagreed: \(Int(agreement * 100))%"))")
+                if let kernel {
+                    // Tanı: iki kaynağın ilk bağlı yuvaları (adres bilgisi yalnızca günlükte, kısaltılmış).
+                    func describe(_ socket: SamplingParsers.OpenSocket) -> String {
+                        "\(socket.pid)/\(socket.ipProtocol.shortName) \(socket.localAddress):\(socket.localPort ?? 0)->\(socket.remoteAddress ?? "-"):\(socket.remotePort ?? 0) \(socket.state ?? "")"
+                    }
+                    let kernelConnected = kernel.sockets.filter(\.isConnected), lsofConnected = listed.filter(\.isConnected)
+                    let raw = kernelConnected.prefix(4).map { "\($0.pid)/\($0.ipProtocol.shortName) uid \($0.uid) \($0.localAddress):\($0.localPort)->\($0.remoteAddress ?? "-"):\($0.remotePort) \($0.stateName ?? "?") rx \($0.counters?.rxBytes ?? 0)" }
+                    let netstat = (try? await CommandRunner(path: "/usr/sbin/netstat").run(["-anv", "-p", "tcp"], timeout: 10, quiet: true))?.stdout ?? ""
+                    let established = netstat.split(whereSeparator: \.isNewline).filter { $0.contains("ESTABLISHED") }.count
+                    let kernelEstablished = kernel.sockets.filter { $0.stateName == "ESTABLISHED" }.count
+                    log.info(.monitor, "Kernel list diagnostics: netstat ESTABLISHED \(established), kernel ESTABLISHED \(kernelEstablished); " + KernelSocketList.recordCounts("net.inet.tcp.pcblist_n") + "; " + KernelSocketList.recordCounts("net.inet.udp.pcblist_n"))
+                    log.info(.monitor, "Kernel list raw records", detail: KernelSocketList.debugDump())
+                    log.info(.monitor, "Kernel list: \(kernel.sockets.count) sockets, \(kernelConnected.count) connected, \(kernel.sockets.filter { $0.counters != nil }.count) with counters; lsof: \(listed.count) sockets, \(lsofConnected.count) connected", detail: "kernel: " + raw.joined(separator: " | ") + "\nlsof: " + lsofConnected.prefix(4).map(describe).joined(separator: " | "))
+                }
+                startNettopLoop()
+            }
+        } else if socketSource == .lsof {
+            let lsof = CommandRunner(path: "/usr/sbin/lsof")
+            sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15, quiet: true)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+        } else if kernel == nil {
+            // Çekirdek listesi sonradan okunamaz oldu: `lsof`a dönülür.
+            socketSource = .lsof
+            log.warning(.monitor, "Kernel socket list stopped working; falling back to lsof and nettop")
+            startNettopLoop()
+            return
+        }
+        // Süreç başına baytlar: çekirdek sayaçlarından (bağlantı başına) ya da nettop döngüsünden.
         let bytes: [SamplingParsers.ProcessBytes] = []
         let includeLocal = settings.monitorIncludeLocal
         var cache = identityCache
@@ -46,7 +93,7 @@ extension AppModel {
             let identity = CodeSignature.identity(from: CodeSignature.info(pid: pid), fallbackPath: path, fallbackName: command)
             cache[pid] = identity
             return identity
-        }, includeLocal: includeLocal, extraLocalRanges: settings.parsedExtraLocalRanges)
+        }, includeLocal: includeLocal, extraLocalRanges: settings.parsedExtraLocalRanges, socketCounters: socketCounters)
         identityCache = cache
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
@@ -60,8 +107,25 @@ extension AppModel {
         }
         let now = Date()
         for id in update.closedIDs { connections.update(id: id) { $0.endedAt = now } }
-        // Süreç başına baytlar o sürecin açık bağlantılarına eşit dağıtılır (örnekleme kipinde akış başına sayı yoktur).
-        for (pid, delta) in update.processBytes {
+        // Çekirdek sayaçları: bağlantı başına doğru farklar.
+        for (id, delta) in update.connectionBytes {
+            connections.update(id: id) {
+                $0.bytesIn += delta.bytesIn
+                $0.bytesOut += delta.bytesOut
+                $0.packetsIn += delta.packetsIn
+                $0.packetsOut += delta.packetsOut
+            }
+        }
+        if !update.connectionBytes.isEmpty {
+            for (pid, delta) in update.processBytes {
+                if let identity = cache[pid] {
+                    let current = processBytes[identity.matchKey] ?? (0, 0)
+                    processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
+                }
+            }
+        }
+        // nettop yolu: süreç başına baytlar o sürecin açık bağlantılarına eşit dağıtılır (akış başına sayı yoktur).
+        for (pid, delta) in update.processBytes where update.connectionBytes.isEmpty {
             let open = connections.records.filter { $0.pid == pid && $0.isOpen }
             guard !open.isEmpty else { continue }
             let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
@@ -74,9 +138,10 @@ extension AppModel {
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
         }
-        distributePackets(update.processPackets)
+        if update.connectionBytes.isEmpty { distributePackets(update.processPackets) }
+        lastSampleDate = now
         if sockets.isEmpty {
-            log.warning(.monitor, "lsof returned no sockets")
+            log.warning(.monitor, "Socket sampling returned no sockets")
         }
         trimConnections()
     }
@@ -423,8 +488,15 @@ extension AppModel {
 
     /// Gözlemde görülen ama kuralı olmayan süreçler (son 24 saat).
     var suggestions: [Insights.Suggestion] {
-        let cutoff = Date().addingTimeInterval(-24 * 3600)
-        return Insights.suggestions(records: connections.records.filter { $0.startedAt > cutoff }, rules: rules, extraLocalRanges: settings.parsedExtraLocalRanges)
+        let now = Date()
+        let bucket = Int(now.timeIntervalSinceReferenceDate / 10)
+        let count = connections.records.count
+        _ = rules.count
+        if let cache = suggestionsCache, cache.records == count, cache.revision == rulesRevision, cache.bucket == bucket { return cache.value }
+        let cutoff = now.addingTimeInterval(-24 * 3600)
+        let value = Insights.suggestions(records: connections.records.filter { $0.startedAt > cutoff }, rules: rules, extraLocalRanges: settings.parsedExtraLocalRanges)
+        suggestionsCache = (count, rulesRevision, bucket, value)
+        return value
     }
 
     /// Öneri kartından kural: sürecin tümü ya da yalnızca görülen alan adları.

@@ -289,7 +289,7 @@
 "monitorEmptyOff" = "Monitorizarea este oprită. Instalați filtrul de rețea sau activați modul de observare.";
 "monitorCopyEndpoint" = "Copiază adresa serverului";
 "monitorSourceFilter" = "Extensie de rețea (în direct)";
-"monitorSourceSampling" = "Observare (lsof și nettop)";
+"monitorSourceSampling" = "Observare (lista de socluri a sistemului)";
 "monitorSourceOff" = "Oprit";
 "columnState" = "Stare";
 "columnProcess" = "Proces";
@@ -450,9 +450,9 @@
 "settingsCapacity" = "Capacitate";
 "connectionsFormat" = "%@ conexiuni";
 "settingsSamplingSection" = "Mod de observare";
-"settingsSamplingInterval" = "Reîmprospătarea listei de conexiuni (lsof)";
+"settingsSamplingInterval" = "Reîmprospătarea listei de conexiuni";
 "settingsMonitorSource" = "Sursa datelor";
-"settingsSamplingNote" = "Când extensia de rețea nu rulează, Paravan eșantionează conexiunile deschise cu lsof și traficul cu nettop. Observarea nu poate bloca conexiuni.";
+"settingsSamplingNote" = "Când extensia de rețea nu rulează, Paravan citește conexiunile deschise și contoarele lor de octeți direct din lista de socluri a nucleului (fără procese ajutătoare); lsof și nettop se folosesc doar dacă lista nu este disponibilă. Observarea nu poate bloca conexiuni.";
 
 "settingsAPSEnable" = "Activează comutarea automată a profilurilor";
 "settingsAPSNote" = "La conectarea la o rețea cunoscută, profilul atribuit este activat automat. Numele Wi-Fi necesită permisiunea pentru Servicii de localizare; altfel rețelele sunt recunoscute după router.";

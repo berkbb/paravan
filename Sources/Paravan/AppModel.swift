@@ -31,6 +31,11 @@ final class AppModel {
     /// Süreç başına baytlar için arka arkaya tek seferlik `nettop` çağrıları (akış kipi işlemciyi yoruyor).
     @ObservationIgnored var nettopTask: Task<Void, Never>?
     @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
+    /// Gözlem kipinde yuva listesinin kaynağı: çekirdek sysctl'i (alt süreçsiz) ya da `lsof` + `nettop`.
+    enum SocketSource { case undecided, kernel, lsof }
+    @ObservationIgnored var socketSource: SocketSource = .undecided
+    @ObservationIgnored var processNameCache: [Int32: String] = [:]
+    @ObservationIgnored var userNameCache: [UInt32: String] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
     @ObservationIgnored var geoCountryCache: [String: String] = [:]
     @ObservationIgnored var geoPlaceCache: [String: CityDatabase.Place] = [:]
@@ -71,6 +76,9 @@ final class AppModel {
     @ObservationIgnored var watchlistCache: (key: Int, list: Watchlist)?
     @ObservationIgnored var ruleIndexCache: (revision: Int, index: RuleIndex)?
     @ObservationIgnored var identityMismatchCache: (revision: Int, ids: Set<UUID>)?
+    /// Önerilerin önbelleği: kayıt sayısı, kural sürümü ve 10 saniyelik zaman dilimi değişmedikçe yeniden hesaplanmaz
+    /// (kenar çubuğu rozeti her örnekte okur; hesap bütün kayıtları kurallarla eşleştirir).
+    @ObservationIgnored var suggestionsCache: (records: Int, revision: Int, bucket: Int, value: [Insights.Suggestion])?
     /// Gereksiz kurallar bölümünde kapsayan kurallar da gösterilsin mi?
     var redundancyIncludesCovering = false
     /// Yedek seçme penceresi açık mı?

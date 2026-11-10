@@ -289,7 +289,7 @@
 "monitorEmptyOff" = "Monitoring is off. Install the network filter or enable observation mode.";
 "monitorCopyEndpoint" = "Copy Server Address";
 "monitorSourceFilter" = "Network extension (live)";
-"monitorSourceSampling" = "Observation (lsof and nettop)";
+"monitorSourceSampling" = "Observation (system socket list)";
 "monitorSourceOff" = "Off";
 "columnState" = "State";
 "columnProcess" = "Process";
@@ -450,9 +450,9 @@
 "settingsCapacity" = "Capacity";
 "connectionsFormat" = "%@ connections";
 "settingsSamplingSection" = "Observation Mode";
-"settingsSamplingInterval" = "Connection list refresh (lsof)";
+"settingsSamplingInterval" = "Connection list refresh";
 "settingsMonitorSource" = "Data source";
-"settingsSamplingNote" = "When the network extension is not running, Paravan samples open connections with lsof and traffic with nettop. Observation cannot block connections.";
+"settingsSamplingNote" = "When the network extension is not running, Paravan reads open connections and their byte counters straight from the kernel's socket list (no helper processes); lsof and nettop are used only if that list is unavailable. Observation cannot block connections.";
 
 "settingsAPSEnable" = "Enable automatic profile switching";
 "settingsAPSNote" = "When joining a known network, the assigned profile is activated automatically. Wi-Fi names require Location Services permission; otherwise networks are recognized by their router.";

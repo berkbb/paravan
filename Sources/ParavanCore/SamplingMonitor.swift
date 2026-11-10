@@ -199,6 +199,8 @@ public struct SamplingState: Sendable {
     public private(set) var previousBytes: [Int32: SamplingParsers.ProcessBytes] = [:]
     /// Açık yuva → kayıt kimliği (aynı bağlantı her örnekte yeni kayıt olmasın).
     public private(set) var socketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
+    /// Çekirdek yuva sayaçlarının son değerleri (bağlantı başına fark için).
+    public private(set) var previousSocketCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:]
 
     public init() {}
 
@@ -209,6 +211,8 @@ public struct SamplingState: Sendable {
         public var processBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)]
         /// Süreç başına paket farkları.
         public var processPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
+        /// Bağlantı başına bayt ve paket farkları (çekirdek yuva sayaçlarından; `lsof`/`nettop` yolunda boş).
+        public var connectionBytes: [UUID: (bytesIn: Int64, bytesOut: Int64, packetsIn: Int64, packetsOut: Int64)] = [:]
     }
 
     /// Yalnızca süreç bayt sayaçlarını uygular (soketlere dokunmaz). `deltas` true ise değerler fark, false ise toplamdır.
@@ -246,13 +250,21 @@ public struct SamplingState: Sendable {
         )
     }
 
+    /// `socketCounters` verilirse (çekirdek listesi) bağlantı başına farklar hesaplanır ve süreç toplamları bunlardan
+    /// türer; `bytes` (nettop) o zaman boş bırakılır.
     public mutating func apply(
         sockets: [SamplingParsers.OpenSocket], bytes: [SamplingParsers.ProcessBytes], identities: (Int32, String) -> ProcessIdentity,
-        includeLocal: Bool, extraLocalRanges: [IPAddress.Range] = [], now: Date = Date()
+        includeLocal: Bool, extraLocalRanges: [IPAddress.Range] = [], socketCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:],
+        now: Date = Date()
     ) -> Update {
         var records: [ConnectionRecord] = []
         var liveIDs: Set<UUID> = []
         var nextSocketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
+        var connectionBytes: [UUID: (bytesIn: Int64, bytesOut: Int64, packetsIn: Int64, packetsOut: Int64)] = [:]
+        var countedProcessBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
+        var countedProcessPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
+        var nextCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:]
+        var totalIn: Int64 = 0, totalOut: Int64 = 0, totalPacketsIn: Int64 = 0, totalPacketsOut: Int64 = 0
         // Aynı sürecin dinlediği bir bağlantı noktasına gelen bağlı yuva gelen bağlantıdır (sunucu tarafı).
         let listening = Set(sockets.filter { $0.state == "LISTEN" }.compactMap { socket in socket.localPort.map { ListenKey(pid: socket.pid, port: $0) } })
         for socket in sockets where socket.isConnected {
@@ -265,6 +277,28 @@ public struct SamplingState: Sendable {
             let id = socketIDs[key] ?? UUID()
             nextSocketIDs[key] = id
             liveIDs.insert(id)
+            if let counters = socketCounters[key] {
+                nextCounters[key] = counters
+                // İlk gözlem taban çizgisidir; sayaç gerilediyse (yuva yeniden kullanıldı) fark sayılmaz.
+                if let previous = previousSocketCounters[key] {
+                    let deltaIn = Int64(clamping: counters.rxBytes >= previous.rxBytes ? counters.rxBytes - previous.rxBytes : 0)
+                    let deltaOut = Int64(clamping: counters.txBytes >= previous.txBytes ? counters.txBytes - previous.txBytes : 0)
+                    let deltaPacketsIn = Int64(clamping: counters.rxPackets >= previous.rxPackets ? counters.rxPackets - previous.rxPackets : 0)
+                    let deltaPacketsOut = Int64(clamping: counters.txPackets >= previous.txPackets ? counters.txPackets - previous.txPackets : 0)
+                    if deltaIn > 0 || deltaOut > 0 || deltaPacketsIn > 0 || deltaPacketsOut > 0 {
+                        let current = connectionBytes[id] ?? (0, 0, 0, 0)
+                        connectionBytes[id] = (current.bytesIn + deltaIn, current.bytesOut + deltaOut, current.packetsIn + deltaPacketsIn, current.packetsOut + deltaPacketsOut)
+                        let process = countedProcessBytes[socket.pid] ?? (0, 0)
+                        countedProcessBytes[socket.pid] = (process.bytesIn + deltaIn, process.bytesOut + deltaOut)
+                        let packets = countedProcessPackets[socket.pid] ?? (0, 0)
+                        countedProcessPackets[socket.pid] = (packets.packetsIn + deltaPacketsIn, packets.packetsOut + deltaPacketsOut)
+                        totalIn += deltaIn
+                        totalOut += deltaOut
+                        totalPacketsIn += deltaPacketsIn
+                        totalPacketsOut += deltaPacketsOut
+                    }
+                }
+            }
             if socketIDs[key] == nil {
                 let incoming = socket.ipProtocol == .tcp && socket.localPort.map { listening.contains(ListenKey(pid: socket.pid, port: $0)) } == true
                 let flow = FlowDescriptor(
@@ -279,6 +313,14 @@ public struct SamplingState: Sendable {
         }
         let closed = socketIDs.filter { nextSocketIDs[$0.key] == nil }.map(\.value)
         socketIDs = nextSocketIDs
+        previousSocketCounters = nextCounters
+        guard socketCounters.isEmpty else {
+            return Update(
+                records: records, closedIDs: closed,
+                sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut, packetsIn: totalPacketsIn, packetsOut: totalPacketsOut),
+                processBytes: countedProcessBytes, processPackets: countedProcessPackets, connectionBytes: connectionBytes
+            )
+        }
         let bytesUpdate = applyBytes(bytes, deltas: false, now: now)
         return Update(records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes, processPackets: bytesUpdate.processPackets)
     }

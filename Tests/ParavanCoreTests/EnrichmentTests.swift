@@ -305,3 +305,103 @@ import Testing
         #expect(sample.bytesIn == 31 && sample.bytesOut == 50 && sample.packetsIn == 2)
     }
 }
+
+@Suite struct KernelSocketListTests {
+    /// XNU kayıt düzeniyle sahte bir `pcblist_n` tamponu: xinpgen + [INPCB, TCPCB, SOCKET, RCVBUF, STATS] grupları.
+    static func buffer(groups: [(pid: Int32, uid: UInt32, local: [UInt8], localPort: UInt16, remote: [UInt8], remotePort: UInt16, state: Int32, rx: UInt64, tx: UInt64, ipv6: Bool)]) -> Data {
+        var data = Data()
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value) { data.append(contentsOf: $0) } }
+        func record(kind: UInt32, length: Int, body: (inout Data) -> Void) {
+            var record = Data()
+            withUnsafeBytes(of: UInt32(length)) { record.append(contentsOf: $0) }
+            withUnsafeBytes(of: kind) { record.append(contentsOf: $0) }
+            body(&record)
+            record.append(Data(count: max(0, length - record.count)))
+            data.append(record.prefix(length))
+            // Çekirdek gibi: kayıtlar 8 bayta yuvarlanarak yerleştirilir, uzunluk alanı gerçek boyuttur.
+            data.append(Data(count: ((length + 7) & ~7) - length))
+        }
+        append(UInt32(24)); append(UInt32(groups.count)); append(UInt64(1)); append(UInt64(1)) // xinpgen
+        for group in groups {
+            record(kind: 0x010, length: 104) { body in
+                body.append(Data(count: 8)) // xi_inpp
+                withUnsafeBytes(of: group.remotePort.bigEndian) { body.append(contentsOf: $0) }
+                withUnsafeBytes(of: group.localPort.bigEndian) { body.append(contentsOf: $0) }
+                body.append(Data(count: 24)) // 20…44: ppcb, gencnt, flags, flow (pack 4)
+                body.append(group.ipv6 ? 0x2 : 0x1) // vflag @44
+                body.append(Data(count: 3))
+                func address(_ bytes: [UInt8]) -> Data { group.ipv6 ? Data(bytes) : Data(count: 12) + Data(bytes) }
+                body.append(address(group.remote)) // @48
+                body.append(address(group.local)) // @64
+            }
+            record(kind: 0x020, length: 204) { body in
+                body.append(Data(count: 28)) // 8…36
+                withUnsafeBytes(of: group.state) { body.append(contentsOf: $0) } // t_state @36
+            }
+            record(kind: 0x001, length: 104) { body in
+                body.append(Data(count: 56)) // 8…64
+                withUnsafeBytes(of: group.uid) { body.append(contentsOf: $0) } // @64
+                withUnsafeBytes(of: group.pid) { body.append(contentsOf: $0) } // so_last_pid @68
+                withUnsafeBytes(of: Int32(0)) { body.append(contentsOf: $0) } // so_e_pid @72
+            }
+            record(kind: 0x002, length: 32) { _ in }
+            record(kind: 0x008, length: 136) { body in
+                for index in 0..<4 {
+                    let share: UInt64 = index == 0 ? 1 : 0
+                    withUnsafeBytes(of: UInt64(3 * share)) { body.append(contentsOf: $0) } // rxpackets
+                    withUnsafeBytes(of: group.rx * share) { body.append(contentsOf: $0) } // rxbytes
+                    withUnsafeBytes(of: UInt64(2 * share)) { body.append(contentsOf: $0) } // txpackets
+                    withUnsafeBytes(of: group.tx * share) { body.append(contentsOf: $0) } // txbytes
+                }
+            }
+        }
+        return data
+    }
+
+    @Test func parsesGroupsAddressesStatesAndCounters() throws {
+        let data = Self.buffer(groups: [
+            (pid: 42, uid: 501, local: [192, 168, 1, 5], localPort: 52_000, remote: [203, 0, 113, 7], remotePort: 443, state: 4, rx: 5_000, tx: 700, ipv6: false),
+            (pid: 7, uid: 0, local: [0, 0, 0, 0], localPort: 22, remote: [0, 0, 0, 0], remotePort: 0, state: 1, rx: 0, tx: 0, ipv6: false),
+            (pid: 9, uid: 501, local: [UInt8](repeating: 0, count: 15) + [1], localPort: 1_000, remote: [0x20, 0x01, 0x0d, 0xb8] + [UInt8](repeating: 0, count: 11) + [1], remotePort: 853, state: 4, rx: 10, tx: 20, ipv6: true),
+        ])
+        let sockets = try #require(KernelSocketList.parse(data, tcp: true))
+        #expect(sockets.count == 3)
+        #expect(sockets[0].pid == 42 && sockets[0].uid == 501 && sockets[0].localAddress == "192.168.1.5" && sockets[0].localPort == 52_000)
+        #expect(sockets[0].remoteAddress == "203.0.113.7" && sockets[0].remotePort == 443 && sockets[0].stateName == "ESTABLISHED")
+        #expect(sockets[0].counters == KernelSocketList.Counters(rxBytes: 5_000, txBytes: 700, rxPackets: 3, txPackets: 2))
+        #expect(sockets[1].remoteAddress == nil && sockets[1].localAddress == "*" && sockets[1].stateName == "LISTEN" && !sockets[1].isConnected)
+        #expect(sockets[2].remoteAddress == "2001:db8::1" && sockets[2].localAddress == "::1" && sockets[2].ipProtocol == .tcp)
+        // Kısa bir SOCKET kaydı yerleşim uyuşmazlığıdır: nil.
+        var broken = data
+        broken.withUnsafeMutableBytes { raw in raw.storeBytes(of: UInt32(40), toByteOffset: 24 + 104 + 208, as: UInt32.self) }
+        #expect(KernelSocketList.parse(broken, tcp: true) == nil)
+        #expect(KernelSocketList.parse(Self.buffer(groups: []), tcp: true) == [])
+        // Gerçek okuma çökmez (kum havuzunda liste boş gelebilir).
+        _ = KernelSocketList.read()
+    }
+
+    @Test func convertsToOpenSocketsAndComputesPerConnectionDeltas() throws {
+        func snapshot(rx: UInt64, tx: UInt64) throws -> KernelSocketList.Snapshot {
+            let data = Self.buffer(groups: [(pid: Int32(getpid()), uid: UInt32(getuid()), local: [10, 0, 0, 2], localPort: 1, remote: [1, 1, 1, 1], remotePort: 443, state: 4, rx: rx, tx: tx, ipv6: false)])
+            return KernelSocketList.Snapshot(sockets: try #require(KernelSocketList.parse(data, tcp: true)))
+        }
+        var names: [Int32: String] = [:], users: [UInt32: String] = [:]
+        let first = try snapshot(rx: 100, tx: 50)
+        let open = KernelSocketList.openSockets(first, names: &names, users: &users)
+        #expect(open.count == 1 && open[0].state == "ESTABLISHED" && open[0].remotePort == 443 && !open[0].command.isEmpty && open[0].user != nil)
+        let counters = KernelSocketList.counters(first, names: names)
+        #expect(counters.count == 1)
+        var state = SamplingState()
+        let identity = { (pid: Int32, name: String) in ProcessIdentity(path: "/x/" + name, displayName: name) }
+        let firstUpdate = state.apply(sockets: open, bytes: [], identities: identity, includeLocal: true, socketCounters: counters)
+        #expect(firstUpdate.records.count == 1 && firstUpdate.connectionBytes.isEmpty) // ilk gözlem taban çizgisi
+        let later = try snapshot(rx: 400, tx: 60)
+        let secondUpdate = state.apply(sockets: KernelSocketList.openSockets(later, names: &names, users: &users), bytes: [], identities: identity, includeLocal: true, socketCounters: KernelSocketList.counters(later, names: names))
+        let delta = try #require(secondUpdate.connectionBytes[firstUpdate.records[0].id])
+        #expect(delta.bytesIn == 300 && delta.bytesOut == 10 && secondUpdate.sample.bytesIn == 300)
+        #expect(secondUpdate.processBytes[Int32(getpid())]?.bytesOut == 10)
+        // Uyuşma: aynı bağlı yuvalar %100, boş çekirdek listesi %0.
+        #expect(KernelSocketList.agreement(kernel: open, lsof: open) == 1)
+        #expect(KernelSocketList.agreement(kernel: [], lsof: open) == 0)
+    }
+}
