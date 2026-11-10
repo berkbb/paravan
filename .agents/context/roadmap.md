@@ -32,10 +32,8 @@ Delivered on 2026-11-10, together with the larger A items (Ask action, several r
 
 ### A. Observation-mode features (remaining after the 2026-11-10 second pass)
 
-Groups 1–6 of the remaining list were delivered on 2026-11-10 (see `CHANGELOG.md`). Left open:
+Everything in group A was delivered by 2026-11-10 (see `CHANGELOG.md`), including ⌥ for absolute dates, per-bar totals on hover and the known-networks map. Nothing is left in this group; add new observation-mode items here.
 
-- [ ] Monitor: ⌥ switches dates to absolute; per-bar totals on hover (page and selection totals exist).
-- [ ] Networks view: optional network geolocation and a map of known networks.
 - Dropped: "Reset Unconfirmed" — unconfirmed is derived (allowed without a rule), so there is no stored mark to reset.
 
 Groups C and D are fully delivered (see `CHANGELOG.md`).
