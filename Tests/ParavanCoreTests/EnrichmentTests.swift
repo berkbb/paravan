@@ -291,3 +291,17 @@ import Testing
         #expect(current.reduce(0) { $0 + $1.bytesIn } == 9)
     }
 }
+
+@Suite struct InterfaceCounterTests {
+    @Test func readsTotalsAndHandlesWrap() {
+        // Bu Mac'in arayüzleri okunabilir; lo0 dışarıda kalır.
+        let counters = InterfaceCounters.read()
+        #expect(counters != nil)
+        let previous = InterfaceCounters(bytesIn: UInt64(UInt32.max) - 10, bytesOut: 100, packetsIn: 5, packetsOut: 5)
+        let current = InterfaceCounters(bytesIn: 20, bytesOut: 150, packetsIn: 7, packetsOut: 5)
+        let delta = InterfaceCounters.delta(from: previous, to: current)
+        #expect(delta.bytesIn == 31 && delta.bytesOut == 50 && delta.packetsIn == 2 && delta.packetsOut == 0)
+        let sample = delta.sample(at: Date(timeIntervalSince1970: 1))
+        #expect(sample.bytesIn == 31 && sample.bytesOut == 50 && sample.packetsIn == 2)
+    }
+}

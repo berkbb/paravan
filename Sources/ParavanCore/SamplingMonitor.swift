@@ -284,8 +284,9 @@ public struct SamplingState: Sendable {
     }
 }
 
-/// Uzun ömürlü `nettop` akışı: `-L 0 -d -s <aralık>` ile her aralıkta süreç başına bayt farklarını yazar. Tek süreç,
-/// tekrar eden başlatma gecikmesi yok; her blok (başlıktan başlığa) bir örnektir.
+/// Uzun ömürlü `nettop` akışı: `-L 0 -d -s <aralık>` ile her aralıkta süreç başına bayt farklarını yazar.
+/// KULLANILMIYOR: nettop'un akış kipi aralıktan ve bayraklardan bağımsız olarak işlemciyi %100'ün üstünde kullanıyor
+/// (2026-11-10 ölçümü). Uygulama tek seferlik `-L 1` çağrılarını arka arkaya çalıştırır (`AppModel.startNettopLoop`).
 public final class NettopStream: @unchecked Sendable {
     public static let executable = URL(fileURLWithPath: "/usr/bin/nettop")
 

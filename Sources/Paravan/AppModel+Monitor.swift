@@ -14,8 +14,8 @@ extension AppModel {
         }
         guard samplingTask == nil else { return }
         monitorMode = .sampling
-        log.info(.monitor, "Observation mode: sampling lsof every \(settings.monitorSamplingInterval) s and streaming nettop deltas every second")
-        startNettopStream()
+        log.info(.monitor, "Observation mode: lsof every \(settings.monitorSamplingInterval) s, nettop one-shot back to back, interface counters every second")
+        startNettopLoop()
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.sampleOnce()
@@ -28,22 +28,16 @@ extension AppModel {
     func stopSampling() {
         samplingTask?.cancel()
         samplingTask = nil
-        nettopStream?.stop()
-        nettopStream = nil
+        nettopTask?.cancel()
+        nettopTask = nil
         if monitorMode == .sampling { monitorMode = .off }
     }
 
     func sampleOnce() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
         let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
-        // Baytlar `nettop` akışından gelir (`applyProcessDeltas`); akış yoksa tek seferlik toplam sayaçlar okunur.
-        let bytes: [SamplingParsers.ProcessBytes]
-        if nettopStream?.isRunning == true {
-            bytes = []
-        } else {
-            let nettop = CommandRunner(path: "/usr/bin/nettop")
-            bytes = (try? await nettop.run(["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out,packets_in,packets_out"], timeout: 15)).map { SamplingParsers.parseNettop($0.stdout) } ?? []
-        }
+        // Süreç başına baytlar ayrı döngüden gelir (`startNettopLoop`); burada yalnızca yuvalar okunur.
+        let bytes: [SamplingParsers.ProcessBytes] = []
         let includeLocal = settings.monitorIncludeLocal
         var cache = identityCache
         let update = samplingState.apply(sockets: sockets, bytes: bytes, identities: { pid, command in
@@ -81,42 +75,56 @@ extension AppModel {
             }
         }
         distributePackets(update.processPackets)
-        if !bytes.isEmpty { recordTraffic(update.sample) }
-        lastSampleDate = now
         if sockets.isEmpty {
             log.warning(.monitor, "lsof returned no sockets")
         }
         trimConnections()
     }
 
-    /// Saniyelik saat: canlı grafikler için. Bir kez başlar, uygulama kapanana dek sürer.
+    /// Saniyelik saat: canlı grafikler için. Bir kez başlar, uygulama kapanana dek sürer. Gözlem kipinde her tikte
+    /// arayüz sayaçları okunur ve toplam trafik örneği yazılır (alt süreç yok; `nettop` yalnızca süreçlere dağıtır).
     func startClock() {
         guard clockTask == nil else { return }
+        interfaceCounters = InterfaceCounters.read()
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                self?.clock = Date()
+                guard let self else { return }
+                let now = Date()
+                self.clock = now
+                if self.monitorMode == .sampling, let current = InterfaceCounters.read() {
+                    if let previous = self.interfaceCounters {
+                        self.recordTraffic(InterfaceCounters.delta(from: previous, to: current).sample(at: now))
+                        self.lastSampleDate = now
+                    }
+                    self.interfaceCounters = current
+                }
             }
         }
     }
 
-    /// `nettop` akışı: her saniye süreç başına bayt farkları; toplam örneğe ve açık bağlantılara dağıtılır. Aralık
-    /// `lsof` örneklemesinden bağımsız olarak 1 saniyedir (tek uzun ömürlü süreç; hızlar ve grafikler canlı kalsın).
-    func startNettopStream() {
-        guard nettopStream == nil else { return }
-        let stream = NettopStream(interval: 1) { [weak self] rows in
-            Task { @MainActor in self?.applyProcessDeltas(rows) }
-        }
-        do {
-            try stream.start()
-            nettopStream = stream
-        } catch {
-            log.warning(.monitor, "nettop stream could not start; falling back to one-shot sampling", detail: error.localizedDescription)
+    /// Süreç başına baytlar: tek seferlik `nettop` arka arkaya çalışır (her çağrı ~5 sn sürer, 0,04 sn işlemci).
+    /// Akış kipi (`-L 0`) bayraktan bağımsız olarak işlemciyi %100 kullandığından kullanılmaz. Sayaçlar kümülatiftir;
+    /// farklar `SamplingState` ile alınır. Toplam trafik buradan değil, arayüz sayaçlarından gelir.
+    func startNettopLoop() {
+        guard nettopTask == nil else { return }
+        nettopTask = Task { [weak self] in
+            let nettop = CommandRunner(path: "/usr/bin/nettop")
+            while !Task.isCancelled {
+                let rows = (try? await nettop.run(["-P", "-L", "1", "-s", "1", "-x", "-J", "bytes_in,bytes_out,packets_in,packets_out"], timeout: 20))
+                    .map { SamplingParsers.parseNettop($0.stdout) } ?? []
+                guard !Task.isCancelled else { return }
+                if rows.isEmpty {
+                    try? await Task.sleep(for: .seconds(5))
+                } else {
+                    self?.applyProcessDeltas(rows, deltas: false)
+                }
+            }
         }
     }
 
-    func applyProcessDeltas(_ rows: [SamplingParsers.ProcessBytes]) {
-        let update = samplingState.applyBytes(rows, deltas: true)
+    func applyProcessDeltas(_ rows: [SamplingParsers.ProcessBytes], deltas: Bool = true) {
+        let update = samplingState.applyBytes(rows, deltas: deltas)
         for (pid, delta) in update.processBytes {
             let open = connections.records.filter { $0.pid == pid && $0.isOpen }
             if !open.isEmpty {
@@ -131,8 +139,6 @@ extension AppModel {
             }
         }
         distributePackets(update.processPackets)
-        recordTraffic(update.sample)
-        lastSampleDate = update.sample.date
     }
 
     private func trimConnections() {

@@ -21,12 +21,15 @@ final class AppModel {
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored var samplingTask: Task<Void, Never>?
     @ObservationIgnored var clockTask: Task<Void, Never>?
+    /// Son okunan arayüz sayaçları (gözlem kipinde canlı toplam trafik).
+    @ObservationIgnored var interfaceCounters: InterfaceCounters?
     @ObservationIgnored var blocklistTask: Task<Void, Never>?
     @ObservationIgnored var pruneTask: Task<Void, Never>?
     @ObservationIgnored var networkObserver: NetworkObserver?
     @ObservationIgnored var windowOpener: ((String) -> Void)?
     @ObservationIgnored var samplingState = SamplingState()
-    @ObservationIgnored var nettopStream: NettopStream?
+    /// Süreç başına baytlar için arka arkaya tek seferlik `nettop` çağrıları (akış kipi işlemciyi yoruyor).
+    @ObservationIgnored var nettopTask: Task<Void, Never>?
     @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
     @ObservationIgnored var geoCountryCache: [String: String] = [:]
@@ -497,7 +500,7 @@ final class AppModel {
         }
         samplingTask?.cancel()
         clockTask?.cancel()
-        nettopStream?.stop()
+        nettopTask?.cancel()
         blocklistTask?.cancel()
         pruneTask?.cancel()
     }
