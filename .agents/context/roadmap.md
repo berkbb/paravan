@@ -28,7 +28,7 @@ Gaps found by a line-by-line comparison of the reference product's help pages (o
 
 ### Agreed short plan (2026-11-09, about 8 hours)
 
-Do first, in this order: the high-value subset of A1–A6 (alert: helper and owner, note, Until Logout, Shift/Control modifiers, disable identity check; rules: export selected, show in monitor, show disabled, modified date, notification scope and sound; monitor: row menu, ⌘I, log selection, allowed chip, protocol scope, clickable inspector; Control Center profile selector, denied filter, network "Do Nothing"; update check details, `paravan-cli --version` / `profile` / `rulegroup`; uninstall), then from C the simulated-input protection, from D the curated explanations for the ~30 most common Apple services, and optionally map clustering. Everything else in A–D waits.
+Do first, in this order: the high-value subset of A1–A6 (alert: helper and owner, note, Until Logout, Shift/Control modifiers, disable identity check; rules: export selected, show in monitor, show disabled, modified date, notification scope and sound; monitor: row menu, ⌘I, log selection, allowed chip, protocol scope, clickable inspector; Control Center profile selector, denied filter, network "Do Nothing"; update check details, `paravan-cli --version` / `profile` / `rulegroup`; uninstall). Everything else in A–D waits.
 
 ### A. Observation-mode features (planned in six batches)
 
@@ -97,13 +97,6 @@ Do first, in this order: the high-value subset of A1–A6 (alert: helper and own
 - [ ] Parent / responsible application with its PID and signature in the alert details.
 - [ ] Suggestion categories that need connection timing: login, full screen, alert timeout.
 
-### C. Multi-user Macs (low value for Paravan)
-
-- [ ] Block simulated user input (GUI scripting) in alerts and notify about ignored input (in the agreed short plan).
-
-### D. Deliberately different or low value (only on request)
-
-- [ ] Map cluster symbols when zoomed out (in the agreed short plan).
-- [ ] Bundled Internet Access Policies for the ~30 most common Apple apps and system processes (in the agreed short plan).
+Groups C and D are fully delivered (see `CHANGELOG.md`).
 
 _All post-v1.0 milestones from the original list are delivered in the Unreleased section of `CHANGELOG.md` (signature-change tracking, local-port incoming rules and listening sockets, per-rule notification and sound, hidden processes, redundancy analysis, encrypted traffic history, minimized alerts and the alert queue). Add new items here._

@@ -44,6 +44,7 @@ This document describes what Paravan protects, where its trust boundaries are, t
 | Information disclosure | Paravan itself leaks browsing data | No telemetry; network use limited to the downloads in boundary 3, each opt-in or on user action; reverse DNS is opt-in |
 | Denial of service | Alerts flood the user or a flow waits forever | Alert queue, minimized alerts, timeout with a default decision; the extension's flow queue is never blocked by name resolution |
 | Denial of service | A huge or malformed download exhausts memory | Size limits (64 MB lists), streaming parsers for the geolocation and ASN databases, bounded caches |
+| Spoofing | A program with accessibility access clicks "Allow" in an alert for itself | Alert buttons accept only events from the HID system (real keyboard and mouse); simulated input is ignored and reported (VoiceOver is honoured) |
 | Elevation of privilege | Another local process drives the root extension over XPC | Code-signing requirement on every XPC connection (fail closed) |
 | Elevation of privilege | Privileged commands built from user input | Administrator commands (`pfctl`, lock marker) are fixed strings with quoted paths; no user text is interpolated |
 

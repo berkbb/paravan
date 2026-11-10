@@ -10,7 +10,11 @@ extension AppModel {
         guard !process.path.isEmpty else { return nil }
         let key = process.path + "|" + settings.languageCode
         if let cached = accessPolicyCache[key] { return cached }
-        let policy = Self.loadAccessPolicy(path: process.path, languages: [settings.languageCode], name: process.displayName)
+        var policy = Self.loadAccessPolicy(path: process.path, languages: [settings.languageCode], name: process.displayName)
+        // Apple servisleri açıklama dağıtmaz: sık görülenler için Paravan'ın kendi açıklaması kullanılır.
+        if policy == nil, let explanation = AppleServices.explanation(for: process) {
+            policy = InternetAccessPolicy(developerName: t(.iapBuiltinSource), applicationDescription: t(explanation), website: nil, connections: [], services: [])
+        }
         accessPolicyCache[key] = .some(policy)
         return policy
     }

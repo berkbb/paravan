@@ -29,6 +29,14 @@ public struct InternetAccessPolicy: Equatable, Sendable {
     public var connections: [Connection]
     public var services: [Service]
 
+    public init(developerName: String?, applicationDescription: String, website: URL?, connections: [Connection], services: [Service]) {
+        self.developerName = developerName
+        self.applicationDescription = applicationDescription
+        self.website = website
+        self.connections = connections
+        self.services = services
+    }
+
     public static let fileName = "InternetAccessPolicy"
 
     // MARK: - Okuma

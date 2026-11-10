@@ -11,6 +11,8 @@ struct MapMonitorView: View {
     @Environment(AppSettings.self) private var settings
     @State private var position: MapCameraPosition = .automatic
     @State private var selectedNode: String?
+    /// Görünen boylam genişliği (derece): uzaklaştırınca yakın yerler kümelenir.
+    @State private var span: Double = 360
 
     /// Harita düğümü: yer, toplam baytlar, bağlantı sayısı, reddedilen sayısı, açık/yeni durumu.
     struct Node: Identifiable {
@@ -76,6 +78,30 @@ struct MapMonitorView: View {
         .accessibilityIdentifier("paravan.monitor.map")
     }
 
+    @MapContentBuilder
+    private func marker(_ node: Node, peak: Int64) -> some MapContent {
+        let isSelected = selectedNode == node.id
+        let dimmed = selectedNode != nil && !isSelected
+        Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
+            NodeMarker(node: node, size: size(for: node.bytes, peak: peak), selected: isSelected)
+                .opacity(dimmed ? 0.55 : 1)
+                .onTapGesture { selectedNode = isSelected ? nil : node.id }
+                .accessibilityLabel(model.mapTitle(node.location))
+                .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    /// Kümeye tıklanınca harita üyelerini kapsayacak biçimde yakınlaşır.
+    private func zoom(to cluster: MapClustering.Cluster) {
+        let latitudeDelta = max(4, (cluster.maxLatitude - cluster.minLatitude) * 1.6)
+        let longitudeDelta = max(4, min(MapClustering.minimumSpan * 0.9, (cluster.maxLongitude - cluster.minLongitude) * 1.6))
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (cluster.minLatitude + cluster.maxLatitude) / 2, longitude: (cluster.minLongitude + cluster.maxLongitude) / 2),
+            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+        )
+        withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
+    }
+
     private func map(nodes: [Node], home: CLLocationCoordinate2D, pulses: [Pulse]) -> some View {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
         return MapReader { proxy in
@@ -90,13 +116,27 @@ struct MapMonitorView: View {
                         isSelected ? Color.white : tint.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.4),
                         style: StrokeStyle(lineWidth: isSelected ? 4 : node.active ? 2.5 : 1.2, lineCap: .round)
                     )
-                Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
-                    NodeMarker(node: node, size: size(for: node.bytes, peak: peak), selected: isSelected)
-                        .opacity(dimmed ? 0.55 : 1)
-                        .onTapGesture { selectedNode = isSelected ? nil : node.id }
-                        .accessibilityLabel(model.mapTitle(node.location))
-                        .accessibilityAddTraits(.isButton)
+            }
+            // İşaretler: uzaklaştırınca yakın yerler sayaçlı tek kümede; seçili yer her zaman tek başına görünür.
+            let clusters = MapClustering.clusters(
+                nodes.filter { $0.id != selectedNode }.map { MapClustering.Point(id: $0.id, latitude: $0.location.coordinate.latitude, longitude: $0.location.coordinate.longitude) },
+                span: span
+            )
+            ForEach(clusters, id: \.ids) { cluster in
+                if cluster.ids.count > 1 {
+                    let members = nodes.filter { cluster.ids.contains($0.id) }
+                    Annotation(settings.t(.mapClusterTitle, cluster.ids.count), coordinate: CLLocationCoordinate2D(latitude: cluster.latitude, longitude: cluster.longitude)) {
+                        ClusterMarker(count: cluster.ids.count, active: members.contains(where: \.active), denied: members.contains { $0.denied > 0 })
+                            .onTapGesture { zoom(to: cluster) }
+                            .accessibilityLabel(settings.t(.mapClusterTitle, cluster.ids.count))
+                            .accessibilityAddTraits(.isButton)
+                    }
+                } else if let node = nodes.first(where: { $0.id == cluster.ids.first }) {
+                    marker(node, peak: peak)
                 }
+            }
+            if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
+                marker(node, peak: peak)
             }
             ForEach(pulses) { pulse in
                 Annotation(coordinate: pulse.coordinate) {
@@ -120,6 +160,7 @@ struct MapMonitorView: View {
                     .accessibilityLabel(settings.t(.mapMyLocation))
             }
         }
+        .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
         .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
         .mapControls {
             MapZoomStepper()
@@ -604,5 +645,23 @@ struct MapRouteDetail: View {
                 return app
             }
             .sorted { ($0.bytes, $0.lines.count) > ($1.bytes, $1.lines.count) }
+    }
+}
+
+/// Küme işareti: kaç yerin toplandığını gösterir; açık bağlantı varsa parlar, reddedilen varsa kırmızı kenarlı.
+struct ClusterMarker: View {
+    let count: Int
+    let active: Bool
+    let denied: Bool
+
+    var body: some View {
+        Text(String(count))
+            .font(.caption.weight(.bold).monospacedDigit())
+            .foregroundStyle(.white)
+            .frame(minWidth: 26, minHeight: 26)
+            .padding(.horizontal, count > 9 ? 4 : 0)
+            .background(Theme.outbound.opacity(active ? 0.95 : 0.6), in: Capsule())
+            .overlay(Capsule().strokeBorder(denied ? Theme.deny : Color.white.opacity(0.85), lineWidth: 2))
+            .shadow(color: Theme.outbound.opacity(active ? 0.8 : 0), radius: 6)
     }
 }

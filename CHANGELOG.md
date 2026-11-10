@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Simulated input protection:** clicks and keys in connection alerts that do not come from the keyboard or mouse (for example from a program with accessibility access) are ignored and reported; VoiceOver keeps working. Settings › Security.
+- **Apple service explanations:** short explanations of what the 30 most common macOS services do and what happens if they are denied (push, certificates, iCloud, time, location, updates …), shown where an app's own Internet Access Policy would be.
+- **Map clustering:** when zoomed out, nearby places gather into one numbered marker; clicking it zooms in.
+
 - **Ad Blocker page:** blocklists have their own sidebar page (toggle all lists, entries, blocked in 24 hours, suggestions, most blocked domains); their entries no longer appear in the rule scopes or counts. Sidebar and settings icons are monochrome. "Run Setup Again…" in Settings › General and the Help menu.
 - **Multi-user Macs:** rules can apply to anyone, to you, to system accounts or to a specific user; rules that affect everyone can require an administrator; "Hide my connections from other users" keeps your connections out of other users' Paravan; the monitor can hide other users' connections; `paravan-cli users` and `restore --map old=new`.
 - **Control Center:** wide widgets, drag to reorder in edit mode, a context menu per widget, and dragging the version line opens the Control Center in its own window (clicking the menu bar icon attaches it again).

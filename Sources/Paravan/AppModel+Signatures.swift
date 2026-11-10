@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AppKit
 import Foundation
 import ParavanCore
 
@@ -275,5 +276,33 @@ extension AppModel {
         } catch {
             log.warning(.filter, "Signature records could not be saved", detail: error.localizedDescription)
         }
+    }
+}
+
+extension AppModel {
+    // MARK: - Benzetilmiş girdiye karşı koruma
+
+    /// Uyarı düğmesine gelen olay gerçek bir kullanıcıdan mı? Benzetilmişse yok sayılır ve (dakikada bir) bildirilir.
+    func acceptsAlertInput(now: Date = Date()) -> Bool {
+        guard settings.securityBlockSimulatedInput, let app = NSApp else { return true }
+        let event = app.currentEvent
+        let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
+        let stateID: Int64?
+        if let event, relevant.contains(event.type) {
+            // CGEvent yoksa olay sınıflandırılamaz; uyarı kullanılamaz hâle gelmesin diye kabul edilir.
+            guard let cgEvent = event.cgEvent else { return true }
+            stateID = cgEvent.getIntegerValueField(.eventSourceStateID)
+        } else {
+            stateID = nil
+        }
+        guard SyntheticInput.isSynthetic(sourceStateID: stateID, voiceOverRunning: NSWorkspace.shared.isVoiceOverEnabled) else { return true }
+        let pid = event?.cgEvent.map { pid_t($0.getIntegerValueField(.eventSourceUnixProcessID)) } ?? 0
+        let source = pid > 0 ? (NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(pid)) : t(.unknown)
+        log.warning(.filter, "Ignored simulated input in a connection alert", detail: source)
+        if lastSimulatedInputNotice.map({ now.timeIntervalSince($0) > 60 }) ?? true {
+            lastSimulatedInputNotice = now
+            notify(title: t(.simulatedInputTitle), body: t(.simulatedInputBody, source))
+        }
+        return false
     }
 }

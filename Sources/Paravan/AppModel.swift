@@ -168,6 +168,7 @@ final class AppModel {
     var notificationLog: [LoggedNotification] = []
     @ObservationIgnored var notificationSaveTask: Task<Void, Never>?
     @ObservationIgnored var webhookSentAt: [Date] = []
+    @ObservationIgnored var lastSimulatedInputNotice: Date?
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
     var flowAggregates: [String: FlowAggregate] = [:]

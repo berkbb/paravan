@@ -720,6 +720,23 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.visibleConnections.contains { $0.process.isNetworkExtension })
     }
 
+    @Test func appleServiceExplanationIsShownAsPolicy() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let trustd = ProcessIdentity(path: "/usr/libexec/trustd", signingIdentifier: "com.apple.trustd", displayName: "trustd", isAppleSystem: true)
+        let policy = try #require(model.accessPolicy(for: trustd))
+        #expect(policy.applicationDescription == model.t(.appleServiceTrust) && policy.developerName == model.t(.iapBuiltinSource))
+        // Olaysız bir eylem (VoiceOver kapalı) benzetilmiş sayılır; koruma kapatılınca kabul edilir.
+        if NSApp != nil, NSApp.currentEvent == nil, !NSWorkspace.shared.isVoiceOverEnabled {
+            #expect(!model.acceptsAlertInput())
+        }
+        model.settings.securityBlockSimulatedInput = false
+        #expect(model.acceptsAlertInput())
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

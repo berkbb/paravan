@@ -207,3 +207,33 @@ import Testing
         #expect(String(decoding: encoded, as: UTF8.self).contains("packets") == false)
     }
 }
+
+@Suite struct RemainingCandDTests {
+    @Test func clustersByZoom() {
+        let points = [
+            MapClustering.Point(id: "paris", latitude: 48.85, longitude: 2.35),
+            MapClustering.Point(id: "brussels", latitude: 50.85, longitude: 4.35),
+            MapClustering.Point(id: "tokyo", latitude: 35.68, longitude: 139.7),
+        ]
+        let world = MapClustering.clusters(points, span: 360)
+        #expect(world.count == 2 && world[0].ids == ["paris", "brussels"] && world[1].ids == ["tokyo"])
+        #expect(world[0].minLatitude == 48.85 && world[0].maxLongitude == 4.35)
+        #expect(MapClustering.clusters(points, span: 5).count == 3)
+    }
+
+    @Test func appleServiceExplanationsOnlyForAppleCode() {
+        let apple = ProcessIdentity(path: "/usr/libexec/trustd", signingIdentifier: "com.apple.trustd", displayName: "trustd", isAppleSystem: true)
+        let impostor = ProcessIdentity(path: "/tmp/trustd", signingIdentifier: "evil.trustd", teamIdentifier: "EVIL", displayName: "trustd")
+        #expect(AppleServices.explanation(for: apple) == .appleServiceTrust)
+        #expect(AppleServices.explanation(for: impostor) == nil)
+        #expect(AppleServices.explanations.count == 30)
+    }
+
+    @Test func syntheticInputClassification() {
+        #expect(!SyntheticInput.isSynthetic(sourceStateID: SyntheticInput.hidSystemState, voiceOverRunning: false))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: -1, voiceOverRunning: false))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: 0, voiceOverRunning: true))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: nil, voiceOverRunning: false))
+        #expect(!SyntheticInput.isSynthetic(sourceStateID: nil, voiceOverRunning: true))
+    }
+}

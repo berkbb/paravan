@@ -226,6 +226,7 @@ struct ConnectionAlertView: View {
                     }
                     .tint(Theme.deny)
                     Button(settings.t(.alertAcceptModification)) {
+                        guard model.acceptsAlertInput() else { return }
                         countdownCancelled = true
                         model.acceptModification(for: flow)
                     }
@@ -446,11 +447,13 @@ struct ConnectionAlertView: View {
     }
 
     private func allow() {
+        guard model.acceptsAlertInput() else { return }
         countdownCancelled = true
         commit(.allow)
     }
 
     private func deny() {
+        guard model.acceptsAlertInput() else { return }
         countdownCancelled = true
         if model.shouldWarnBeforeDeny(flow) {
             confirmDeny = true
@@ -485,9 +488,9 @@ struct AlertQueueView: View {
                             }
                             Spacer(minLength: 6)
                             Button(settings.t(.alertShowAlert)) { model.bringAlertToFront(flow) }
-                            Button(settings.t(.alertDenyOnce)) { model.answerQueued(flow, action: .deny) }
+                            Button(settings.t(.alertDenyOnce)) { if model.acceptsAlertInput() { model.answerQueued(flow, action: .deny) } }
                                 .tint(Theme.deny)
-                            Button(settings.t(.alertAllowOnce)) { model.answerQueued(flow, action: .allow) }
+                            Button(settings.t(.alertAllowOnce)) { if model.acceptsAlertInput() { model.answerQueued(flow, action: .allow) } }
                                 .tint(Theme.allow)
                         }
                         .buttonStyle(.glass)

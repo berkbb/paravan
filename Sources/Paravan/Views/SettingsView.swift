@@ -625,6 +625,8 @@ private struct SecuritySettingsView: View {
                 }
                 Section(settings.t(.settingsSecurityOther)) {
                     VStack(alignment: .leading, spacing: 4) {
+                        Toggle(settings.t(.securitySimulatedInput), isOn: $settings.securityBlockSimulatedInput)
+                        Text(settings.t(.securitySimulatedInputNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Toggle(settings.t(.securityAdminGlobal), isOn: $settings.securityAdminForGlobalRules)
                         Text(settings.t(.securityAdminGlobalNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Toggle(settings.t(.privacyHideFromOthers), isOn: $settings.privacyHideFromOtherUsers)
