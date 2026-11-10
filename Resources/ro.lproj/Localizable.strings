@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "Niciun profil";
 "sidebarBlocklists" = "Liste de blocare";
 "navMonitor" = "Monitor de rețea";
-"searchRulesPrompt" = "Caută în reguli (app:, host:, ip:, port:, path:, bundle:, notes:)";
-"searchMonitorPrompt" = "Caută în conexiuni (app:, host:, ip:, port:, country:)";
+"searchRulesPrompt" = "Caută în reguli";
+"searchMonitorPrompt" = "Caută conexiuni";
 "toolbarInspector" = "Inspector";
 "ruleCount" = "%ld reguli";
 "ruleCountLabel" = "Reguli";
@@ -263,7 +263,7 @@
 "filterUnavailableUnsigned" = "Această copie a Paravan este semnată ad-hoc. macOS încarcă extensiile de filtrare a rețelei doar dacă sunt semnate cu un profil de aprovizionare Apple Developer, așa că Paravan poate observa conexiunile, dar nu le poate bloca.";
 "filterUnavailableNotBundled" = "Extensia de rețea nu este inclusă în această compilare.";
 "filterUnavailableLocation" = "Extensiile de sistem pot fi încărcate doar din dosarul Aplicații. Mutați Paravan în /Applications și deschideți-l din nou.";
-"filterUnavailableHowTo" = "Pentru a activa filtrarea, compilați Paravan cu o identitate de semnare și un profil de aprovizionare care include capabilitatea Network Extension (vezi DEVELOPMENT.md). Observarea folosește lsof și nettop și nu necesită extensie.";
+"filterUnavailableHowTo" = "Pentru a activa filtrarea, compilați Paravan cu o identitate de semnare și un profil de aprovizionare care include capabilitatea Network Extension (vezi DEVELOPMENT.md). Observarea citește lista de socluri a sistemului și nu necesită extensie.";
 "filterTurnOn" = "Activează";
 "extensionInstall" = "Instalează filtrul de rețea…";
 "extensionInstallTitle" = "Instalați filtrul de rețea";
@@ -553,7 +553,7 @@
 
 "aboutVersion" = "Versiunea %@ (%@)";
 "aboutPoweredBy" = "Construit pe cadrul NetworkExtension de la Apple";
-"aboutFrameworkCredit" = "Conexiunile sunt filtrate de o extensie de sistem de filtrare a conținutului și observate cu lsof și nettop când extensia nu este disponibilă.";
+"aboutFrameworkCredit" = "Conexiunile sunt filtrate de o extensie de sistem de filtrare a conținutului și, când extensia nu este disponibilă, observate prin lista de socluri a sistemului (lsof și nettop doar ca rezervă).";
 "aboutAppLicense" = "Licență";
 "aboutNotices" = "Notificări terți";
 "aboutRepository" = "Cod sursă";

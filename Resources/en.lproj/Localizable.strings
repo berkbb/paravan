@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "No profiles";
 "sidebarBlocklists" = "Blocklists";
 "navMonitor" = "Network Monitor";
-"searchRulesPrompt" = "Search rules (app:, host:, ip:, port:, path:, bundle:, notes:)";
-"searchMonitorPrompt" = "Search connections (app:, host:, ip:, port:, country:)";
+"searchRulesPrompt" = "Search rules";
+"searchMonitorPrompt" = "Search connections";
 "toolbarInspector" = "Inspector";
 "ruleCount" = "%ld rules";
 "ruleCountLabel" = "Rules";
@@ -263,7 +263,7 @@
 "filterUnavailableUnsigned" = "This copy of Paravan is ad-hoc signed. macOS only loads network filter extensions signed with an Apple Developer provisioning profile, so Paravan can observe connections but not block them.";
 "filterUnavailableNotBundled" = "The network extension is not included in this build.";
 "filterUnavailableLocation" = "System extensions can only be loaded from the Applications folder. Move Paravan to /Applications and open it again.";
-"filterUnavailableHowTo" = "To enable filtering, build Paravan with a signing identity and a provisioning profile that includes the Network Extension capability (see DEVELOPMENT.md). Observation uses lsof and nettop and needs no extension.";
+"filterUnavailableHowTo" = "To enable filtering, build Paravan with a signing identity and a provisioning profile that includes the Network Extension capability (see DEVELOPMENT.md). Observation reads the system's socket list and needs no extension.";
 "filterTurnOn" = "Turn On";
 "extensionInstall" = "Install Network Filter…";
 "extensionInstallTitle" = "Install the network filter";
@@ -553,7 +553,7 @@
 
 "aboutVersion" = "Version %@ (%@)";
 "aboutPoweredBy" = "Built on Apple’s NetworkExtension framework";
-"aboutFrameworkCredit" = "Connections are filtered by a content filter system extension and observed with lsof and nettop when the extension is unavailable.";
+"aboutFrameworkCredit" = "Connections are filtered by a content filter system extension and, when the extension is unavailable, observed through the system's socket list (lsof and nettop only as a fallback).";
 "aboutAppLicense" = "License";
 "aboutNotices" = "Third-Party Notices";
 "aboutRepository" = "Source Code";

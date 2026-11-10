@@ -46,8 +46,8 @@
 "sidebarNoProfiles" = "Profil yok";
 "sidebarBlocklists" = "Engel Listeleri";
 "navMonitor" = "Ağ İzleyici";
-"searchRulesPrompt" = "Kurallarda ara (app:, host:, ip:, port:, path:, bundle:, notes:)";
-"searchMonitorPrompt" = "Bağlantılarda ara (app:, host:, ip:, port:, country:)";
+"searchRulesPrompt" = "Kurallarda ara";
+"searchMonitorPrompt" = "Bağlantılarda ara";
 "toolbarInspector" = "Denetleyici";
 "ruleCount" = "%ld kural";
 "ruleCountLabel" = "Kurallar";
@@ -263,7 +263,7 @@
 "filterUnavailableUnsigned" = "Bu Paravan kopyası ad-hoc imzalı. macOS ağ süzgeci uzantılarını yalnızca Apple Developer sağlama profiliyle imzalanmışsa yükler; bu yüzden Paravan bağlantıları gözlemleyebilir ama engelleyemez.";
 "filterUnavailableNotBundled" = "Ağ uzantısı bu derlemede yok.";
 "filterUnavailableLocation" = "Sistem uzantıları yalnızca Uygulamalar klasöründen yüklenebilir. Paravan'ı /Applications'a taşıyıp yeniden açın.";
-"filterUnavailableHowTo" = "Süzmeyi açmak için Paravan'ı bir imza kimliği ve Network Extension yeteneğini içeren bir sağlama profiliyle derleyin (bkz. DEVELOPMENT.md). Gözlem lsof ve nettop kullanır, uzantı gerektirmez.";
+"filterUnavailableHowTo" = "Süzmeyi açmak için Paravan'ı bir imza kimliği ve Network Extension yeteneğini içeren bir sağlama profiliyle derleyin (bkz. DEVELOPMENT.md). Gözlem sistemin yuva listesini okur, uzantı gerektirmez.";
 "filterTurnOn" = "Aç";
 "extensionInstall" = "Ağ Süzgecini Kur…";
 "extensionInstallTitle" = "Ağ süzgecini kurun";
@@ -553,7 +553,7 @@
 
 "aboutVersion" = "Sürüm %@ (%@)";
 "aboutPoweredBy" = "Apple'ın NetworkExtension çerçevesi üzerine kurulu";
-"aboutFrameworkCredit" = "Bağlantılar bir içerik süzgeci sistem uzantısıyla süzülür; uzantı kullanılamadığında lsof ve nettop ile gözlemlenir.";
+"aboutFrameworkCredit" = "Bağlantılar bir içerik süzgeci sistem uzantısıyla süzülür; uzantı kullanılamadığında sistemin yuva listesinden gözlemlenir (lsof ve nettop yalnızca yedek olarak).";
 "aboutAppLicense" = "Lisans";
 "aboutNotices" = "Üçüncü Taraf Bildirimleri";
 "aboutRepository" = "Kaynak Kodu";
