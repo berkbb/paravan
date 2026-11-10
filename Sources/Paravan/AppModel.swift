@@ -75,6 +75,8 @@ final class AppModel {
     var alertsMinimizedForSession = false
     /// Açık profil düzenleyicisi (Dosya › Yeni Profil…).
     var profileEditor: ProfileEditorRequest?
+    /// İzleyici özetinin süresi (nil: zaman aralığının tamamı).
+    var monitorSummaryWindow: TimeInterval?
     @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
     @ObservationIgnored var rateOverCount = 0
     @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []

@@ -115,7 +115,15 @@ extension AppModel {
 
     /// Özet, ülke bilgisiyle.
     var geoSummary: TrafficSummary {
-        TrafficSummary(records: monitoredRecords, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        // "Özet aralığı" seçiliyse yalnızca o süre içinde etkin olan bağlantılar.
+        let records: [ConnectionRecord]
+        if let window = monitorSummaryWindow {
+            let cutoff = Date().addingTimeInterval(-window)
+            records = monitoredRecords.filter { $0.isOpen || ($0.endedAt ?? $0.startedAt) >= cutoff }
+        } else {
+            records = monitoredRecords
+        }
+        return TrafficSummary(records: records, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
     }
 }
 

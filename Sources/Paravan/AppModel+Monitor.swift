@@ -256,7 +256,12 @@ extension AppModel {
             groups[key]?.records.append(record)
         }
         let list = order.compactMap { groups[$0] }
-        switch settings.monitorSorting {
+        switch effectiveMonitorSorting {
+        case .denied:
+            return list.sorted { lhs, rhs in
+                let (a, b) = (lhs.records.filter { $0.outcome == .denied || $0.shadowOutcome == .denied }.count, rhs.records.filter { $0.outcome == .denied || $0.shadowOutcome == .denied }.count)
+                return a != b ? a > b : lhs.lastActivity > rhs.lastActivity
+            }
         case .activity:
             return list.sorted { lhs, rhs in
                 if lhs.isActive != rhs.isActive { return lhs.isActive }
@@ -271,6 +276,14 @@ extension AppModel {
         case .received:
             return list.sorted { ($0.bytesIn, $0.bytesOut) > ($1.bytesIn, $1.bytesOut) }
         }
+    }
+
+    /// Geçerli sıralama: otomatik sıralama açıksa ret süzgecinde ret sayısı, grafik seçiminde trafik; yoksa seçilen.
+    var effectiveMonitorSorting: MonitorSorting {
+        guard settings.monitorAutoSort else { return settings.monitorSorting }
+        if monitorFilters.contains(.denied) || monitorFilters.contains(.shadowDenied) { return .denied }
+        if monitorChartRange != nil { return .traffic }
+        return settings.monitorSorting
     }
 
     var selectedGroup: MonitorGroup? {
@@ -458,6 +471,8 @@ enum RowRuleState: Equatable {
     case pending
     /// Kimlik sorunu yüzünden "herhangi bir süreç" kuralı uygulanmadı.
     case identityProblem
+    /// Kurallar şimdi bağlantının aldığı kararın tersini söylüyor (kural sonradan değişti).
+    case conflict(UUID)
 }
 
 extension AppModel {
@@ -466,7 +481,13 @@ extension AppModel {
         if record.outcome == .pending { return .pending }
         let flow = Insights.flow(for: record)
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
-        switch engine.evaluate(flow, index: ruleIndex, activeProfile: activeProfileID) {
+        let verdict = engine.evaluate(flow, index: ruleIndex, activeProfile: activeProfileID)
+        // Süzgeç kipinde kararı verilmiş bağlantı: kural şimdi tersini söylüyorsa çakışma.
+        if monitorMode != .sampling, record.isOpen, let id = verdict.ruleID, record.outcome == .allowed || record.outcome == .denied,
+           verdict.isAllowed != (record.outcome == .allowed) {
+            return .conflict(id)
+        }
+        switch verdict {
         case .allow(let id?): return .allowed(id)
         case .deny(let id?): return .denied(id)
         default:
@@ -508,8 +529,109 @@ extension RowRuleState {
     /// Satırın kararını veren kural (varsa).
     var ruleID: UUID? {
         switch self {
-        case .allowed(let id), .denied(let id): id
+        case .allowed(let id), .denied(let id), .conflict(let id): id
         default: nil
         }
+    }
+}
+
+/// Ağaç görünümünün biçimi: hangi düzeyler iç içe.
+enum MonitorTreeShape: String, CaseIterable, Identifiable {
+    /// Alan adı › bağlantılar.
+    case domain
+    /// Uygulama › alan adı › ana makine › bağlantılar.
+    case appDomainHost
+    /// Ülke › uygulama › alan adı › bağlantılar.
+    case countryAppDomain
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .domain: .treeShapeDomain
+        case .appDomainHost: .treeShapeAppDomainHost
+        case .countryAppDomain: .treeShapeCountryAppDomain
+        }
+    }
+}
+
+/// Ağaçta bir düğüm: başlık, altındaki bütün bağlantılar ve (son düzey değilse) alt düğümler.
+struct ConnectionNode: Identifiable {
+    let id: String
+    let title: String
+    var symbol: String
+    var records: [ConnectionRecord]
+    var children: [ConnectionNode]
+    var process: ProcessIdentity?
+    var bytes: Int64 { records.reduce(0) { $0 + $1.bytesIn + $1.bytesOut } }
+    var denied: Int { records.filter { $0.outcome == .denied }.count }
+}
+
+/// Bir dalın kural durumu: hepsi izinli / hepsi reddedilmiş, karışık (ikisi de var) ya da kısmi (bazılarının kuralı yok).
+enum BranchRuleState: Equatable {
+    case allowed, denied, mixed, partial, none
+
+    static func combine(_ states: [RowRuleState]) -> BranchRuleState {
+        var allowed = 0, denied = 0, other = 0
+        for state in states {
+            switch state {
+            case .allowed: allowed += 1
+            case .denied: denied += 1
+            default: other += 1
+            }
+        }
+        if allowed == 0, denied == 0 { return .none }
+        if allowed > 0, denied > 0 { return .mixed }
+        if other > 0 { return .partial }
+        return allowed > 0 ? .allowed : .denied
+    }
+}
+
+extension AppModel {
+    /// Seçili grubun bağlantıları, istenen biçimde iç içe (her düzey trafiği çok olan önde).
+    func connectionNodes(_ shape: MonitorTreeShape) -> [ConnectionNode] {
+        typealias Level = (key: (ConnectionRecord) -> String, title: (ConnectionRecord) -> String, symbol: String, isProcess: Bool)
+        let domain: Level = ({ $0.domain.isEmpty ? $0.remoteAddress : $0.domain }, { $0.domain.isEmpty ? $0.remoteAddress : $0.domain }, "globe", false)
+        let host: Level = ({ $0.remoteDisplay }, { $0.remoteDisplay }, "server.rack", false)
+        let app: Level = ({ $0.process.matchKey }, { [weak self] in self?.processName($0.process) ?? $0.process.displayName }, "app", true)
+        let country: Level = (
+            { [weak self] in self?.countryCode(for: $0.remoteAddress) ?? "??" },
+            { [weak self] record in
+                guard let self, let code = self.countryCode(for: record.remoteAddress) else { return self?.t(.unknown) ?? "?" }
+                return Countries.flag(code) + " " + self.countryName(code)
+            }, "flag", false
+        )
+        let levels: [Level]
+        switch shape {
+        case .domain: levels = [domain]
+        case .appDomainHost: levels = [app, domain, host]
+        case .countryAppDomain: levels = [country, app, domain]
+        }
+        func build(_ records: [ConnectionRecord], depth: Int, path: String) -> [ConnectionNode] {
+            guard depth < levels.count else { return [] }
+            let level = levels[depth]
+            var order: [String] = []
+            var groups: [String: [ConnectionRecord]] = [:]
+            for record in records {
+                let key = level.key(record)
+                if groups[key] == nil { order.append(key) }
+                groups[key, default: []].append(record)
+            }
+            return order.compactMap { key -> ConnectionNode? in
+                guard let members = groups[key], let first = members.first else { return nil }
+                let id = path + "/" + key
+                return ConnectionNode(
+                    id: id, title: level.title(first), symbol: level.symbol, records: members,
+                    children: build(members, depth: depth + 1, path: id), process: level.isProcess ? first.process : nil
+                )
+            }
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.title < $1.title }
+        }
+        return build(groupedConnections, depth: 0, path: shape.rawValue)
+    }
+
+    /// Bütün düğümlerin kimlikleri (Tümünü Kapat için).
+    func allNodeIDs(_ nodes: [ConnectionNode]) -> [String] {
+        nodes.flatMap { [$0.id] + allNodeIDs($0.children) }
     }
 }

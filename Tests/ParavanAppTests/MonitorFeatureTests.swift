@@ -873,7 +873,11 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rowRuleState(record) == .noRule)
         let deny = Rule(process: record.process, action: .deny, remote: .domain("example.com"))
         model.rules.append(deny)
-        #expect(model.rowRuleState(record) == .denied(deny.id))
+        // Açık ve izin verilmiş bağlantıyı yeni ret kuralı tersine çevirir: çakışma; kapanmış kayıtta yalnızca ret.
+        #expect(model.rowRuleState(record) == .conflict(deny.id))
+        var closed = record
+        closed.endedAt = Date()
+        #expect(model.rowRuleState(closed) == .denied(deny.id))
         var pending = record
         pending.outcome = .pending
         #expect(model.rowRuleState(pending) == .pending)
@@ -986,6 +990,41 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.activateProfile(profile.id)
         #expect(model.activeProfileID == profile.id)
         #expect(ManagedConfiguration(forcedKeys: [ManagedConfiguration.skipSetup], ruleGroupURLs: [], skipsSetup: true).skipsSetup)
+    }
+
+    @Test func treeShapesBranchStatesSortingAndDomainHiding() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var mail = sampleRecord("Mail", signing: "test.mail")
+        mail.bytesIn = 900
+        var denied = sampleRecord("Chat", signing: "test.chat")
+        denied.outcome = .denied
+        model.connections.upsert(mail)
+        model.connections.upsert(denied)
+        let tree = model.connectionNodes(.appDomainHost)
+        #expect(tree.count == 2 && tree[0].title == "Mail")
+        #expect(tree[0].children.first?.title == "example.com" && tree[0].children.first?.children.first?.title == "api.example.com")
+        #expect(model.allNodeIDs(tree).count == 6)
+        #expect(model.connectionNodes(.countryAppDomain).first?.children.count == 2)
+        #expect(BranchRuleState.combine([.allowed(UUID()), .denied(UUID())]) == .mixed)
+        #expect(BranchRuleState.combine([.allowed(UUID()), .noRule]) == .partial)
+        #expect(BranchRuleState.combine([.noRule]) == .none)
+        // Ret süzgecinde ret sayısına göre geçici sıralama; süzgeç kalkınca seçilen sıralama döner.
+        model.settings.monitorSorting = .name
+        model.monitorFilters = [.denied]
+        #expect(model.effectiveMonitorSorting == .denied)
+        model.monitorFilters = []
+        #expect(model.effectiveMonitorSorting == .name)
+        // Alan adı gizleme: bağlantılar listeden çıkar, sayısı "gizlenenler" satırında.
+        model.hideDomainInMonitor("example.com")
+        #expect(model.monitoredRecords.isEmpty && model.hiddenConnectionCount == 2)
+        model.unhideInMonitor("d:example.com")
+        #expect(model.hiddenConnectionCount == 0)
+        model.monitorSummaryWindow = 300
+        #expect(model.geoSummary.processCount == 2)
     }
 
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {

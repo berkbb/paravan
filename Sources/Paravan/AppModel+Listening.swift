@@ -80,7 +80,22 @@ extension AppModel {
     var monitoredRecords: [ConnectionRecord] {
         let hidden = hiddenProcessKeys
         guard !hidden.isEmpty, !settings.monitorShowHidden else { return connections.records }
-        return connections.records.filter { !hidden.contains($0.process.matchKey) }
+        // Gizleme kuralları: süreç anahtarı ya da "d:" önekli alan adı.
+        return connections.records.filter { !hidden.contains($0.process.matchKey) && ($0.domain.isEmpty || !hidden.contains("d:" + $0.domain)) }
+    }
+
+    /// Gizleme kurallarına takılan bağlantı sayısı ("Gizlenen Bağlantılar" satırı).
+    var hiddenConnectionCount: Int {
+        settings.monitorShowHidden ? 0 : connections.records.count - monitoredRecords.count
+    }
+
+    func isHidden(domain: String) -> Bool { hiddenProcessKeys.contains("d:" + domain) }
+
+    /// Bir alan adının bağlantılarını izleyicide gizler (Ayarlar › İzleyici'den geri alınır).
+    func hideDomainInMonitor(_ domain: String) {
+        guard !domain.isEmpty, !isHidden(domain: domain) else { return }
+        settings.monitorHiddenProcesses.append(HiddenProcess(key: "d:" + domain, name: domain))
+        showToast(t(.toastProcessHidden, domain), systemImage: "eye.slash")
     }
 
     func isHidden(_ process: ProcessIdentity) -> Bool { hiddenProcessKeys.contains(process.matchKey) }

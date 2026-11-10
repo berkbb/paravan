@@ -7,7 +7,8 @@ import SwiftUI
 struct MonitorView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    @State private var selectedRecord: ConnectionRecord.ID?
+    /// Seçili bağlantılar (⌘ ve ⇧ ile birden çok).
+    @State private var selectedRecords: Set<ConnectionRecord.ID> = []
     @State private var showSummary = true
 
     var body: some View {
@@ -28,13 +29,16 @@ struct MonitorView: View {
                         case .listening: ListeningSocketsView()
                         case .devices: LocalDevicesView()
                         case .flows: ExportedFlowsView()
-                        case .log: ConnectionLogView(selection: $selectedRecord)
+                        case .log: ConnectionLogView(selection: Binding(
+                            get: { selectedRecords.count == 1 ? selectedRecords.first : nil },
+                            set: { selectedRecords = $0.map { [$0] } ?? [] }
+                        ))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if showSummary {
                         Divider()
-                        MonitorSummaryView(selectedRecord: selectedRecord.flatMap { id in model.connections.records.first { $0.id == id } })
+                        MonitorSummaryView(selectedRecords: model.connections.records.filter { selectedRecords.contains($0.id) })
                             .frame(width: 300)
                     }
                 }
@@ -198,39 +202,34 @@ struct MonitorView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            List(selection: $selectedRecord) {
+            List(selection: $selectedRecords) {
                 if settings.monitorTreeView {
-                    // Ağaç: alan adı başlıkları altında bağlantılar; başlıklar katlanabilir.
-                    ForEach(model.connectionTree) { branch in
-                        DisclosureGroup(isExpanded: Binding(
-                            get: { !model.collapsedBranches.contains(branch.domain) },
-                            set: { open in if open { model.collapsedBranches.remove(branch.domain) } else { model.collapsedBranches.insert(branch.domain) } }
-                        )) {
-                            ForEach(branch.records) { record in
-                                ConnectionRow(record: record, selected: selectedRecord == record.id)
-                                    .tag(record.id)
-                                    .listRowSeparator(.hidden)
-                                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                                    .listRowBackground(Color.clear)
-                            }
-                        } label: {
-                            HStack {
-                                Text(branch.domain).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                                Text(settings.t(.devicesConnections, branch.records.count)).font(.caption).foregroundStyle(.secondary)
-                                if branch.denied > 0 { Chip(text: String(branch.denied), systemImage: "xmark.octagon", tint: Theme.deny) }
-                                Spacer()
-                                Text(settings.bytes(branch.bytes)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                        }
+                    // Ağaç: seçilen biçimde iç içe başlıklar; başlıklar katlanabilir.
+                    ForEach(model.connectionNodes(settings.monitorTreeShape)) { node in
+                        ConnectionTreeNode(node: node, selection: selectedRecords)
                     }
                 } else {
                     ForEach(records) { record in
-                        ConnectionRow(record: record, selected: selectedRecord == record.id)
+                        ConnectionRow(record: record, selected: selectedRecords.contains(record.id))
                             .tag(record.id)
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
                             .listRowBackground(Color.clear)
                     }
+                }
+                // Gizleme kurallarına takılanlar tek satırda toplanır; tıklanınca gösterilir.
+                if model.hiddenConnectionCount > 0 {
+                    Button {
+                        settings.monitorShowHidden = true
+                    } label: {
+                        Label(settings.t(.monitorHiddenRow, model.hiddenConnectionCount), systemImage: "eye.slash")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
@@ -246,6 +245,9 @@ struct MonitorView: View {
                     Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }
                     Button(settings.t(.monitorNewRule)) { model.beginNewRule(for: record.process) }
                     Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
+                    if model.blocklistRule(for: record) != nil {
+                        Button(settings.t(.ccShowInBlocklist)) { model.showInBlocklist(record) }
+                    }
                     if let ruleID = model.rowRuleState(record).ruleID, let rule = model.rules.first(where: { $0.id == ruleID }), !rule.isLocked {
                         Button(settings.t(.monitorDeleteRule), role: .destructive) { model.requestDelete([ruleID]) }
                     }
@@ -269,8 +271,8 @@ struct MonitorView: View {
                         Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
                     }
                     Button(settings.t(.monitorRemoveFromList), role: .destructive) {
-                        model.connections.remove(id: record.id)
-                        if selectedRecord == record.id { selectedRecord = nil }
+                        for id in ids { model.connections.remove(id: id) }
+                        selectedRecords.subtract(ids)
                     }
                     Divider()
                     Toggle(settings.t(.monitorFavoriteProcess), isOn: Binding(get: { model.isFavorite(process: record.process) }, set: { _ in model.toggleFavorite(AppModel.favoriteKey(process: record.process)) }))
@@ -282,6 +284,13 @@ struct MonitorView: View {
                         Button(settings.t(.buttonUnhide)) { model.unhideInMonitor(record.process.matchKey) }
                     } else {
                         Button(settings.t(.monitorHideProcess)) { model.hideInMonitor(record.process) }
+                    }
+                    if !record.domain.isEmpty {
+                        if model.isHidden(domain: record.domain) {
+                            Button(settings.t(.buttonUnhide) + " · " + record.domain) { model.unhideInMonitor("d:" + record.domain) }
+                        } else {
+                            Button(settings.t(.monitorHideDomain, record.domain)) { model.hideDomainInMonitor(record.domain) }
+                        }
                     }
                 }
             }
@@ -317,13 +326,15 @@ struct MonitorView: View {
 struct MonitorSummaryView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    let selectedRecord: ConnectionRecord?
+    let selectedRecords: [ConnectionRecord]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let record = selectedRecord {
+                if selectedRecords.count == 1, let record = selectedRecords.first {
                     connectionDetails(record)
+                } else if selectedRecords.count > 1 {
+                    multipleSelection(selectedRecords)
                 } else {
                     summary
                 }
@@ -339,15 +350,20 @@ struct MonitorSummaryView: View {
         Label(settings.t(.summaryTitle), systemImage: "list.bullet.rectangle")
             .font(.title3.weight(.semibold))
         Text(settings.t(.monitorSubtitle, summary.processCount, summary.domainCount)).font(.caption).foregroundStyle(.secondary)
+        Picker(settings.t(.summaryOver), selection: Binding(get: { model.monitorSummaryWindow }, set: { model.monitorSummaryWindow = $0 })) {
+            Text(settings.t(.summaryOverRange)).tag(TimeInterval?.none)
+            ForEach([300.0, 3600, 86_400], id: \.self) { seconds in Text(model.durationTitle(seconds)).tag(TimeInterval?.some(seconds)) }
+        }
+        .font(.caption)
         HStack(spacing: 8) {
             totalPill(settings.bytes(summary.bytesOut), outbound: true)
             totalPill(settings.bytes(summary.bytesIn), outbound: false)
             TrafficRing(bytesIn: summary.bytesIn, bytesOut: summary.bytesOut, lineWidth: 6).frame(width: 46, height: 46)
         }
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-            StatTile(title: settings.t(.tileDenied), value: settings.integer(summary.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny)
-            StatTile(title: settings.t(.summaryUnconfirmedTitle), value: settings.integer(summary.unconfirmedCount), systemImage: "questionmark.circle", tint: Theme.caution)
-            StatTile(title: settings.t(.summaryIncomingTitle), value: settings.integer(summary.incomingCount), systemImage: "arrow.down.left.circle", tint: Theme.inbound)
+            tileButton(.denied) { StatTile(title: settings.t(.tileDenied), value: settings.integer(summary.deniedCount), systemImage: "xmark.octagon", tint: Theme.deny) }
+            tileButton(.unconfirmed) { StatTile(title: settings.t(.summaryUnconfirmedTitle), value: settings.integer(summary.unconfirmedCount), systemImage: "questionmark.circle", tint: Theme.caution) }
+            tileButton(.incoming) { StatTile(title: settings.t(.summaryIncomingTitle), value: settings.integer(summary.incomingCount), systemImage: "arrow.down.left.circle", tint: Theme.inbound) }
             if model.monitorMode == .sampling {
                 StatTile(title: settings.t(.tileShadowDenied), value: settings.integer(summary.shadowDeniedCount), systemImage: "xmark.circle", tint: Theme.shadow)
                     .help(settings.t(.shadowHelp))
@@ -358,13 +374,16 @@ struct MonitorSummaryView: View {
         PanelCard(tint: Theme.outbound) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(settings.t(.summaryTopProcesses)).font(.headline)
-                TopEntriesList(entries: summary.topProcesses, emptyText: settings.t(.summaryNone))
+                TopEntriesList(entries: summary.topProcesses, emptyText: settings.t(.summaryNone)) { entry in
+                    settings.monitorGrouping = .process
+                    model.monitorSelectedGroupKey = entry.key
+                }
             }
         }
         PanelCard(tint: Theme.inbound) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(settings.t(.summaryTopDomains)).font(.headline)
-                TopEntriesList(entries: summary.topDomains, emptyText: settings.t(.summaryNone))
+                TopEntriesList(entries: summary.topDomains, emptyText: settings.t(.summaryNone)) { entry in model.monitorSearchText = "host:" + entry.key }
             }
         }
         PanelCard(tint: .secondary) {
@@ -372,9 +391,20 @@ struct MonitorSummaryView: View {
                 Text(settings.t(.summaryTopCountries)).font(.headline)
                 TopEntriesList(entries: summary.topCountries.map { entry in
                     TrafficSummary.Entry(key: entry.key, title: Countries.flag(entry.key) + " " + model.countryName(entry.key), bytesIn: entry.bytesIn, bytesOut: entry.bytesOut, connectionCount: entry.connectionCount)
-                }, emptyText: settings.t(.summaryNone))
+                }, emptyText: settings.t(.summaryNone)) { entry in model.monitorSearchText = "country:" + entry.key }
             }
         }
+    }
+
+    /// Özet kutusu düğmesi: tıklanınca izleyici o süzgeçle açılır (yeniden tıklanınca kalkar).
+    private func tileButton(_ filter: ConnectionFilter, @ViewBuilder _ content: () -> some View) -> some View {
+        Button {
+            if model.monitorFilters.contains(filter) { model.monitorFilters.remove(filter) } else { model.monitorFilters.insert(filter) }
+        } label: {
+            content()
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(model.monitorFilters.contains(filter) ? Color.accentColor : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
     }
 
     private func totalPill(_ text: String, outbound: Bool) -> some View {
@@ -400,6 +430,45 @@ struct MonitorSummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Birden çok bağlantı seçiliyken: sayılar, toplam trafik ve seçimdeki süreçler.
+    @ViewBuilder
+    private func multipleSelection(_ records: [ConnectionRecord]) -> some View {
+        let processes = Dictionary(grouping: records, by: \.process.matchKey).values.compactMap(\.first).map(\.process)
+        let bytesIn = records.reduce(Int64(0)) { $0 + $1.bytesIn }, bytesOut = records.reduce(Int64(0)) { $0 + $1.bytesOut }
+        Label(settings.t(.monitorMultipleSelected, records.count), systemImage: "square.stack.3d.up")
+            .font(.title3.weight(.semibold))
+        Text(settings.t(.monitorMultipleProcesses, processes.count)).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            totalPill(settings.bytes(bytesOut), outbound: true)
+            totalPill(settings.bytes(bytesIn), outbound: false)
+        }
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            StatTile(title: settings.t(.tileDenied), value: settings.integer(records.filter { $0.outcome == .denied }.count), systemImage: "xmark.octagon", tint: Theme.deny)
+            StatTile(title: settings.t(.tileOpenConnections), value: settings.integer(records.filter(\.isOpen).count), systemImage: "point.3.connected.trianglepath.dotted", tint: Theme.inbound)
+        }
+        PanelCard(tint: Theme.outbound) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(processes.prefix(12), id: \.matchKey) { process in
+                    HStack(spacing: 8) {
+                        ProcessIcon(process: process, size: 18)
+                        Text(model.processName(process)).font(.callout).lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sürecin bu listedeki bağlantı geçmişi: kaç bağlantı, son izin ve son ret.
+    @ViewBuilder
+    private func processHistory(_ process: ProcessIdentity) -> some View {
+        let all = model.connections.records.filter { $0.process.matchKey == process.matchKey }
+        let lastAllowed = all.filter { $0.outcome == .allowed }.map(\.startedAt).max()
+        let lastDenied = all.filter { $0.outcome == .denied }.map(\.startedAt).max()
+        row(settings.t(.inspectorConnects), settings.integer(all.count))
+        if let lastAllowed { row(settings.t(.inspectorLastAllowed), settings.date(lastAllowed)) }
+        if let lastDenied { row(settings.t(.inspectorLastDenied), settings.date(lastDenied)) }
     }
 
     @ViewBuilder
@@ -445,6 +514,7 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorStarted), settings.date(record.startedAt))
                 if let ended = record.endedAt { row(settings.t(.inspectorEnded), settings.date(ended)) }
                 row(settings.t(.inspectorPID), String(record.pid))
+                processHistory(record.process)
                 if record.isOpen, let parent = model.parentProcessText(pid: record.pid) { row(settings.t(.inspectorParent), parent) }
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
@@ -740,6 +810,7 @@ struct MonitorSidebarHeader: View {
                     }
                 }
                 .pickerStyle(.menu)
+                Toggle(settings.t(.monitorAutoSortLabel), systemImage: "wand.and.stars", isOn: $settings.monitorAutoSort)
                 Divider()
                 Toggle(settings.t(.monitorShowLocal), systemImage: "network", isOn: $settings.monitorIncludeLocal)
                 Toggle(settings.t(.monitorFloatOnTop), systemImage: "macwindow.on.rectangle", isOn: $settings.monitorFloatOnTop)
@@ -749,7 +820,13 @@ struct MonitorSidebarHeader: View {
                 Toggle(settings.t(.monitorTreeView), systemImage: "list.bullet.indent", isOn: $settings.monitorTreeView)
                 if settings.monitorTreeView {
                     Button(settings.t(.monitorExpandAll)) { model.collapsedBranches.removeAll() }
-                    Button(settings.t(.monitorCollapseAll)) { model.collapsedBranches = Set(model.connectionTree.map(\.domain)) }
+                    Button(settings.t(.monitorCollapseAll)) { model.collapsedBranches = Set(model.allNodeIDs(model.connectionNodes(settings.monitorTreeShape))) }
+                    Picker(settings.t(.treeShape), selection: $settings.monitorTreeShape) {
+                        ForEach(MonitorTreeShape.allCases) { shape in Text(settings.t(shape.titleKey)).tag(shape) }
+                    }
+                }
+                Picker(settings.t(.rowMeter), selection: $settings.monitorRowMeter) {
+                    ForEach(RowMeterStyle.allCases) { style in Text(settings.t(style.titleKey)).tag(style) }
                 }
                 Toggle(settings.t(.monitorAllowedOnly), systemImage: "checkmark.circle", isOn: Binding(
                     get: { model.monitorFilters.contains(.allowed) }, set: { _ in model.toggleMonitorFilter(.allowed) }
@@ -849,6 +926,10 @@ struct ConnectionRow: View {
                     if let list = model.flaggingList(for: record) {
                         Chip(text: settings.t(.monitorFlagged, list.name), systemImage: "flag.fill", tint: Theme.deny)
                     }
+                    if model.accessPolicy(for: record.process) != nil {
+                        Image(systemName: "text.bubble").font(.caption2).foregroundStyle(.secondary)
+                            .help(settings.t(.iapTitle)).accessibilityLabel(settings.t(.iapTitle))
+                    }
                     if record.remoteHost != nil {
                         Chip(text: record.remoteAddress)
                     }
@@ -859,17 +940,41 @@ struct ConnectionRow: View {
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(settings.bytes(record.bytesOut)).foregroundStyle(Theme.outbound)
-                    Text(settings.bytes(record.bytesIn)).foregroundStyle(Theme.inbound)
-                }
-                .font(.caption.monospacedDigit())
+                meter
+                    .font(.caption.monospacedDigit())
                 Text(settings.date(record.startedAt)).font(.caption2).foregroundStyle(.secondary)
             }
             .frame(width: 150, alignment: .trailing)
             RowRuleButton(record: record)
         }
         .selectableCard(selected)
+        // Yeni reddedilen bağlantı birkaç saniye kırmızı vurgulanır.
+        .background(Theme.deny.opacity(isFreshDenial ? 0.22 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(.easeOut(duration: 0.6), value: isFreshDenial)
+    }
+
+    private var isFreshDenial: Bool {
+        record.outcome == .denied && Date().timeIntervalSince(record.startedAt) < 3
+    }
+
+    @ViewBuilder
+    private var meter: some View {
+        switch settings.monitorRowMeter {
+        case .sentReceived:
+            HStack(spacing: 6) {
+                Text(settings.bytes(record.bytesOut)).foregroundStyle(Theme.outbound)
+                Text(settings.bytes(record.bytesIn)).foregroundStyle(Theme.inbound)
+            }
+        case .total:
+            Text(settings.bytes(record.bytesIn + record.bytesOut))
+        case .bar:
+            HStack(spacing: 6) {
+                let total = record.bytesIn + record.bytesOut
+                DualBar(sent: record.bytesOut, received: record.bytesIn, peak: total > 0 ? Int64(Double(total) / max(0.05, AppModel.meterFraction(Double(total)))) : 1)
+                    .frame(width: 60)
+                Text(settings.bytes(total))
+            }
+        }
     }
 
     private var stripe: Color {
@@ -961,7 +1066,7 @@ struct RowRuleButton: View {
             Button(settings.t(.ruleAllow) + " · " + record.domain) { model.createRule(from: record, action: .allow, scope: record.remoteHost == nil ? .address : .domain) }
             Button(settings.t(.ruleDeny) + " · " + record.domain) { model.createRule(from: record, action: .deny, scope: record.remoteHost == nil ? .address : .domain) }
             switch state {
-            case .allowed(let id), .denied(let id):
+            case .allowed(let id), .denied(let id), .conflict(let id):
                 Divider()
                 Button(settings.t(.ccShowRules)) {
                     model.selectedSection = .allRules
@@ -990,6 +1095,7 @@ struct RowRuleButton: View {
         case .noRule: "questionmark.circle"
         case .pending: "hourglass.circle.fill"
         case .identityProblem: "exclamationmark.shield.fill"
+        case .conflict: "exclamationmark.arrow.triangle.2.circlepath"
         }
     }
 
@@ -998,7 +1104,7 @@ struct RowRuleButton: View {
         case .allowed: Theme.allow
         case .denied: Theme.deny
         case .noRule: .secondary
-        case .pending, .identityProblem: Theme.caution
+        case .pending, .identityProblem, .conflict: Theme.caution
         }
     }
 
@@ -1009,6 +1115,64 @@ struct RowRuleButton: View {
         case .noRule: settings.t(.rowRuleNone)
         case .pending: settings.t(.statePending)
         case .identityProblem: settings.t(.rowRuleIdentity)
+        case .conflict: settings.t(.rowRuleConflict)
         }
+    }
+}
+
+/// Ağacın bir düğümü: başlık (sayı, ret, trafik ve dalın kural durumu) ve altında alt düğümler ya da bağlantılar.
+struct ConnectionTreeNode: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let node: ConnectionNode
+    let selection: Set<ConnectionRecord.ID>
+
+    var body: some View {
+        DisclosureGroup(isExpanded: Binding(
+            get: { !model.collapsedBranches.contains(node.id) },
+            set: { open in if open { model.collapsedBranches.remove(node.id) } else { model.collapsedBranches.insert(node.id) } }
+        )) {
+            if node.children.isEmpty {
+                ForEach(node.records) { record in
+                    ConnectionRow(record: record, selected: selection.contains(record.id))
+                        .tag(record.id)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                        .listRowBackground(Color.clear)
+                }
+            } else {
+                ForEach(node.children) { child in ConnectionTreeNode(node: child, selection: selection) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let process = node.process {
+                    ProcessIcon(process: process, size: 16)
+                } else {
+                    Image(systemName: node.symbol).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(node.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(settings.t(.devicesConnections, node.records.count)).font(.caption).foregroundStyle(.secondary)
+                if node.denied > 0 { Chip(text: String(node.denied), systemImage: "xmark.octagon", tint: Theme.deny) }
+                Spacer()
+                Text(settings.bytes(node.bytes)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                branchState
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var branchState: some View {
+        let state = BranchRuleState.combine(node.records.prefix(200).map(model.rowRuleState))
+        switch state {
+        case .allowed: icon("checkmark.circle.fill", Theme.allow, .rowRuleAllowed)
+        case .denied: icon("xmark.circle.fill", Theme.deny, .rowRuleDenied)
+        case .mixed: icon("circle.lefthalf.filled", Theme.caution, .branchMixed)
+        case .partial: icon("circle.dashed", .secondary, .branchPartial)
+        case .none: EmptyView()
+        }
+    }
+
+    private func icon(_ symbol: String, _ tint: Color, _ key: LKey) -> some View {
+        Image(systemName: symbol).foregroundStyle(tint).help(settings.t(key)).accessibilityLabel(settings.t(key))
     }
 }

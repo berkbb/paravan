@@ -113,12 +113,13 @@ enum MonitorGrouping: String, CaseIterable, Identifiable {
 
 /// Sol sütunun sıralaması.
 enum MonitorSorting: String, CaseIterable, Identifiable {
-    case activity, name, traffic, sent, received
+    case activity, name, traffic, sent, received, denied
 
     var id: String { rawValue }
 
     var titleKey: LKey {
         switch self {
+        case .denied: .sortByDenied
         case .activity: .sortByActivity
         case .name: .sortByName
         case .traffic: .sortByTraffic
@@ -134,6 +135,27 @@ enum MonitorSorting: String, CaseIterable, Identifiable {
         case .traffic: "arrow.up.arrow.down"
         case .sent: "arrow.up.right"
         case .received: "arrow.down.left"
+        case .denied: "xmark.octagon"
+        }
+    }
+}
+
+/// İzleyici satırlarında trafiğin gösterimi.
+enum RowMeterStyle: String, CaseIterable, Identifiable {
+    /// Gönderilen ve alınan ayrı.
+    case sentReceived
+    /// Toplam.
+    case total
+    /// Gönderilen/alınan çubuğu (logaritmik ölçek) ve toplam.
+    case bar
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .sentReceived: .rowMeterSentReceived
+        case .total: .rowMeterTotal
+        case .bar: .rowMeterBar
         }
     }
 }
@@ -370,6 +392,9 @@ final class AppSettings {
         static let lockAllowsProfileSwitching = "lockAllowsProfileSwitching"
         static let lockCoversSettings = "lockCoversSettings"
         static let lockCoversCommandLine = "lockCoversCommandLine"
+        static let monitorTreeShape = "monitorTreeShape"
+        static let monitorAutoSort = "monitorAutoSort"
+        static let monitorRowMeter = "monitorRowMeter"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -410,7 +435,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -543,6 +568,11 @@ final class AppSettings {
     var lockCoversSettings: Bool { didSet { defaults.set(lockCoversSettings, forKey: Key.lockCoversSettings) } }
     /// Kilitliyken `paravan-cli` yazamasın mı?
     var lockCoversCommandLine: Bool { didSet { defaults.set(lockCoversCommandLine, forKey: Key.lockCoversCommandLine) } }
+    /// İzleyici ağacının biçimi.
+    var monitorTreeShape: MonitorTreeShape { didSet { defaults.set(monitorTreeShape.rawValue, forKey: Key.monitorTreeShape) } }
+    /// Ret süzgecinde ret sayısına, grafik seçiminde trafiğe göre geçici sıralama (süzgeç kalkınca eski sıralama döner).
+    var monitorAutoSort: Bool { didSet { defaults.set(monitorAutoSort, forKey: Key.monitorAutoSort) } }
+    var monitorRowMeter: RowMeterStyle { didSet { defaults.set(monitorRowMeter.rawValue, forKey: Key.monitorRowMeter) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -672,6 +702,9 @@ final class AppSettings {
         lockAllowsProfileSwitching = defaults.object(forKey: Key.lockAllowsProfileSwitching) as? Bool ?? false
         lockCoversSettings = defaults.object(forKey: Key.lockCoversSettings) as? Bool ?? true
         lockCoversCommandLine = defaults.object(forKey: Key.lockCoversCommandLine) as? Bool ?? true
+        monitorTreeShape = MonitorTreeShape(rawValue: defaults.string(forKey: Key.monitorTreeShape) ?? "") ?? .domain
+        monitorAutoSort = defaults.object(forKey: Key.monitorAutoSort) as? Bool ?? true
+        monitorRowMeter = RowMeterStyle(rawValue: defaults.string(forKey: Key.monitorRowMeter) ?? "") ?? .sentReceived
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -781,6 +814,9 @@ final class AppSettings {
         lockAllowsProfileSwitching = false
         lockCoversSettings = true
         lockCoversCommandLine = true
+        monitorTreeShape = .domain
+        monitorAutoSort = true
+        monitorRowMeter = .sentReceived
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

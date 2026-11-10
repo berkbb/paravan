@@ -185,6 +185,8 @@ struct TopEntriesList: View {
     @Environment(AppSettings.self) private var settings
     let entries: [TrafficSummary.Entry]
     var emptyText: String
+    /// Satıra tıklanınca (ör. izleyiciyi o girdiye süzmek için); nil ise satırlar tıklanmaz.
+    var onSelect: ((TrafficSummary.Entry) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -193,13 +195,19 @@ struct TopEntriesList: View {
             }
             let peak = max(1, entries.map { $0.bytesIn + $0.bytesOut }.max() ?? 1)
             ForEach(entries) { entry in
-                VStack(alignment: .leading, spacing: 3) {
+                let row = VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(entry.title).font(.callout).lineLimit(1)
                         Spacer()
                         Text(settings.bytes(entry.bytesIn + entry.bytesOut)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     DualBar(sent: entry.bytesOut, received: entry.bytesIn, peak: peak)
+                }
+                .contentShape(Rectangle())
+                if let onSelect {
+                    Button { onSelect(entry) } label: { row }.buttonStyle(.plain)
+                } else {
+                    row
                 }
             }
         }
