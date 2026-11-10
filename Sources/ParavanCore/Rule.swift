@@ -157,6 +157,26 @@ public enum SignatureProblem: String, Codable, CaseIterable, Sendable {
 public enum RuleAction: String, Codable, CaseIterable, Sendable {
     case allow
     case deny
+    /// Sor: uyan bağlantı kuralsız sayılır (uyarı kipinde sorulur, sessiz kiplerde kipin kararı); daha geniş bir izin ya da
+    /// ret kuralını o bağlantılar için geçersiz kılar.
+    case ask
+
+    /// Eşit özgüllükte hangi eylemin kazandığı: ret > izin > sor.
+    public var tieRank: Int {
+        switch self {
+        case .deny: 2
+        case .allow: 1
+        case .ask: 0
+        }
+    }
+
+    public var titleKey: LKey {
+        switch self {
+        case .allow: .ruleAllow
+        case .deny: .ruleDeny
+        case .ask: .ruleAsk
+        }
+    }
 }
 
 /// Bağlantı yönü.

@@ -130,8 +130,12 @@ struct RuleEditorSheet: View {
                     Picker(settings.t(.inspectorAction), selection: $rule.action) {
                         Label(settings.t(.ruleAllow), systemImage: "checkmark.circle.fill").tag(RuleAction.allow)
                         Label(settings.t(.ruleDeny), systemImage: "xmark.circle.fill").tag(RuleAction.deny)
+                        Label(settings.t(.ruleAsk), systemImage: "questionmark.circle.fill").tag(RuleAction.ask)
                     }
                     .pickerStyle(.segmented)
+                    if rule.action == .ask {
+                        Text(settings.t(.editorAskNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     Picker(settings.t(.inspectorDirection), selection: $rule.direction) {
                         Text(settings.t(.directionOutgoing)).tag(ConnectionDirection.outgoing)
                         Text(settings.t(.directionIncoming)).tag(ConnectionDirection.incoming)

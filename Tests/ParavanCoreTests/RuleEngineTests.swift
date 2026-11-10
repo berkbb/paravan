@@ -234,6 +234,21 @@ import Testing
         #expect(RuleAnalysis.covers(rule, single, engine: engine))
     }
 
+    @Test func askRuleOverridesBroaderRuleAndLosesTies() throws {
+        let allowAll = Rule(process: identity("Safari", signing: "com.apple.Safari"), action: .allow)
+        let ask = Rule(process: .anyProcess, action: .ask, remote: .host("www.apple.com"))
+        // Aynı süreç için dar bir sor kuralı, sürecin geniş izin kuralını o ana makinede geçersiz kılar.
+        let askSafari = Rule(process: identity("Safari", signing: "com.apple.Safari"), action: .ask, remote: .host("www.apple.com"))
+        #expect(engine.evaluate(flow(), rules: [allowAll, askSafari]) == .ask)
+        #expect(engine.evaluate(flow(host: "cdn.apple.com"), rules: [allowAll, askSafari]) == .allow(ruleID: allowAll.id))
+        // Eşit özgüllükte izin ve ret sor kuralını yener; uyan kural listesinde de sor en sonda.
+        let allowHost = Rule(process: identity("Safari", signing: "com.apple.Safari"), action: .allow, remote: .host("www.apple.com"))
+        #expect(engine.evaluate(flow(), rules: [askSafari, allowHost]) == .allow(ruleID: allowHost.id))
+        #expect(engine.matchingRules(for: flow(), in: [askSafari, allowHost]).map(\.id) == [allowHost.id, askSafari.id])
+        // Belge gidiş-dönüşü.
+        #expect(try JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(ask)).action == .ask)
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

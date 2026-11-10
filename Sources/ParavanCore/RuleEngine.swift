@@ -110,7 +110,7 @@ public struct RuleEngine: Sendable {
         for rule in rules where rule.isActive(at: now, profileID: activeProfile) && matches(rule, flow) {
             let score = specificity(of: rule)
             if let current = best {
-                if score > current.score || (score == current.score && rule.action == .deny && current.rule.action == .allow) {
+                if score > current.score || (score == current.score && rule.action.tieRank > current.rule.action.tieRank) {
                     best = (rule, score)
                 }
             } else {
@@ -118,7 +118,11 @@ public struct RuleEngine: Sendable {
             }
         }
         guard let best else { return .ask }
-        return best.rule.action == .allow ? .allow(ruleID: best.rule.id) : .deny(ruleID: best.rule.id)
+        switch best.rule.action {
+        case .allow: return .allow(ruleID: best.rule.id)
+        case .deny: return .deny(ruleID: best.rule.id)
+        case .ask: return .ask
+        }
     }
 
     /// İmza sorunu yüzünden atlanan ve aksi hâlde kazanacak olan "herhangi bir süreç" kuralı (uyarıda açıklama için).
@@ -136,7 +140,7 @@ public struct RuleEngine: Sendable {
         rules.filter { $0.isActive(at: now, profileID: activeProfile) && matches($0, flow) }
             .sorted { lhs, rhs in
                 let (a, b) = (specificity(of: lhs), specificity(of: rhs))
-                return a != b ? a > b : (lhs.action == .deny && rhs.action == .allow)
+                return a != b ? a > b : lhs.action.tieRank > rhs.action.tieRank
             }
     }
 

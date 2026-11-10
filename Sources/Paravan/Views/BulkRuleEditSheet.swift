@@ -18,6 +18,7 @@ struct BulkRuleEditSheet: View {
                         Text(settings.t(.bulkUnchanged)).tag(RuleAction?.none)
                         Text(settings.t(.ruleAllow)).tag(RuleAction?.some(.allow))
                         Text(settings.t(.ruleDeny)).tag(RuleAction?.some(.deny))
+                        Text(settings.t(.ruleAsk)).tag(RuleAction?.some(.ask))
                     }
                     Picker(settings.t(.inspectorDirection), selection: $change.direction) {
                         Text(settings.t(.bulkUnchanged)).tag(ConnectionDirection?.none)

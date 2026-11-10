@@ -354,7 +354,7 @@ struct TemporaryRuleBadge: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(rule.action == .deny ? Theme.deny : Theme.allow, in: Capsule())
+                    .background(Theme.tint(for: rule.action), in: Capsule())
             }
             .menuStyle(.button)
             .buttonStyle(.plain)

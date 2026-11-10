@@ -15,7 +15,21 @@ enum Theme {
     static let heroGradient = LinearGradient(colors: [outbound.opacity(0.55), inbound.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let cardRadius: CGFloat = 14
 
-    static func tint(for action: RuleAction) -> Color { action == .allow ? allow : deny }
+    static func tint(for action: RuleAction) -> Color {
+        switch action {
+        case .allow: allow
+        case .deny: deny
+        case .ask: caution
+        }
+    }
+
+    static func symbol(for action: RuleAction) -> String {
+        switch action {
+        case .allow: "checkmark.circle.fill"
+        case .deny: "xmark.circle.fill"
+        case .ask: "questionmark.circle.fill"
+        }
+    }
     static func tint(for mode: OperationMode) -> Color {
         switch mode {
         case .alert: caution

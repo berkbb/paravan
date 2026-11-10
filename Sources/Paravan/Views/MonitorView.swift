@@ -478,7 +478,7 @@ struct MonitorSummaryView: View {
                         Divider()
                         Button(settings.t(.buttonDelete), role: .destructive) { model.requestDelete([rule.id]) }.disabled(rule.isLocked)
                     } label: {
-                        Label(model.processName(rule.process) + ": " + model.ruleSummary(rule), systemImage: rule.action == .allow ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        Label(model.processName(rule.process) + ": " + model.ruleSummary(rule), systemImage: Theme.symbol(for: rule.action))
                             .font(.caption)
                             .lineLimit(2)
                             .foregroundStyle(rule.id == matching.first?.id ? Color.primary : Color.secondary)

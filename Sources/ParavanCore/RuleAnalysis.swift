@@ -55,10 +55,10 @@ public enum RuleAnalysis {
                   mayOverlap(other, rule, engine: engine) else { return false }
             let score = engine.specificity(of: other)
             // Kural varken: `other` kuraldan güçlüyse zaten o kazanıyordu; sonuç değişmez.
-            let beatsRule = score > ruleScore || (score == ruleScore && other.action == .deny)
+            let beatsRule = score > ruleScore || (score == ruleScore && other.action.tieRank > rule.action.tieRank)
             if beatsRule { return false }
             // Kural yokken: `other` kapsayan kuraldan güçlüyse karar değişir.
-            return score > coverScore || (score == coverScore && other.action == .deny)
+            return score > coverScore || (score == coverScore && other.action.tieRank > cover.action.tieRank)
         }
     }
 
@@ -184,7 +184,7 @@ public enum RuleAnalysis {
                 return false
             }
             let score = engine.specificity(of: other)
-            return score > plainScore || (score == plainScore && other.action == .deny)
+            return score > plainScore || (score == plainScore && other.action.tieRank > rule.action.tieRank)
         }
     }
 

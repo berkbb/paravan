@@ -208,6 +208,7 @@ struct RulesListView: View {
         Menu(settings.t(.ruleChangeAction)) {
             Button(settings.t(.ruleAllow)) { model.setAction(.allow, for: ids) }
             Button(settings.t(.ruleDeny)) { model.setAction(.deny, for: ids) }
+            Button(settings.t(.ruleAsk)) { model.setAction(.ask, for: ids) }
         }
         .disabled(rule.isLocked)
         Button(settings.t(rule.isPriority ? .ruleRemovePriority : .ruleMakePriority)) { model.setPriority(!rule.isPriority, for: ids) }
@@ -289,7 +290,7 @@ struct RuleRow: View {
             Toggle(isOn: Binding(get: { rule.isEnabled }, set: { model.setEnabled($0, for: [rule.id]) })) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .accessibilityLabel(settings.t(.ruleEnable))
-            Text(settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny).capitalized(with: settings.locale))
+            Text(settings.t(rule.action.titleKey).capitalized(with: settings.locale))
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.tint(for: rule.action).opacity(rule.isEnabled ? 1 : 0.5))
                 .frame(width: 70, alignment: .leading)

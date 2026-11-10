@@ -65,7 +65,7 @@ struct RuleInspectorView: View {
         }
         GroupBox {
             VStack(alignment: .leading, spacing: 6) {
-                detailRow(settings.t(.inspectorAction), settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny))
+                detailRow(settings.t(.inspectorAction), settings.t(rule.action.titleKey))
                 detailRow(settings.t(.inspectorDirection), settings.t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny))
                 detailRow(settings.t(.inspectorRemote), rule.remotes.map(model.remoteDescription).joined(separator: ", "))
                 detailRow(settings.t(.inspectorPorts), rule.ports == .any ? settings.t(.portAny) : rule.ports.text)

@@ -111,7 +111,7 @@ public struct CommandLineTool {
         let process = rule.process.isAnyProcess ? t(.processAny) : rule.process.isAnyAppleProcess ? t(.processAnyApple) : rule.process.displayName
         let direction = t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny)
         var fields = [
-            String(rule.id.uuidString.prefix(8)), t(rule.action == .allow ? .ruleAllow : .ruleDeny), process, direction,
+            String(rule.id.uuidString.prefix(8)), t(rule.action.titleKey), process, direction,
             rule.remotes.map { $0.valueText ?? remoteTitle($0) }.joined(separator: ", "), rule.ports == .any ? t(.portAny) : rule.ports.text,
         ]
         if !rule.isEnabled { fields.append(t(.cliDisabled)) }

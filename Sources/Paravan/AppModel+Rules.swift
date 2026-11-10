@@ -135,7 +135,7 @@ extension AppModel {
     /// "allow outgoing connections to domain apple.com, port 443 (TCP)" gibi tek satırlık özet.
     func ruleSummary(_ rule: Rule) -> String {
         var parts: [String] = []
-        parts.append(t(rule.action == .allow ? .ruleAllow : .ruleDeny))
+        parts.append(t(rule.action.titleKey))
         switch rule.direction {
         case .outgoing: parts.append(t(.ruleOutgoing))
         case .incoming: parts.append(t(.ruleIncoming))

@@ -1274,3 +1274,5 @@
 "folderNone" = "No Group";
 "folderNewWithSelection" = "New Group with Selection…";
 "scopeFolderDescription" = "Rules you placed in this group. Grouping does not change how rules match; the checkbox turns every rule in the group on or off.";
+"ruleAsk" = "Ask";
+"editorAskNote" = "Matching connections are treated as if no rule applied: in alert mode you are asked, in silent modes the mode decides. Use it to override a broader allow or deny rule for a narrower target.";
