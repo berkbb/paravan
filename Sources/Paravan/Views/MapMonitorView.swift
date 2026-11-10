@@ -36,7 +36,7 @@ struct MapMonitorView: View {
         TimelineView(.periodic(from: .now, by: 3)) { tick in
             let nodes = nodes(now: tick.date)
             ZStack(alignment: .bottomLeading) {
-                map(nodes: nodes, home: home)
+                map(nodes: nodes, home: home, now: tick.date)
                 legend(nodes: nodes)
             }
             .overlay(alignment: .topTrailing) {
@@ -67,8 +67,9 @@ struct MapMonitorView: View {
         .accessibilityIdentifier("paravan.monitor.map")
     }
 
-    private func map(nodes: [Node], home: CLLocationCoordinate2D) -> some View {
-        MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, position: $position, span: $span, selectedNode: $selectedNode)
+    private func map(nodes: [Node], home: CLLocationCoordinate2D, now: Date) -> some View {
+        // İşaret boyutları en çok 15 saniyede bir tazelenir; başka bir şey değişmedikçe katman kurulmaz.
+        MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, refresh: Int(now.timeIntervalSinceReferenceDate / 15), position: $position, span: $span, selectedNode: $selectedNode)
             .equatable()
     }
 
@@ -109,13 +110,16 @@ struct MapMonitorView: View {
     private func nodes(now: Date) -> [Node] {
         var table: [String: Node] = [:]
         let recentCutoff = now.addingTimeInterval(-Self.recentWindow)
+        // Etkinlik 10 saniye geç söner: kısa ömürlü bağlantılar bayrağı her örnekte açıp kapatmasın (her değişim
+        // harita katmanını yeniden kurar).
+        let activeCutoff = now.addingTimeInterval(-10)
         for record in model.visibleConnections(applyingMapFilter: false) {
             guard let location = model.mapLocation(for: record.remoteAddress) else { continue }
             var node = table[location.key] ?? Node(id: location.key, location: location)
             node.bytes += record.totalBytes
             node.connections += 1
             if record.outcome == .denied { node.denied += 1 }
-            if record.isOpen { node.active = true }
+            if record.isOpen || (record.endedAt.map { $0 >= activeCutoff } ?? false) { node.active = true }
             if record.direction == .incoming { node.incoming = true }
             if record.startedAt >= recentCutoff { node.recent = true }
             table[location.key] = node
@@ -608,6 +612,8 @@ private struct MapLayer: View, Equatable {
     let nodes: [MapMonitorView.Node]
     let home: CLLocationCoordinate2D
     let filterKeys: Set<String>
+    /// 15 saniyelik zaman dilimi: boyut kademeleri en çok bu sıklıkta tazelenir.
+    let refresh: Int
     @Binding var position: MapCameraPosition
     @Binding var span: Double
     @Binding var selectedNode: String?
@@ -616,10 +622,10 @@ private struct MapLayer: View, Equatable {
 
     /// Yeniden kurulmayı tetikleyen durumun özeti.
     var signature: [String] {
-        let peak = max(1, nodes.map(\.bytes).max() ?? 1)
         var parts = nodes.map { node in
-            "\(node.id)|\(node.active)|\(node.incoming)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
+            "\(node.id)|\(node.active)|\(node.incoming)|\(node.denied > 0 && node.denied == node.connections)"
         }
+        parts.append("refresh:\(refresh)")
         parts.append("sel:" + (selectedNode ?? ""))
         parts.append("span:\(Int(log2(max(1, span)) * 2))")
         parts.append("home:\(home.latitude),\(home.longitude)")
