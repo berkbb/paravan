@@ -203,18 +203,18 @@ private struct NodeMarker: View {
     let node: MapMonitorView.Node
     let size: CGFloat
     var selected = false
-    @State private var ripple = false
 
     var body: some View {
         ZStack {
+            // Yeni bağlantı: durağan bir hale. (Sonsuz tekrarlı dalga animasyonu her etkin işarette haritayı saniyede
+            // 60 kare çizmeye zorluyordu.)
             if node.recent {
                 Circle()
-                    .stroke((node.incoming ? Theme.inbound : Theme.outbound).opacity(ripple ? 0 : 0.8), lineWidth: 2)
-                    .frame(width: size, height: size)
-                    .scaleEffect(ripple ? 2.4 : 1)
-                    .onAppear {
-                        withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { ripple = true }
-                    }
+                    .fill((node.incoming ? Theme.inbound : Theme.outbound).opacity(0.22))
+                    .frame(width: size * 2, height: size * 2)
+                Circle()
+                    .stroke((node.incoming ? Theme.inbound : Theme.outbound).opacity(0.7), lineWidth: 1.5)
+                    .frame(width: size * 1.5, height: size * 1.5)
             }
             Circle()
                 .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
@@ -631,7 +631,7 @@ private struct MapLayer: View, Equatable {
     var signature: [String] {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
         var parts = nodes.map { node in
-            "\(node.id)|\(node.active)|\(node.incoming)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
+            "\(node.id)|\(node.active)|\(node.incoming)|\(node.recent)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
         }
         parts.append("sel:" + (selectedNode ?? ""))
         parts.append("span:\(Int(log2(max(1, span)) * 2))")
@@ -653,6 +653,7 @@ private struct MapLayer: View, Equatable {
         // Kavisler bir kez hesaplanır; hatlar, ışık noktaları ve tıklama sınaması aynı noktaları kullanır.
         let arcs = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, MapMonitorView.arc(from: home, to: $0.coordinate)) })
         MapReader { proxy in
+            ZStack {
             Map(position: $position) {
                 ForEach(nodes) { node in
                     let tint = node.incoming ? Theme.inbound : Theme.outbound
@@ -699,21 +700,6 @@ private struct MapLayer: View, Equatable {
                 }
             }
             .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
-            // Hat boyunca akan ışık noktaları: yalnızca açık bağlantı varken, haritanın üstünde hafif bir Canvas.
-            .overlay {
-                TimelineView(.animation(minimumInterval: 1 / 10, paused: !hasActive)) { frame in
-                    Canvas { context, _ in
-                        for pulse in pulses(arcs: arcs, date: frame.date) {
-                            guard let point = proxy.convert(pulse.coordinate, to: .local) else { continue }
-                            let color = pulse.incoming ? Theme.inbound : Theme.outbound
-                            context.fill(Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)), with: .color(color.opacity(0.25)))
-                            context.fill(Path(ellipseIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)), with: .color(color))
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-            }
             .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControls {
                 MapZoomStepper()
@@ -727,6 +713,25 @@ private struct MapLayer: View, Equatable {
                     return MapMonitorView.Route(id: node.id, points: points, marker: marker, radius: Self.size(level: Self.sizeLevel(node.bytes, peak: peak)) / 2)
                 }
                 selectedNode = MapMonitorView.hitTest(point, routes: routes)
+            }
+            // Hat boyunca akan ışık noktaları: haritanın kardeşi olarak küçük, konumlandırılmış daireler. Tam pencere
+            // boyunda bir Canvas her karede yeniden rasterize ediliyor ve haritayı yerleşime zorluyordu; küçük
+            // katmanlar yalnızca kendileri kımıldar. Açık bağlantı yokken durur.
+            TimelineView(.animation(minimumInterval: 1 / 10, paused: !hasActive)) { frame in
+                ZStack {
+                    ForEach(pulses(arcs: arcs, date: frame.date)) { pulse in
+                        if let point = proxy.convert(pulse.coordinate, to: .local) {
+                            Circle()
+                                .fill(pulse.incoming ? Theme.inbound : Theme.outbound)
+                                .frame(width: 7, height: 7)
+                                .shadow(color: (pulse.incoming ? Theme.inbound : Theme.outbound).opacity(0.9), radius: 3)
+                                .position(point)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             }
         }
     }
