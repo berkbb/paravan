@@ -233,6 +233,12 @@ struct FlowLayout: Layout {
 struct StatusMenuLabel: View {
     let model: AppModel
     let settings: AppSettings
+    /// Son çizilen simge ve onu üreten durum: girdi değişmediyse (ör. 60 saniyedir trafik yok) yeniden çizilmez.
+    final class RenderCache {
+        var key = ""
+        var image: NSImage?
+    }
+    @State private var cache = RenderCache()
 
     /// Mini yuvaların penceresi ve sayısı: 60 saniye, 8 yuva (7,5 saniyelik kovalar; her saniye yeniden hizalanır).
     static let sparkWindow: TimeInterval = 60
@@ -245,11 +251,24 @@ struct StatusMenuLabel: View {
         let rates = model.currentRates
         let history = model.traffic
         let text = rateText(rates)
-        if let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: settings.statusRateStyle == .colored, now: now) {
+        if let image = cachedImage(state: state, history: history, text: text, now: now) {
             Image(nsImage: image).accessibilityLabel(accessibilityText(state, text))
         } else {
             Image(systemName: "shield").accessibilityLabel(accessibilityText(state, text))
         }
+    }
+
+    /// Girdiler (durum, biçim, hız metni ve 60 saniyelik kovalar) son çizimdekiyle aynıysa önceki resim kullanılır.
+    private func cachedImage(state: StatusIconState, history: TrafficHistory, text: String?, now: Date) -> NSImage? {
+        let colored = settings.statusRateStyle == .colored
+        let buckets = history.buckets(count: Self.sparkBuckets, window: Self.sparkWindow, now: now)
+        let key = "\(state.filterEnabled)|\(state.operationMode.rawValue)|\(state.inactive)|\(state.recentlyBlocked)|\(settings.statusIconStyle.rawValue)|\(settings.statusShowSilentMode)|\(text ?? "")|\(colored)|"
+            + buckets.map { "\($0.bytesIn)/\($0.bytesOut)" }.joined(separator: ",")
+        if cache.key == key, let cached = cache.image { return cached }
+        let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: colored, now: now)
+        cache.key = key
+        cache.image = image
+        return image
     }
 
     private func rateText(_ rates: (inbound: Double, outbound: Double)) -> String? {

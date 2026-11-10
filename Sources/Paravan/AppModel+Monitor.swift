@@ -21,7 +21,7 @@ extension AppModel {
                 // Okuma ucuz olsa da her örnek bağlantı listesini değiştirir ve açık pencereleri yeniden çizdirir;
                 // aralık ayardan gelir (varsayılan 2 s). Canlı grafik ve hızlar zaten arayüz sayaçlarından saniyeliktir.
                 let interval = self?.settings.monitorSamplingInterval ?? 2
-                try? await Task.sleep(for: .seconds(max(1, interval)))
+                try? await Task.sleep(for: .seconds(max(1, interval)), tolerance: .milliseconds(250))
             }
         }
     }
@@ -153,7 +153,8 @@ extension AppModel {
         interfaceCounters = InterfaceCounters.read()
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                // Tolerans: macOS uyandırmaları başka zamanlayıcılarla birleştirebilir (enerji).
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(250))
                 guard let self else { return }
                 let now = Date()
                 self.clock = now
