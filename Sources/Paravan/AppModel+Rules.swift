@@ -436,12 +436,8 @@ extension AppModel {
             if let group = RuleGroupFile.parse(data, identify: { path in
                 CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
             }) {
-                var merged = rules
-                let added = RuleOperations.merge(group.rules, into: &merged, approved: !settings.markNewRulesUnapproved)
-                rules = merged
-                documentChanged()
-                showToast(group.skipped > 0 ? t(.toastImportedSkipped, added, group.skipped) : t(.toastImported, added))
-                log.info(.rules, "Imported \(added) rules from a rule group file (\(group.skipped) not converted)")
+                // Birleştirme yolu sorulur (mevcutları koru / içe aktarılanı yeğle / değiştir).
+                pendingImport = PendingImport(rules: group.rules, profiles: [], skipped: group.skipped)
                 return
             }
             let imported = try RuleDocument.decode(data)
@@ -451,17 +447,25 @@ extension AppModel {
                     actionTitle: t(.restoreBackupAction), action: { [weak self] in self?.restore(imported) }, isDestructive: true
                 )
             } else {
-                var merged = rules
-                let added = RuleOperations.merge(imported.rules, into: &merged, approved: !settings.markNewRulesUnapproved)
-                rules = merged
-                for profile in imported.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
-                documentChanged()
-                showToast(t(.toastImported, added))
-                log.info(.rules, "Imported \(added) rules from a rule file")
+                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, skipped: 0)
             }
         } catch {
             showError(t(.errorImportFailed), detail: error.localizedDescription)
         }
+    }
+
+    /// Seçilen birleştirme yoluyla içe aktarır; değiştirmeden önce yedek alınır.
+    func applyImport(_ strategy: RuleOperations.MergeStrategy) {
+        guard let pending = pendingImport else { return }
+        pendingImport = nil
+        if strategy == .replace { _ = try? backupStore.write(document, prefix: "before-import") }
+        var merged = rules
+        let report = RuleOperations.merge(pending.rules, into: &merged, approved: !settings.markNewRulesUnapproved, strategy: strategy)
+        rules = merged
+        for profile in pending.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
+        documentChanged()
+        showToast(t(.toastImportReport, report.added, report.replaced, report.removed) + (pending.skipped > 0 ? " · " + t(.toastImportSkippedOnly, pending.skipped) : ""))
+        log.info(.rules, "Imported rules (\(strategy.rawValue)): \(report.added) added, \(report.replaced) replaced, \(report.removed) removed, \(pending.skipped) not converted")
     }
 
     /// Otomatik yedeklerin klasörü (kural belgesinin yanında).

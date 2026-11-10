@@ -1230,3 +1230,10 @@
 "catalogMeta" = "≈ %1$@ entries · %2$@ · %3$@";
 "catalogLarge" = "Large";
 "catalogLargeHelp" = "Each entry is stored as a rule: a list this large makes the rule file tens of megabytes and the first update takes a while.";
+"importStrategyTitle" = "Import %ld rules";
+"importStrategyMessage" = "When an imported rule targets the same app and server as one of yours: keep yours, prefer the imported one, or replace all your own rules (factory rules and blocklists stay; a backup is written first).";
+"importKeepExisting" = "Keep My Rules";
+"importPreferImported" = "Prefer Imported Rules";
+"importReplace" = "Replace My Rules";
+"toastImportReport" = "%1$ld added, %2$ld replaced, %3$ld removed";
+"toastImportSkippedOnly" = "%ld not converted";

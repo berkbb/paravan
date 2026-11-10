@@ -1230,3 +1230,10 @@
 "catalogMeta" = "≈ %1$@ girdi · %2$@ · %3$@";
 "catalogLarge" = "Büyük";
 "catalogLargeHelp" = "Her girdi bir kural olarak saklanır: bu kadar büyük bir liste kural dosyasını onlarca megabayta çıkarır ve ilk güncelleme biraz sürer.";
+"importStrategyTitle" = "%ld kuralı içe aktar";
+"importStrategyMessage" = "İçe aktarılan bir kural sizinkilerden biriyle aynı uygulamayı ve sunucuyu hedefliyorsa: sizinkini koruyun, içe aktarılanı yeğleyin ya da kendi kurallarınızın tümünü değiştirin (fabrika kuralları ve engel listeleri kalır; önce yedek alınır).";
+"importKeepExisting" = "Benim Kurallarımı Koru";
+"importPreferImported" = "İçe Aktarılanları Yeğle";
+"importReplace" = "Kurallarımı Değiştir";
+"toastImportReport" = "%1$ld eklendi, %2$ld değiştirildi, %3$ld kaldırıldı";
+"toastImportSkippedOnly" = "%ld çevrilemedi";

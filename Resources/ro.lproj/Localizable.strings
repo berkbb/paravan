@@ -1230,3 +1230,10 @@
 "catalogMeta" = "≈ %1$@ intrări · %2$@ · %3$@";
 "catalogLarge" = "Mare";
 "catalogLargeHelp" = "Fiecare intrare este stocată ca regulă: o listă atât de mare face fișierul de reguli de zeci de megaocteți, iar prima actualizare durează ceva.";
+"importStrategyTitle" = "Importă %ld reguli";
+"importStrategyMessage" = "Când o regulă importată vizează aceeași aplicație și același server ca una dintre ale dvs.: păstrați-o pe a dvs., preferați-o pe cea importată sau înlocuiți toate regulile proprii (regulile de fabrică și listele de blocare rămân; mai întâi se face o copie de rezervă).";
+"importKeepExisting" = "Păstrează regulile mele";
+"importPreferImported" = "Preferă regulile importate";
+"importReplace" = "Înlocuiește regulile mele";
+"toastImportReport" = "%1$ld adăugate, %2$ld înlocuite, %3$ld eliminate";
+"toastImportSkippedOnly" = "%ld neconvertite";

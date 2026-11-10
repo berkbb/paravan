@@ -153,6 +153,58 @@ public enum RuleOperations {
     }
 
     /// İçe aktarılan kuralları var olanlarla birleştirir; aynı imzalı kurallar yinelenmez. Döndürülen sayı eklenen kuraldır.
+    /// İçe aktarırken çakışmaların çözümü. Çakışma: aynı süreç, yön, protokol, bağlantı noktaları, karşı uç ve profil
+    /// (karar farklı olabilir).
+    public enum MergeStrategy: String, CaseIterable, Sendable {
+        /// Çakışan içe aktarılan kural atlanır (varsayılan).
+        case keepExisting
+        /// Çakışan mevcut kural içe aktarılanla değiştirilir.
+        case preferImported
+        /// Kullanıcı kuralları (fabrika, engel listesi ve kimlik denetimi dışındakiler) tümüyle içe aktarılanlarla değişir.
+        case replace
+    }
+
+    public struct MergeReport: Equatable, Sendable {
+        public var added = 0
+        public var replaced = 0
+        public var removed = 0
+    }
+
+    static func conflictKey(_ rule: Rule) -> String {
+        let s = rule.signature
+        return [s.processKey, s.direction.rawValue, String(s.ipProtocol.rawValue), s.ports.text, s.localPorts.text, String(describing: s.remote),
+                s.profileID?.uuidString ?? "", s.codeHash ?? "", s.viaKey ?? "", s.user ?? ""].joined(separator: "|")
+    }
+
+    public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool, strategy: MergeStrategy) -> MergeReport {
+        var report = MergeReport()
+        let replaceable: (Rule) -> Bool = { $0.origin != .factory && $0.origin != .blocklist && $0.origin != .identityCheck }
+        if strategy == .replace {
+            report.removed = rules.filter(replaceable).count
+            rules.removeAll(where: replaceable)
+        }
+        var existing: [String: Int] = [:]
+        for (index, rule) in rules.enumerated() where existing[conflictKey(rule)] == nil { existing[conflictKey(rule)] = index }
+        var removals: Set<UUID> = []
+        for var rule in imported {
+            rule.id = UUID()
+            rule.isApproved = approved
+            if rule.origin == .factory { rule.origin = .user }
+            let key = conflictKey(rule)
+            if let index = existing[key] {
+                guard strategy == .preferImported, replaceable(rules[index]), rules[index].signature != rule.signature else { continue }
+                removals.insert(rules[index].id)
+                report.replaced += 1
+            } else {
+                report.added += 1
+            }
+            existing[key] = rules.count
+            rules.append(rule)
+        }
+        rules.removeAll { removals.contains($0.id) }
+        return report
+    }
+
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool) -> Int {
         var signatures = Set(rules.map(\.signature))
         var added = 0

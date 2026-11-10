@@ -62,6 +62,18 @@ struct ContentView: View {
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
         .sheet(isPresented: $model.showSetupWizard) { SetupWizardView() }
         .sheet(isPresented: $model.presentUninstall) { UninstallSheet() }
+        .confirmationDialog(
+            settings.t(.importStrategyTitle, model.pendingImport?.rules.count ?? 0),
+            isPresented: Binding(get: { model.pendingImport != nil }, set: { if !$0 { model.pendingImport = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(settings.t(.importKeepExisting)) { model.applyImport(.keepExisting) }
+            Button(settings.t(.importPreferImported)) { model.applyImport(.preferImported) }
+            Button(settings.t(.importReplace), role: .destructive) { model.applyImport(.replace) }
+            Button(settings.t(.buttonCancel), role: .cancel) { model.pendingImport = nil }
+        } message: {
+            Text(settings.t(.importStrategyMessage))
+        }
         .alert(
             model.alert?.title ?? "",
             isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),

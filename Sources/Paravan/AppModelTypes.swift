@@ -291,6 +291,13 @@ enum AppInfo {
     static var teamIdentifier: String? { CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier }
 }
 
+/// İçe aktarılmayı bekleyen kurallar (birleştirme yolu sorulurken).
+struct PendingImport: Equatable {
+    var rules: [Rule]
+    var profiles: [Profile]
+    var skipped: Int
+}
+
 /// Control Center'daki sayaç kutuları; kullanıcı seçer ve sıralar.
 enum ControlCenterWidget: String, CaseIterable, Identifiable {
     case openConnections, denied24h, blocked24h, traffic24h, sent24h, received24h, trafficRate, suggestions, unapprovedRules, trafficRatio

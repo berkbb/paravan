@@ -822,6 +822,23 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(!urls.contains { $0.host == "urlhaus.abuse.ch" })
     }
 
+    @Test func importAsksForAStrategyThenReports() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let app = sampleRecord("Imported", signing: "test.imported").process
+        let file = folder.appendingPathComponent("in.paravanrules")
+        try RuleDocument(rules: [Rule(process: app, action: .allow, remote: .domain("example.com"))]).encoded().write(to: file)
+        model.importDocument(at: file)
+        #expect(model.pendingImport?.rules.count == 1)
+        model.applyImport(.replace)
+        #expect(model.pendingImport == nil && model.rules.contains { $0.remote == .domain("example.com") })
+        #expect(model.backupStore.backups().contains { $0.lastPathComponent.hasPrefix("before-import") })
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

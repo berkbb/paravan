@@ -175,6 +175,7 @@ final class AppModel {
     @ObservationIgnored var updateTask: Task<Void, Never>?
     var captureRunning = false
     var presentUninstall = false
+    var pendingImport: PendingImport?
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
     var flowAggregates: [String: FlowAggregate] = [:]

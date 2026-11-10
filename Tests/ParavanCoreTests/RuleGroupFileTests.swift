@@ -62,3 +62,30 @@ import Testing
         #expect(result.addresses == ["0.0.0.0/8", "1.10.16.0/20", "223.254.0.0/16"] && result.domains.isEmpty)
     }
 }
+
+@Suite struct MergeStrategyTests {
+    let app = identity("Tool", signing: "test.tool", team: "T")
+
+    @Test func strategiesResolveConflicts() {
+        let mineDeny = Rule(process: app, action: .deny, remote: .domain("example.com"))
+        let mineOther = Rule(process: app, action: .allow, remote: .domain("other.com"))
+        let factory = Rule(process: .anyProcess, action: .allow, remote: .localNetwork, origin: .factory)
+        let importedAllow = Rule(process: app, action: .allow, remote: .domain("example.com"))
+        let importedNew = Rule(process: app, action: .deny, remote: .domain("new.com"))
+
+        var keep = [factory, mineDeny, mineOther]
+        let keepReport = RuleOperations.merge([importedAllow, importedNew], into: &keep, approved: true, strategy: .keepExisting)
+        #expect(keepReport == .init(added: 1, replaced: 0, removed: 0))
+        #expect(keep.first { $0.remote == .domain("example.com") }?.action == .deny)
+
+        var prefer = [factory, mineDeny, mineOther]
+        let preferReport = RuleOperations.merge([importedAllow, importedNew], into: &prefer, approved: true, strategy: .preferImported)
+        #expect(preferReport == .init(added: 1, replaced: 1, removed: 0))
+        #expect(prefer.filter { $0.remote == .domain("example.com") }.map(\.action) == [.allow])
+
+        var replace = [factory, mineDeny, mineOther]
+        let replaceReport = RuleOperations.merge([importedAllow], into: &replace, approved: true, strategy: .replace)
+        #expect(replaceReport == .init(added: 1, replaced: 0, removed: 2))
+        #expect(replace.count == 2 && replace.contains { $0.origin == .factory })
+    }
+}
