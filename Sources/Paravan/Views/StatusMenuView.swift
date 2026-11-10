@@ -34,6 +34,16 @@ struct StatusMenuView: View {
                     .accessibilityLabel(settings.t(.menuFilterEnabled))
             }
             ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) }, short: true)
+            // Profil seçici: profil varsa doğrudan etkinleştirilir (ya da profilsiz kalınır).
+            if !model.profiles.isEmpty {
+                Picker(selection: Binding(get: { model.activeProfileID }, set: { model.activateProfile($0) })) {
+                    Text(settings.t(.networkNoProfile)).tag(UUID?.none)
+                    ForEach(model.profiles) { profile in Text(profile.name).tag(UUID?.some(profile.id)) }
+                } label: {
+                    Label(settings.t(.inspectorProfile), systemImage: "person.crop.circle")
+                }
+                .controlSize(.small)
+            }
 
             // Trafik: aynalı alan grafiği
             VStack(spacing: 8) {
@@ -411,10 +421,7 @@ struct ControlCenterDeniedGroup: View {
                     Menu {
                         Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
                         Divider()
-                        Button(settings.t(.ccShowInMonitor)) {
-                            model.selectProcess(record.process)
-                            model.openWindow(WindowID.monitor)
-                        }
+                        Button(settings.t(.ccShowInMonitor)) { model.showDeniedInMonitor(record.process) }
                         if model.blocklistRule(for: record) != nil {
                             Button(settings.t(.ccShowInBlocklist)) { model.showInBlocklist(record) }
                         } else {

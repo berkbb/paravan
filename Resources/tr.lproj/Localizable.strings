@@ -1184,3 +1184,4 @@
 "uninstallFailed" = "Bazı sistem dosyaları kaldırılamadı.";
 "uninstallRestartNote" = "macOS'un ağ uzantısını tamamen bırakması için yeniden başlatmanız önerilir.";
 "uninstallQuit" = "Paravan'dan Çık";
+"networkKeepCurrent" = "Hiçbir şey yapma (etkin profil kalsın)";

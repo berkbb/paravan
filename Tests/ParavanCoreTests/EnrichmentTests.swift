@@ -237,3 +237,18 @@ import Testing
         #expect(!SyntheticInput.isSynthetic(sourceStateID: nil, voiceOverRunning: true))
     }
 }
+
+@Suite struct NetworkKeepCurrentTests {
+    @Test func keepCurrentLeavesTheActiveProfile() throws {
+        let work = UUID(), home = UUID()
+        let switching = ProfileSwitching(isEnabled: true, assignments: [
+            NetworkAssignment(id: "cafe", displayName: "Cafe", profileID: nil, keepsCurrentProfile: true),
+            NetworkAssignment(id: "office", displayName: "Office", profileID: work),
+        ])
+        #expect(switching.profile(forNetwork: "cafe", current: home) == .some(home))
+        #expect(switching.profile(forNetwork: "office", current: home) == .some(work))
+        // Eski dosyalarda alan yoktur.
+        let legacy = try JSONDecoder().decode(NetworkAssignment.self, from: Data(#"{"id":"x","displayName":"X","lastSeen":0}"#.utf8))
+        #expect(legacy.keepsCurrentProfile == nil)
+    }
+}

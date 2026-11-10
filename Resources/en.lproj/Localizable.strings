@@ -1184,3 +1184,4 @@
 "uninstallFailed" = "Some system files could not be removed.";
 "uninstallRestartNote" = "A restart is recommended so that macOS fully unloads the network extension.";
 "uninstallQuit" = "Quit Paravan";
+"networkKeepCurrent" = "Do nothing (keep the current profile)";

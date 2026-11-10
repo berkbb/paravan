@@ -38,12 +38,15 @@ public struct NetworkAssignment: Codable, Identifiable, Hashable, Sendable {
     /// nil: bu ağda profil değiştirme ("profilsiz" kalır).
     public var profileID: UUID?
     public var lastSeen: Date
+    /// "Hiçbir şey yapma": bu ağa katılınca etkin profil olduğu gibi kalır ve bir daha sorulmaz (eski dosyalarda yok).
+    public var keepsCurrentProfile: Bool?
 
-    public init(id: String, displayName: String, profileID: UUID?, lastSeen: Date = Date()) {
+    public init(id: String, displayName: String, profileID: UUID?, lastSeen: Date = Date(), keepsCurrentProfile: Bool = false) {
         self.id = id
         self.displayName = displayName
         self.profileID = profileID
         self.lastSeen = lastSeen
+        self.keepsCurrentProfile = keepsCurrentProfile ? true : nil
     }
 }
 
@@ -69,7 +72,9 @@ public struct ProfileSwitching: Codable, Hashable, Sendable {
     /// Ağa katılınca etkinleştirilecek profil: bilinen ağsa ataması; değilse politikaya göre nil (bilinmeyen) ya da
     /// `current` (koru). `.some(nil)`: profilsiz; `nil`: bilinmeyen ağ, karar sorulmalı.
     public func profile(forNetwork id: String, current: UUID?) -> UUID?? {
-        if let assignment = assignments.first(where: { $0.id == id }) { return .some(assignment.profileID) }
+        if let assignment = assignments.first(where: { $0.id == id }) {
+            return assignment.keepsCurrentProfile == true ? .some(current) : .some(assignment.profileID)
+        }
         switch unknownNetworkPolicy {
         case .ask: return nil
         case .keepCurrent: return .some(current)

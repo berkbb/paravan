@@ -1184,3 +1184,4 @@
 "uninstallFailed" = "Unele fișiere de sistem nu au putut fi eliminate.";
 "uninstallRestartNote" = "Este recomandată o repornire pentru ca macOS să descarce complet extensia de rețea.";
 "uninstallQuit" = "Închide Paravan";
+"networkKeepCurrent" = "Nu face nimic (păstrează profilul curent)";

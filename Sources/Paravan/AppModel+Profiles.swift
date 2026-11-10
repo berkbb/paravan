@@ -89,13 +89,21 @@ extension AppModel {
     }
 
     /// Bilinmeyen ağ için kullanıcının kararı: profil (ya da nil: profilsiz) atanır ve uygulanır.
-    func assignNetwork(_ id: String, name: String, to profileID: UUID?) {
+    func assignNetwork(_ id: String, name: String, to profileID: UUID?, keepCurrent: Bool = false) {
         guard requireEditing() else { return }
         profileSwitching.assignments.removeAll { $0.id == id }
-        profileSwitching.assignments.append(NetworkAssignment(id: id, displayName: name, profileID: profileID))
+        profileSwitching.assignments.append(NetworkAssignment(id: id, displayName: name, profileID: keepCurrent ? nil : profileID, keepsCurrentProfile: keepCurrent))
         pendingNetworkDecision = nil
         documentChanged()
-        if profileSwitching.isEnabled, currentNetworkID == id { activateProfile(profileID, automatic: true) }
+        if profileSwitching.isEnabled, currentNetworkID == id, !keepCurrent { activateProfile(profileID, automatic: true) }
+    }
+
+    /// Reddedilen girdiden izleyici: süreç seçilir ve yalnızca reddedilenler (gözlemde: reddedilecekler) gösterilir.
+    func showDeniedInMonitor(_ process: ProcessIdentity) {
+        resetMonitorFilters()
+        monitorFilters = [monitorMode == .sampling ? .shadowDenied : .denied]
+        selectProcess(process)
+        openWindow(WindowID.monitor)
     }
 
     func removeNetworkAssignment(_ id: String) {

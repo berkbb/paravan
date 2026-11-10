@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case networkKeepCurrent
     case uninstallMenu, uninstallTitle, uninstallExplanation, uninstallDeleteData, uninstallDeleteDataNote, uninstallAction, uninstallExtension, uninstallPacketFilter, uninstallLoginItem, uninstallLockMarker, uninstallSystemFiles, uninstallUserData, uninstallSettings, uninstallDataKept, uninstallTrash, uninstallFailed, uninstallRestartNote, uninstallQuit
     case modeShortAlert, modeShortAllow, modeShortDeny
     case mapClusterTitle

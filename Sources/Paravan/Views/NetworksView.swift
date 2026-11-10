@@ -28,11 +28,20 @@ struct NetworksView: View {
                     Text(settings.t(.networksLastSeen, settings.relative(network.lastSeen))).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                // Seçenekler: profili kapat, hiçbir şey yapma (etkin profil kalır) ya da bir profil.
                 Picker(settings.t(.inspectorProfile), selection: Binding(
-                    get: { network.profileID }, set: { model.assignNetwork(network.id, name: network.displayName, to: $0) }
+                    get: { network.keepsCurrentProfile == true ? "keep" : (network.profileID?.uuidString ?? "none") },
+                    set: { choice in
+                        if choice == "keep" {
+                            model.assignNetwork(network.id, name: network.displayName, to: nil, keepCurrent: true)
+                        } else {
+                            model.assignNetwork(network.id, name: network.displayName, to: UUID(uuidString: choice))
+                        }
+                    }
                 )) {
-                    Text(settings.t(.networkNoProfile)).tag(UUID?.none)
-                    ForEach(model.profiles) { profile in Text(profile.name).tag(UUID?.some(profile.id)) }
+                    Text(settings.t(.networkNoProfile)).tag("none")
+                    Text(settings.t(.networkKeepCurrent)).tag("keep")
+                    ForEach(model.profiles) { profile in Text(profile.name).tag(profile.id.uuidString) }
                 }
                 .labelsHidden()
                 .fixedSize()
