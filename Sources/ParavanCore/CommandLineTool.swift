@@ -14,6 +14,8 @@ public struct CommandLineTool {
     public var output: (String) -> Void
     /// Paravan uygulaması açık mı? Açıkken geri yükleme reddedilir (uygulama kapanırken belgeyi yeniden yazardı).
     public var isAppRunning: () -> Bool
+    /// Uygulama sürümü (`--version`).
+    public var version: String = "?"
 
     public init(
         store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
@@ -48,6 +50,11 @@ public struct CommandLineTool {
         }
         let rest = Array(arguments.dropFirst())
         switch command {
+        case "--version", "version":
+            output("Paravan " + version)
+            return 0
+        case "profile": return profileCommand(rest)
+        case "rulegroup": return ruleGroupCommand(rest)
         case "help", "-h", "--help":
             output(t(.cliUsage))
             return 0
@@ -229,6 +236,77 @@ public struct CommandLineTool {
             if let current = store.load() { try backups.write(current, prefix: "before-restore") }
             try store.save(document)
             output(t(.cliRestored, document.rules.count))
+            return 0
+        } catch {
+            output(error.localizedDescription)
+            return ExitCode.failure
+        }
+    }
+
+    /// `profile` (liste), `profile --activate <ad>`, `profile --deactivate-all`. Değiştiren komutlar Paravan kapalıyken
+    /// çalışır ve önce yedek alır.
+    private func profileCommand(_ arguments: [String]) -> Int32 {
+        guard var document = loadDocument() else { return ExitCode.noInput }
+        if arguments.isEmpty {
+            for profile in document.profiles {
+                output((profile.id == document.activeProfileID ? "* " : "  ") + profile.name)
+            }
+            return 0
+        }
+        let target: UUID?
+        switch (arguments.first, arguments.count) {
+        case ("--deactivate-all", 1): target = nil
+        case ("--activate", 2):
+            guard let profile = document.profiles.first(where: { $0.name.caseInsensitiveCompare(arguments[1]) == .orderedSame }) else {
+                output(t(.cliNotFound, arguments[1]))
+                return ExitCode.usage
+            }
+            target = profile.id
+        default:
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+        document.activeProfileID = target
+        return write(document)
+    }
+
+    /// `rulegroup` (liste), `rulegroup --enable <ad>`, `rulegroup --disable <ad>` (engel listeleri ve kural grupları).
+    private func ruleGroupCommand(_ arguments: [String]) -> Int32 {
+        guard var document = loadDocument() else { return ExitCode.noInput }
+        if arguments.isEmpty {
+            for list in document.blocklists {
+                output([list.isEnabled ? "on" : "off", list.name, String(list.entryCount), list.url.absoluteString].joined(separator: "\t"))
+            }
+            return 0
+        }
+        guard arguments.count == 2, ["--enable", "--disable"].contains(arguments[0]) else {
+            output(t(.cliUsage))
+            return ExitCode.usage
+        }
+        guard let index = document.blocklists.firstIndex(where: { $0.name.caseInsensitiveCompare(arguments[1]) == .orderedSame }) else {
+            output(t(.cliNotFound, arguments[1]))
+            return ExitCode.usage
+        }
+        let enabled = arguments[0] == "--enable"
+        document.blocklists[index].isEnabled = enabled
+        let list = document.blocklists[index]
+        let disabled = Set(list.disabledEntries)
+        for ruleIndex in document.rules.indices where document.rules[ruleIndex].groupID == list.id {
+            document.rules[ruleIndex].isEnabled = list.blocks && !disabled.contains(Blocklist.entryKey(of: document.rules[ruleIndex]) ?? "")
+        }
+        return write(document)
+    }
+
+    /// Belgeyi yazar (Paravan kapalıyken; önce yedek).
+    private func write(_ document: RuleDocument) -> Int32 {
+        guard !isAppRunning() else {
+            output(t(.cliQuitAppFirst))
+            return ExitCode.failure
+        }
+        do {
+            if let current = store.load() { try backups.write(current, prefix: "cli") }
+            try store.save(document)
+            output(t(.cliSaved))
             return 0
         } catch {
             output(error.localizedDescription)

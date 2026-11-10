@@ -8,8 +8,9 @@ extension AppModel {
     func checkForAppUpdate(interactive: Bool) async {
         if case .checking = appUpdateState { return }
         appUpdateState = .checking
+        defer { settings.appUpdateLastChecked = Date() }
         do {
-            let release = try await AppUpdateChecker.latest(repository: AppInfo.repository)
+            let release = try await AppUpdateChecker.latest(repository: AppInfo.repository, includePrereleases: settings.updateIncludePrereleases)
             if AppUpdateChecker.isNewer(release.version, than: AppInfo.version) {
                 appUpdateState = .available(release)
                 log.info(.update, "Paravan \(release.version) is available (installed \(AppInfo.version))")
@@ -32,6 +33,20 @@ extension AppModel {
             appUpdateState = .failed(t(.updateFailed))
             log.warning(.update, "Update check failed", detail: error.localizedDescription)
             if interactive { alert = AlertItem(title: t(.appUpdateSection), message: t(.updateFailed)) }
+        }
+    }
+
+    /// Otomatik denetim açıksa günde bir (açılıştan sonra) yeniden denetlenir.
+    func scheduleDailyUpdateCheck() {
+        updateTask?.cancel()
+        updateTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3_600))
+                guard let self, !Task.isCancelled else { return }
+                guard self.settings.checkUpdatesAtLaunch, self.settings.updateConsentAsked else { continue }
+                let last = self.settings.appUpdateLastChecked ?? .distantPast
+                if Date().timeIntervalSince(last) >= 24 * 3_600 { await self.checkForAppUpdate(interactive: false) }
+            }
         }
     }
 

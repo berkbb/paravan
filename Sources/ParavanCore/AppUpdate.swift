@@ -41,11 +41,24 @@ public enum AppUpdateChecker {
     /// "İndir" bağlantısı `NSWorkspace` ile açıldığı için sayfa ve indirme adresi yalnızca bu deponun GitHub sürümlerini
     /// gösterebilir (`https://github.com/<depo>/releases/…`). Yanıttaki başka bir site, `file://` ya da bir uygulamayı
     /// açan özel URL şeması kabul edilmez: sayfa geçersizse yanıt reddedilir, indirme adresi geçersizse sayfa açılır.
-    public static func parse(_ data: Data, repository: String) throws -> AppRelease {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = object["tag_name"] as? String,
+    public static func parse(_ data: Data, repository: String, allowPrerelease: Bool = false) throws -> AppRelease {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw CheckError.invalidData }
+        return try parse(object, repository: repository, allowPrerelease: allowPrerelease)
+    }
+
+    /// Sürüm listesi (`/releases`): taslaklar atlanır, ön sürümler yalnızca istenirse; ilk geçerli sürüm döner.
+    public static func parseList(_ data: Data, repository: String, allowPrerelease: Bool) throws -> AppRelease {
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw CheckError.invalidData }
+        for object in list {
+            if let release = try? parse(object, repository: repository, allowPrerelease: allowPrerelease) { return release }
+        }
+        throw CheckError.noReleases
+    }
+
+    static func parse(_ object: [String: Any], repository: String, allowPrerelease: Bool) throws -> AppRelease {
+        guard let tag = object["tag_name"] as? String,
               let page = (object["html_url"] as? String).flatMap(URL.init(string:)),
-              object["draft"] as? Bool != true, object["prerelease"] as? Bool != true else {
+              object["draft"] as? Bool != true, allowPrerelease || object["prerelease"] as? Bool != true else {
             throw CheckError.invalidData
         }
         guard isReleaseURL(page, repository: repository, download: false) else {
@@ -104,7 +117,18 @@ public enum AppUpdateChecker {
     }
 
     /// Yalnızca herkese açık sürüm listesi istenir; kullanıcı verisi gönderilmez.
-    public static func latest(repository: String, session: URLSession = .shared) async throws -> AppRelease {
+    public static func latest(repository: String, includePrereleases: Bool = false, session: URLSession = .shared) async throws -> AppRelease {
+        if includePrereleases {
+            // Ön sürümler `/releases/latest` yanıtında yoktur: liste okunur.
+            guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=15") else { throw CheckError.invalidData }
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 404 { throw CheckError.noReleases }
+            guard (200..<300).contains(status) else { throw CheckError.badResponse(status) }
+            return try parseList(data, repository: repository, allowPrerelease: true)
+        }
         guard let url = latestReleaseURL(repository: repository) else { throw CheckError.invalidData }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

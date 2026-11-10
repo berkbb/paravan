@@ -171,6 +171,7 @@ final class AppModel {
     @ObservationIgnored var lastSimulatedInputNotice: Date?
     /// Kaldırmada veriler silindi: kapanışta hiçbir şey yeniden yazılmaz.
     @ObservationIgnored var uninstallDeletedData = false
+    @ObservationIgnored var updateTask: Task<Void, Never>?
     var presentUninstall = false
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
@@ -259,6 +260,7 @@ final class AppModel {
         } else if settings.checkUpdatesAtLaunch {
             await checkForAppUpdate(interactive: false)
         }
+        scheduleDailyUpdateCheck()
     }
 
     // MARK: - Belge

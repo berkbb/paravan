@@ -106,3 +106,30 @@ import Testing
         #expect(restored.rules.compactMap(\.user) == ["newuser"])
     }
 }
+
+@Suite struct CLIProfileAndGroupTests {
+    @Test func profilesAndRuleGroupsCanBeListedAndSwitched() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-cli2-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules"))
+        let work = Profile(name: "Work")
+        let list = Blocklist(name: "Ads", url: URL(string: "https://example.com/ads")!)
+        let entry = Rule(process: .anyProcess, action: .deny, remote: .domain("ads.example"), groupID: list.id, origin: .blocklist)
+        try store.save(RuleDocument(rules: [entry], profiles: [work], blocklists: [list]))
+        var lines: [String] = []
+        var tool = CommandLineTool(store: store, backups: BackupStore(directory: folder.appendingPathComponent("Backups")), strings: StringTable(bundle: .main),
+                                   language: "en", identify: { identity($0) }, output: { lines.append($0) })
+        tool.version = "9.9"
+        #expect(tool.run(["--version"]) == 0 && lines.last == "Paravan 9.9")
+        #expect(tool.run(["profile", "--activate", "work"]) == 0)
+        #expect(store.load()?.activeProfileID == work.id)
+        #expect(tool.run(["profile", "--activate", "nope"]) == CommandLineTool.ExitCode.usage)
+        lines = []
+        #expect(tool.run(["profile"]) == 0 && lines == ["* Work"])
+        #expect(tool.run(["rulegroup", "--disable", "ads"]) == 0)
+        let saved = try #require(store.load())
+        #expect(saved.blocklists.first?.isEnabled == false && saved.rules.first?.isEnabled == false)
+        #expect(tool.run(["profile", "--deactivate-all"]) == 0 && store.load()?.activeProfileID == nil)
+    }
+}

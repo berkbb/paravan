@@ -518,7 +518,7 @@
 "updateCheck" = "Şimdi Denetle";
 "updateChecking" = "Denetleniyor…";
 "updateFailed" = "Güncelleme denetimi başarısız oldu.";
-"updateAutoCheck" = "Açılışta güncellemeleri kendiliğinden denetle";
+"updateAutoCheck" = "Güncellemeleri açılışta ve günde bir kendiliğinden denetle";
 "updateSource" = "Güncellemeler GitHub Releases'te yayımlanır. Paravan yalnızca herkese açık sürüm listesini indirir, sizinle ilgili veri göndermez.";
 "appUpdateAvailable" = "Paravan %@ var (kurulu: %@).";
 "appUpdateUpToDate" = "Paravan %@ güncel.";
@@ -897,7 +897,7 @@
 "ruleVia" = "%@ aracılığıyla";
 "ruleUser" = "kullanıcı %@";
 "monitorRuleForHelper" = "Bu Aracı İçin Kural…";
-"cliUsage" = "Kullanım: paravan-cli <komut>\n\n  rules [--json]      Kuralları listeler.\n  check --app <yol> (--host <ad> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <ad>]\n                      Bir bağlantıyı kurallara göre sınar. Çıkış kodu 0: izin, 1: ret, 2: uyan kural yok.\n  backup              Kuralların yedeğini yazar.\n  backups             Yedekleri listeler.\n  export <dosya>      Kuralları bir dosyaya aktarır.\n  users <dosya>       Bir kural dosyasındaki kullanıcı koşullarını listeler.\n  restore <dosya> [--map eski=yeni]…\n                      Bir kural dosyasını geri yükler (Paravan kapalı olmalı), kullanıcı adlarını eşler; önce şimdiki kurallar yedeklenir.\n\nAraç kural dosyasını okur; yalnızca restore yazar, o da Paravan kapalıyken.";
+"cliUsage" = "Kullanım: paravan-cli <komut>\n\n  rules [--json]      Kuralları listeler.\n  check --app <yol> (--host <ad> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <ad>]\n                      Bir bağlantıyı kurallara göre sınar. Çıkış kodu 0: izin, 1: ret, 2: uyan kural yok.\n  backup              Kuralların yedeğini yazar.\n  backups             Yedekleri listeler.\n  profile [--activate <ad> | --deactivate-all]\n                      Profilleri listeler ya da etkin profili değiştirir (Paravan kapalı olmalı).\n  rulegroup [--enable <ad> | --disable <ad>]\n                      Engel listelerini ve kural gruplarını listeler ya da birini açar/kapatır (Paravan kapalı olmalı).\n  --version           Sürümü gösterir.\n  export <dosya>      Kuralları bir dosyaya aktarır.\n  users <dosya>       Bir kural dosyasındaki kullanıcı koşullarını listeler.\n  restore <dosya> [--map eski=yeni]…\n                      Bir kural dosyasını geri yükler (Paravan kapalı olmalı), kullanıcı adlarını eşler; önce şimdiki kurallar yedeklenir.\n\nAraç kural dosyasını okur; yalnızca restore yazar, o da Paravan kapalıyken.";
 "cliUnknownCommand" = "Bilinmeyen komut: %@";
 "cliNoDocument" = "%@ konumunda kural dosyası bulunamadı.";
 "cliDisabled" = "kapalı";
@@ -1185,3 +1185,7 @@
 "uninstallRestartNote" = "macOS'un ağ uzantısını tamamen bırakması için yeniden başlatmanız önerilir.";
 "uninstallQuit" = "Paravan'dan Çık";
 "networkKeepCurrent" = "Hiçbir şey yapma (etkin profil kalsın)";
+"updateLastChecked" = "Son denetim";
+"updatePrereleases" = "Ön sürümleri (beta) de öner";
+"cliNotFound" = "Bulunamadı: %@";
+"cliSaved" = "Kaydedildi; önceki kurallar yedeklendi.";

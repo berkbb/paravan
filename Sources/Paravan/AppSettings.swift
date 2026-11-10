@@ -360,6 +360,8 @@ final class AppSettings {
         static let monitorShowOtherUsers = "monitorShowOtherUsers"
         static let monitorShowNetworkExtensions = "monitorShowNetworkExtensions"
         static let securityBlockSimulatedInput = "securityBlockSimulatedInput"
+        static let appUpdateLastChecked = "appUpdateLastChecked"
+        static let updateIncludePrereleases = "updateIncludePrereleases"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -400,7 +402,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -514,6 +516,9 @@ final class AppSettings {
     var monitorShowNetworkExtensions: Bool { didSet { defaults.set(monitorShowNetworkExtensions, forKey: Key.monitorShowNetworkExtensions) } }
     /// Uyarıdaki düğmelere başka bir programın ürettiği tıklama ve tuşlar yok sayılır.
     var securityBlockSimulatedInput: Bool { didSet { defaults.set(securityBlockSimulatedInput, forKey: Key.securityBlockSimulatedInput) } }
+    var appUpdateLastChecked: Date? { didSet { defaults.set(appUpdateLastChecked, forKey: Key.appUpdateLastChecked) } }
+    /// Ön sürümler (beta) de önerilir.
+    var updateIncludePrereleases: Bool { didSet { defaults.set(updateIncludePrereleases, forKey: Key.updateIncludePrereleases) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -633,6 +638,8 @@ final class AppSettings {
         monitorShowOtherUsers = defaults.object(forKey: Key.monitorShowOtherUsers) as? Bool ?? true
         monitorShowNetworkExtensions = defaults.object(forKey: Key.monitorShowNetworkExtensions) as? Bool ?? true
         securityBlockSimulatedInput = defaults.object(forKey: Key.securityBlockSimulatedInput) as? Bool ?? true
+        appUpdateLastChecked = defaults.object(forKey: Key.appUpdateLastChecked) as? Date
+        updateIncludePrereleases = defaults.object(forKey: Key.updateIncludePrereleases) as? Bool ?? false
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -732,6 +739,8 @@ final class AppSettings {
         monitorShowOtherUsers = true
         monitorShowNetworkExtensions = true
         securityBlockSimulatedInput = true
+        appUpdateLastChecked = nil
+        updateIncludePrereleases = false
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

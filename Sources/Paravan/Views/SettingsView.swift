@@ -887,8 +887,10 @@ private struct UpdateSettingsView: View {
                             Button(settings.t(.appUpdateDownload)) { model.openAppDownload() }.buttonStyle(.glassProminent)
                         }
                     }
+                    LabeledContent(settings.t(.updateLastChecked), value: settings.appUpdateLastChecked.map { settings.date($0) } ?? settings.t(.blocklistNeverUpdated))
                     Toggle(settings.t(.updateAutoCheck), isOn: $settings.checkUpdatesAtLaunch)
                         .onChange(of: settings.checkUpdatesAtLaunch) { settings.updateConsentAsked = true }
+                    Toggle(settings.t(.updatePrereleases), isOn: $settings.updateIncludePrereleases)
                 }
                 Section {
                     Text(settings.t(.updateSource)).font(.footnote).foregroundStyle(.secondary)

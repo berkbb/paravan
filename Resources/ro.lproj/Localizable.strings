@@ -518,7 +518,7 @@
 "updateCheck" = "Verifică acum";
 "updateChecking" = "Se verifică…";
 "updateFailed" = "Verificarea actualizărilor a eșuat.";
-"updateAutoCheck" = "Verifică automat actualizările la pornire";
+"updateAutoCheck" = "Verifică automat actualizările la pornire și o dată pe zi";
 "updateSource" = "Actualizările sunt publicate pe GitHub Releases. Paravan descarcă doar lista publică de versiuni și nu trimite date despre dvs.";
 "appUpdateAvailable" = "Paravan %@ este disponibil (instalat: %@).";
 "appUpdateUpToDate" = "Paravan %@ este actualizat.";
@@ -897,7 +897,7 @@
 "ruleVia" = "prin %@";
 "ruleUser" = "utilizatorul %@";
 "monitorRuleForHelper" = "Regulă pentru acest proces intermediar…";
-"cliUsage" = "Utilizare: paravan-cli <comandă>\n\n  rules [--json]      Afișează regulile.\n  check --app <cale> (--host <nume> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <nume>]\n                      Verifică o conexiune față de reguli. Cod de ieșire 0: permisă, 1: refuzată, 2: nicio regulă nu se aplică.\n  backup              Scrie o copie de rezervă a regulilor.\n  backups             Afișează copiile de rezervă.\n  export <fișier>     Exportă regulile într-un fișier.\n  users <fișier>      Afișează condițiile de utilizator dintr-un fișier de reguli.\n  restore <fișier> [--map vechi=nou]…\n                      Restaurează un fișier de reguli (Paravan trebuie închis), mapând numele de utilizator; regulile actuale sunt salvate mai întâi.\n\nInstrumentul citește fișierul de reguli; doar restore îl scrie, și doar cât timp Paravan este închis.";
+"cliUsage" = "Utilizare: paravan-cli <comandă>\n\n  rules [--json]      Afișează regulile.\n  check --app <cale> (--host <nume> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <nume>]\n                      Verifică o conexiune față de reguli. Cod de ieșire 0: permisă, 1: refuzată, 2: nicio regulă nu se aplică.\n  backup              Scrie o copie de rezervă a regulilor.\n  backups             Afișează copiile de rezervă.\n  profile [--activate <nume> | --deactivate-all]\n                      Afișează profilurile sau schimbă profilul activ (Paravan trebuie închis).\n  rulegroup [--enable <nume> | --disable <nume>]\n                      Afișează listele de blocare și grupurile de reguli sau activează/dezactivează una (Paravan trebuie închis).\n  --version           Afișează versiunea.\n  export <fișier>     Exportă regulile într-un fișier.\n  users <fișier>      Afișează condițiile de utilizator dintr-un fișier de reguli.\n  restore <fișier> [--map vechi=nou]…\n                      Restaurează un fișier de reguli (Paravan trebuie închis), mapând numele de utilizator; regulile actuale sunt salvate mai întâi.\n\nInstrumentul citește fișierul de reguli; doar restore îl scrie, și doar cât timp Paravan este închis.";
 "cliUnknownCommand" = "Comandă necunoscută: %@";
 "cliNoDocument" = "Nu a fost găsit niciun fișier de reguli la %@.";
 "cliDisabled" = "dezactivată";
@@ -1185,3 +1185,7 @@
 "uninstallRestartNote" = "Este recomandată o repornire pentru ca macOS să descarce complet extensia de rețea.";
 "uninstallQuit" = "Închide Paravan";
 "networkKeepCurrent" = "Nu face nimic (păstrează profilul curent)";
+"updateLastChecked" = "Ultima verificare";
+"updatePrereleases" = "Oferă și versiunile preliminare (beta)";
+"cliNotFound" = "Nu a fost găsit: %@";
+"cliSaved" = "Salvat; regulile anterioare au fost salvate.";

@@ -38,4 +38,6 @@ let tool = CommandLineTool(
         return false
     }
 )
-exit(tool.run(arguments))
+var configured = tool
+configured.version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "?"
+exit(configured.run(arguments))

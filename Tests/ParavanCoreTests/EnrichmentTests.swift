@@ -252,3 +252,11 @@ import Testing
         #expect(legacy.keepsCurrentProfile == nil)
     }
 }
+
+@Suite struct UpdateListTests {
+    @Test func prereleasesOnlyWhenAsked() throws {
+        let json = #"[{"tag_name":"v2.0-beta","html_url":"https://github.com/o/r/releases/tag/v2.0-beta","prerelease":true,"draft":false},{"tag_name":"v1.9","html_url":"https://github.com/o/r/releases/tag/v1.9","prerelease":false,"draft":false}]"#
+        #expect(try AppUpdateChecker.parseList(Data(json.utf8), repository: "o/r", allowPrerelease: true).version.hasPrefix("2.0"))
+        #expect(try AppUpdateChecker.parseList(Data(json.utf8), repository: "o/r", allowPrerelease: false).version == "1.9")
+    }
+}

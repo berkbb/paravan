@@ -518,7 +518,7 @@
 "updateCheck" = "Check Now";
 "updateChecking" = "Checking…";
 "updateFailed" = "The update check failed.";
-"updateAutoCheck" = "Automatically check for updates at launch";
+"updateAutoCheck" = "Automatically check for updates at launch and once a day";
 "updateSource" = "Updates are published on GitHub Releases. Paravan only downloads the public release list and sends no data about you.";
 "appUpdateAvailable" = "Paravan %@ is available (installed: %@).";
 "appUpdateUpToDate" = "Paravan %@ is up to date.";
@@ -897,7 +897,7 @@
 "ruleVia" = "via %@";
 "ruleUser" = "user %@";
 "monitorRuleForHelper" = "Rule for This Helper…";
-"cliUsage" = "Usage: paravan-cli <command>\n\n  rules [--json]      List the rules.\n  check --app <path> (--host <name> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <name>]\n                      Test a connection against the rules. Exit code 0: allowed, 1: denied, 2: no rule matches.\n  backup              Write a backup of the rules.\n  backups             List the backups.\n  export <file>       Export the rules to a file.\n  users <file>        List the user conditions in a rule file.\n  restore <file> [--map old=new]…\n                      Restore a rule file (Paravan must be quit), mapping user names; the current rules are backed up first.\n\nThe tool reads the rule file; only restore writes it, and only while Paravan is quit.";
+"cliUsage" = "Usage: paravan-cli <command>\n\n  rules [--json]      List the rules.\n  check --app <path> (--host <name> | --address <ip>) [--port <n>] [--protocol tcp|udp] [--incoming] [--user <name>]\n                      Test a connection against the rules. Exit code 0: allowed, 1: denied, 2: no rule matches.\n  backup              Write a backup of the rules.\n  backups             List the backups.\n  profile [--activate <name> | --deactivate-all]\n                      List the profiles or switch the active profile (Paravan must be quit).\n  rulegroup [--enable <name> | --disable <name>]\n                      List the blocklists and rule groups or turn one on or off (Paravan must be quit).\n  --version           Show the version.\n  export <file>       Export the rules to a file.\n  users <file>        List the user conditions in a rule file.\n  restore <file> [--map old=new]…\n                      Restore a rule file (Paravan must be quit), mapping user names; the current rules are backed up first.\n\nThe tool reads the rule file; only restore writes it, and only while Paravan is quit.";
 "cliUnknownCommand" = "Unknown command: %@";
 "cliNoDocument" = "No rule file found at %@.";
 "cliDisabled" = "disabled";
@@ -1185,3 +1185,7 @@
 "uninstallRestartNote" = "A restart is recommended so that macOS fully unloads the network extension.";
 "uninstallQuit" = "Quit Paravan";
 "networkKeepCurrent" = "Do nothing (keep the current profile)";
+"updateLastChecked" = "Last checked";
+"updatePrereleases" = "Also offer pre-release (beta) versions";
+"cliNotFound" = "Not found: %@";
+"cliSaved" = "Saved; the previous rules were backed up.";
