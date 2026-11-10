@@ -189,6 +189,21 @@ import Testing
         timer.invalidate()
     }
 
+    struct RingOverMap: View {
+        var body: some View {
+            ZStack(alignment: .bottomLeading) {
+                Map { MapRenderCostTests.annotations(shadow: true) }.mapStyle(MapRenderCostTests.hybrid)
+                HStack { Text("3 active").font(.caption); ProgressRing(size: 12) }.padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)).padding(12)
+            }
+        }
+    }
+
+    @Test func ringOverMap() {
+        guard ProcessInfo.processInfo.environment["PARAVAN_MAP_BENCH"] != nil else { return }
+        _ = Self.measure("ring (CA spin) over map", RingOverMap(), seconds: 6)
+        _ = Self.measure("ring alone", HStack { ProgressRing(size: 12); ProgressRing(fraction: 0.5) }.padding(40), seconds: 6)
+    }
+
     @Test func suspects() {
         guard ProcessInfo.processInfo.environment["PARAVAN_MAP_BENCH"] != nil else { return }
         _ = Self.measure("material legend + spinner", MaterialOverlay())
