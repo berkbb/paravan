@@ -203,7 +203,7 @@ struct SidebarView: View {
                             Text(blocklist.name).lineLimit(1)
                         } icon: {
                             if model.blocklistUpdating.contains(blocklist.id) {
-                                ProgressView().controlSize(.mini)
+                                ProgressRing(size: 12)
                             } else {
                                 // Hata yalnızca uyarı rengiyle öne çıkar; olağan simge tek renktir.
                                 Image(systemName: blocklist.lastError == nil ? "shield.lefthalf.filled" : "exclamationmark.shield.fill")

@@ -359,7 +359,7 @@ private struct MonitorSettingsView: View {
                     HStack {
                         Button(settings.t(.settingsGeoCheck)) { Task { await model.updateGeoDatabase() } }
                             .disabled(model.geoUpdating)
-                        if model.geoUpdating { ProgressView().controlSize(.small) }
+                        if model.geoUpdating { ProgressRing(size: 14) }
                         if let error = model.geoUpdateError {
                             Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange).lineLimit(2)
                         }
@@ -386,10 +386,10 @@ private struct MonitorSettingsView: View {
                         }
                         if model.cityUpdating {
                             if let progress = model.cityProgress {
-                                ProgressView(value: progress).frame(width: 120)
+                                ProgressRing(fraction: progress, size: 16)
                                 Text(settings.t(.settingsCityBuilding, settings.percent(progress))).font(.caption).foregroundStyle(.secondary)
                             } else {
-                                ProgressView().controlSize(.small)
+                                ProgressRing(size: 14)
                                 Text(settings.t(.settingsCityDownloading)).font(.caption).foregroundStyle(.secondary)
                             }
                         } else if let error = model.cityUpdateError {
@@ -444,7 +444,7 @@ private struct MonitorSettingsView: View {
                                 .disabled(model.asnUpdating)
                         }
                         if model.asnUpdating {
-                            ProgressView().controlSize(.small)
+                            ProgressRing(size: 14)
                         } else if let error = model.asnUpdateError {
                             Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.caution).lineLimit(2)
                         }
@@ -930,7 +930,7 @@ private struct UpdateSettingsView: View {
     private var appUpdateStatus: some View {
         switch model.appUpdateState {
         case .idle: EmptyView()
-        case .checking: Label { Text(settings.t(.updateChecking)) } icon: { ProgressView().controlSize(.small) }
+        case .checking: Label { Text(settings.t(.updateChecking)) } icon: { ProgressRing(size: 14) }
         case .available(let release): Label(settings.t(.appUpdateAvailable, release.version, AppInfo.version), systemImage: "arrow.down.circle.fill").foregroundStyle(.tint)
         case .upToDate: Label(settings.t(.appUpdateUpToDate, AppInfo.version), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .failed(let message): Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -1113,7 +1113,7 @@ private struct PacketFilterSection: View {
                 if state != .off {
                     Button(settings.t(.pfRemove), role: .destructive) { run { await model.removePacketFilter() } }
                 }
-                if working { ProgressView().controlSize(.small) }
+                if working { ProgressRing(size: 14) }
             }
             .disabled(working)
         } header: {

@@ -53,7 +53,7 @@ struct ListeningSocketsView: View {
                         Text(settings.t(.listeningEmptyMessage))
                     }
                 } else if model.listeningUpdatedAt == nil {
-                    ProgressView()
+                    ProgressRing()
                 }
             }
         }

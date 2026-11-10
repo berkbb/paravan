@@ -152,7 +152,7 @@ struct MapMonitorView: View {
                 Text(settings.t(cities ? .mapLegendCities : .mapLegendTitle, nodes.count)).font(.caption.weight(.semibold))
                 if activeCount > 0 {
                     Chip(text: settings.t(.mapLegendActive, activeCount), systemImage: "dot.radiowaves.left.and.right", tint: Theme.allow)
-                    ProgressView().controlSize(.mini).accessibilityHidden(true)
+                    ProgressRing(size: 12).accessibilityHidden(true)
                 }
             }
             if !model.mapFilterKeys.isEmpty {

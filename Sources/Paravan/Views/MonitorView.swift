@@ -591,7 +591,7 @@ struct MonitorSummaryView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(settings.t(.inspectorLatency)).font(.caption).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
             switch model.latencies[address] {
-            case .measuring: ProgressView().controlSize(.mini)
+            case .measuring: ProgressRing(size: 12)
             case .measured(let milliseconds): Text(settings.t(.latencyMilliseconds, milliseconds)).font(.caption.monospacedDigit())
             case .failed: Text(settings.t(.latencyFailed)).font(.caption).foregroundStyle(.secondary)
             case nil: EmptyView()

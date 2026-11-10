@@ -113,7 +113,7 @@ struct AdBlockerView: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if model.blocklistUpdating.contains(list.id) { ProgressView().controlSize(.small) }
+            if model.blocklistUpdating.contains(list.id) { ProgressRing(size: 14) }
             Button(settings.t(.adBlockerShowEntries)) { model.selectedSection = .blocklist(list.id) }
                 .controlSize(.small)
             Menu {

@@ -95,7 +95,7 @@ struct WelcomeCard: View {
                 Button(settings.t(.filterTurnOn)) { model.setFilterEnabled(true) }.controlSize(.small)
             }
         case .activating:
-            Label { Text(settings.t(.filterStatusActivatingDetail)).font(.caption) } icon: { ProgressView().controlSize(.small) }
+            Label { Text(settings.t(.filterStatusActivatingDetail)).font(.caption) } icon: { ProgressRing(size: 14) }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 6) {
                 Label(settings.t(.filterStatusFailed), systemImage: "xmark.shield").font(.subheadline.weight(.semibold)).foregroundStyle(.red)

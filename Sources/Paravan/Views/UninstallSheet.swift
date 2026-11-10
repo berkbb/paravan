@@ -35,7 +35,7 @@ struct UninstallSheet: View {
                 Text(settings.t(.uninstallDeleteDataNote, model.dataDirectory.path)).font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    if running { ProgressView().controlSize(.small) }
+                    if running { ProgressRing(size: 14) }
                     Spacer()
                     Button(settings.t(.buttonCancel)) { dismiss() }
                         .keyboardShortcut(.cancelAction)
