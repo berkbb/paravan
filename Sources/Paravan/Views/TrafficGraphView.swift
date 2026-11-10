@@ -215,7 +215,7 @@ struct LiveRatePills: View {
 
     var body: some View {
         let rates = model.currentRates
-        let packets = showsPackets ? model.currentPacketRates : (0, 0)
+        let packets = showsPackets ? model.currentPacketRates : (inbound: 0, outbound: 0)
         HStack(spacing: 6) {
             RatePill(rate: rates.outbound, outbound: true, packets: packets.outbound).frame(width: width)
             RatePill(rate: rates.inbound, outbound: false, packets: packets.inbound).frame(width: width)
