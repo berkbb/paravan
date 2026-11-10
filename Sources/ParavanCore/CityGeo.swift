@@ -55,7 +55,10 @@ public struct CityDatabase: Sendable {
     }
 
     let data: Data
-    public let places: [Place]
+    /// Her yerin dosya içindeki konumu; yerin kendisi yalnızca bir adres ona düştüğünde çözülür (açılışta 558 bin
+    /// yerin adını Swift dizgisine çevirmek saniyeler ve onlarca MB tutuyordu; konum tablosu 2 MB'tır).
+    let placeOffsets: [UInt32]
+    public var placeCount: Int { placeOffsets.count }
     public let ipv4Count: Int
     public let ipv6Count: Int
     public let builtAt: Date?
@@ -83,30 +86,45 @@ public struct CityDatabase: Sendable {
         ipv4Count = Int(v4)
         ipv6Count = Int(v6)
         builtAt = built > 0 ? Date(timeIntervalSince1970: TimeInterval(built)) : nil
-        var offset = Self.headerSize + ipv4Count * Self.ipv4EntrySize + ipv6Count * Self.ipv6EntrySize
-        guard data.count >= offset else { throw LoadError.truncated }
-        var places: [Place] = []
-        places.reserveCapacity(Int(placeCount))
-        for _ in 0..<Int(placeCount) {
-            guard data.count >= offset + 11 else { throw LoadError.truncated }
-            let latitude: Float = data.load(at: offset)
-            let longitude: Float = data.load(at: offset + 4)
-            let country = String(decoding: data[(data.startIndex + offset + 8)..<(data.startIndex + offset + 10)], as: UTF8.self)
-            offset += 10
-            let regionLength = Int(data[data.startIndex + offset])
-            offset += 1
-            guard data.count >= offset + regionLength + 1 else { throw LoadError.truncated }
-            let region = String(decoding: data[(data.startIndex + offset)..<(data.startIndex + offset + regionLength)], as: UTF8.self)
-            offset += regionLength
-            let cityLength = Int(data[data.startIndex + offset])
-            offset += 1
-            guard data.count >= offset + cityLength else { throw LoadError.truncated }
-            let city = String(decoding: data[(data.startIndex + offset)..<(data.startIndex + offset + cityLength)], as: UTF8.self)
-            offset += cityLength
-            places.append(Place(country: country, region: region, city: city, latitude: Double(latitude), longitude: Double(longitude)))
+        let tableEnd = Self.headerSize + ipv4Count * Self.ipv4EntrySize + ipv6Count * Self.ipv6EntrySize
+        guard data.count >= tableEnd else { throw LoadError.truncated }
+        // Yer kayıtları değişken uzunluktadır (enlem, boylam, ülke, uzunluk + bölge, uzunluk + şehir); yalnızca
+        // başlangıç konumları çıkarılır. Tek geçiş, dizgi çözülmez.
+        var offsets: [UInt32] = []
+        offsets.reserveCapacity(Int(placeCount))
+        let scanned = data.withUnsafeBytes { raw -> Int? in
+            var offset = tableEnd
+            for _ in 0..<Int(placeCount) {
+                guard raw.count >= offset + 11 else { return nil }
+                offsets.append(UInt32(offset))
+                let regionLength = Int(raw[offset + 10])
+                offset += 11 + regionLength
+                guard raw.count >= offset + 1 else { return nil }
+                let cityLength = Int(raw[offset])
+                offset += 1 + cityLength
+                guard raw.count >= offset else { return nil }
+            }
+            return offset
         }
-        self.places = places
+        guard scanned != nil else { throw LoadError.truncated }
+        placeOffsets = offsets
         self.data = data
+    }
+
+    /// Yer kaydını çözer; dizin tablonun dışındaysa nil.
+    public func place(at index: Int) -> Place? {
+        guard index >= 0, index < placeOffsets.count else { return nil }
+        let offset = Int(placeOffsets[index])
+        let latitude: Float = data.load(at: offset)
+        let longitude: Float = data.load(at: offset + 4)
+        let start = data.startIndex + offset
+        let country = String(decoding: data[(start + 8)..<(start + 10)], as: UTF8.self)
+        let regionLength = Int(data[start + 10])
+        let region = String(decoding: data[(start + 11)..<(start + 11 + regionLength)], as: UTF8.self)
+        let cityStart = start + 11 + regionLength
+        let cityLength = Int(data[cityStart])
+        let city = String(decoding: data[(cityStart + 1)..<(cityStart + 1 + cityLength)], as: UTF8.self)
+        return Place(country: country, region: region, city: city, latitude: Double(latitude), longitude: Double(longitude))
     }
 
     // MARK: - Arama
@@ -138,7 +156,7 @@ public struct CityDatabase: Sendable {
         let end: UInt32 = data.load(at: base + 4)
         guard number <= end else { return nil }
         let place: UInt32 = data.load(at: base + 8)
-        return Int(place) < places.count ? places[Int(place)] : nil
+        return self.place(at: Int(place))
     }
 
     private func lookup6(_ value: IPAddress.Value) -> Place? {
@@ -161,7 +179,7 @@ public struct CityDatabase: Sendable {
         let end: UInt64 = data.load(at: base + 8)
         guard number <= end else { return nil }
         let place: UInt32 = data.load(at: base + 16)
-        return Int(place) < places.count ? places[Int(place)] : nil
+        return self.place(at: Int(place))
     }
 }
 

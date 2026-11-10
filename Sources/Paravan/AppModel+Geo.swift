@@ -204,7 +204,7 @@ extension AppModel {
                 self.geoPlaceMisses.removeAll()
                 self.cityLoading = false
                 if let loaded {
-                    self.log.info(.monitor, "City database loaded: \(loaded.ipv4Count) IPv4 and \(loaded.ipv6Count) IPv6 ranges, \(loaded.places.count) places")
+                    self.log.info(.monitor, "City database loaded: \(loaded.ipv4Count) IPv4 and \(loaded.ipv6Count) IPv6 ranges, \(loaded.placeCount) places")
                 } else {
                     self.log.warning(.monitor, "City database could not be read", detail: url.path)
                 }

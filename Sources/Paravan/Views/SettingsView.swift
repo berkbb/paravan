@@ -398,7 +398,7 @@ private struct MonitorSettingsView: View {
                     }
                     LabeledContent(settings.t(.settingsCityVersion)) {
                         if let database = model.cityDatabase {
-                            Text(settings.t(.settingsCityPlaces, settings.integer(database.places.count)) + " · " + (database.builtAt.map { settings.date($0) } ?? settings.t(.unknown)))
+                            Text(settings.t(.settingsCityPlaces, settings.integer(database.placeCount)) + " · " + (database.builtAt.map { settings.date($0) } ?? settings.t(.unknown)))
                                 .foregroundStyle(.secondary)
                         } else {
                             Text(settings.t(.settingsCityUnavailable)).foregroundStyle(.secondary)
