@@ -9,6 +9,9 @@ struct ControlCenterWidgets: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var editing = false
+    /// Panel içi genişlik 312 pt: üç sütun ve iki boşluk.
+    static let spacing: CGFloat = 8
+    static let column: CGFloat = (312 - 2 * spacing) / 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -42,15 +45,15 @@ struct ControlCenterWidgets: View {
                     }
                 }
             } else {
-                // Üç sütunlu ızgara: geniş kutu iki sütun kaplar; satırlar sırayla doldurulur.
-                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                // Üç eşit sütun: geniş kutu iki sütun (ve aradaki boşluk) kaplar; genişlikler sabittir, içerik
+                // kutuyu daraltamaz.
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(model.widgetRows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
+                        HStack(alignment: .top, spacing: Self.spacing) {
                             ForEach(row, id: \.self) { widget in
-                                tile(widget).gridCellColumns(model.isWide(widget) ? 2 : 1)
+                                let span: CGFloat = model.isWide(widget) ? 2 : 1
+                                tile(widget).frame(width: Self.column * span + Self.spacing * (span - 1))
                             }
-                            let used = row.reduce(0) { $0 + (model.isWide($1) ? 2 : 1) }
-                            if used < 3 { Color.clear.frame(height: 1).gridCellColumns(3 - used) }
                         }
                     }
                 }

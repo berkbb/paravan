@@ -141,6 +141,8 @@ struct StatusMenuView: View {
             if !detached { detachHandle }
         }
         .frame(width: 340)
+        // Menü çubuğu penceresinin cam zemini arkadaki duvar kâğıdını fazla gösteriyordu: koyu, okunur bir zemin.
+        .background(.thickMaterial)
         .onAppear {
             // Menü çubuğu simgesine tıklanınca ayrılmış pencere kapanır: panel menüye geri takılır.
             if !detached { dismissWindow(id: WindowID.controlCenter) }
