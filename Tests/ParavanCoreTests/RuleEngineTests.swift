@@ -282,6 +282,15 @@ import Testing
         #expect(Insights.groupByDomain([a, b]).map(\.domain) == ["y.com", "x.com"])
     }
 
+    @Test func minimizedAlertSnapsToNearestCorner() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 200, height: 60)
+        #expect(ScreenCorner.topRight.origin(for: size, in: screen) == CGPoint(x: 788, y: 728))
+        #expect(ScreenCorner.bottomLeft.origin(for: size, in: screen) == CGPoint(x: 12, y: 12))
+        #expect(ScreenCorner.nearest(to: CGRect(x: 100, y: 600, width: 200, height: 60), in: screen) == .topLeft)
+        #expect(ScreenCorner.nearest(to: CGRect(x: 700, y: 50, width: 200, height: 60), in: screen) == .bottomRight)
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

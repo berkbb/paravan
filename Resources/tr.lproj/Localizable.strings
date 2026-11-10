@@ -1343,3 +1343,5 @@
 "suggestionsByProcess" = "Süreç";
 "suggestionsByDomain" = "Alan adı";
 "suggestionsProcessCount" = "%ld süreç";
+"alertNoteSection" = "Not";
+"alertKeepMinimized" = "Bu Oturumda Uyarıları Küçük Tut";

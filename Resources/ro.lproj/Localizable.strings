@@ -1343,3 +1343,5 @@
 "suggestionsByProcess" = "Proces";
 "suggestionsByDomain" = "Domeniu";
 "suggestionsProcessCount" = "%ld procese";
+"alertNoteSection" = "Notă";
+"alertKeepMinimized" = "Păstrează alertele mici în această sesiune";

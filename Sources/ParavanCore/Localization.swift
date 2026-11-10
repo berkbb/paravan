@@ -216,6 +216,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case alertKeepMinimized
+    case alertNoteSection
     case suggestionsGroupBy, suggestionsByProcess, suggestionsByDomain, suggestionsProcessCount
     case menuRestoreBackup, restoreChooserTitle, restoreChooserMessage, restoreChooserEmpty, restoreChooserBrowse, backupKindDaily, backupKindBeforeRestore, backupKindBeforeImport, backupKindCommandLine, backupKindOther
     case scopeNoIdentityCheck, scopeIdentityMismatch, scopeNoIdentityCheckDescription, scopeIdentityMismatchDescription, redundancyIncludeCovering

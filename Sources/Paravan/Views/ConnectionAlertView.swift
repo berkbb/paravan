@@ -13,7 +13,10 @@ struct ConnectionAlertView: View {
     @State private var remoteScope: RuleTemplate.RemoteScope = .domain
     @State private var portScope: RuleTemplate.PortScope = .any
     @State private var once = false
-    @State private var showDetails = false
+    /// Uyarının açılır bölümleri; aynı anda yalnızca biri açıktır.
+    enum AlertSection: CaseIterable { case policy, details, note }
+    @State private var openSection: AlertSection?
+    private var showDetails: Bool { openSection == .details }
     @State private var remaining: Int?
     @State private var countdownCancelled = false
     @State private var confirmDeny = false
@@ -34,7 +37,8 @@ struct ConnectionAlertView: View {
                 remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
                 portScope = settings.alertPortScope
                 // İmza değişikliği küçük uyarıda yanıtlanamaz; uyarı geniş açılır.
-                expanded = !settings.alertMinimized || model.pendingSignatureChange(for: flow) != nil
+                expanded = !(settings.alertMinimized || model.alertsMinimizedForSession) || model.pendingSignatureChange(for: flow) != nil
+                model.alertWindows.setMinimized(flow.id, !expanded)
                 // Sayaç, uzantının zaman aşımıyla aynı andan (bağlantının geldiği an) sayar; sırada bekleyen uyarılar da doğru kalır.
                 if settings.alertAutoConfirm {
                     remaining = max(0, settings.alertAutoConfirmSeconds - Int(Date().timeIntervalSince(flow.date)))
@@ -100,10 +104,36 @@ struct ConnectionAlertView: View {
             shortcut("4") { inActiveProfile = true }
             shortcut("5") { inActiveProfile = false }
             Button("") { expanded = false }.keyboardShortcut("m", modifiers: .command)
+            Button("") { stepSection(1) }.keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("") { stepSection(-1) }.keyboardShortcut(.leftArrow, modifiers: .command)
         }
         .frame(width: 0, height: 0)
         .opacity(0)
         .accessibilityHidden(true)
+    }
+
+    /// Bölüm düğmesi: açıksa kapatır, değilse onu açar (öteki kapanır).
+    private func sectionButton(_ section: AlertSection, title: String, symbol: String, key: KeyEquivalent) -> some View {
+        Button {
+            toggleSection(section)
+        } label: {
+            Label(title, systemImage: openSection == section ? symbol.replacingOccurrences(of: ".circle", with: ".circle.fill") : symbol)
+        }
+        .help(title + " (" + String(key.character).uppercased() + ")")
+        .keyboardShortcut(armed ? KeyboardShortcut(key, modifiers: []) : nil)
+    }
+
+    private func toggleSection(_ section: AlertSection) {
+        countdownCancelled = true
+        openSection = openSection == section ? nil : section
+    }
+
+    private func stepSection(_ step: Int) {
+        let available = AlertSection.allCases.filter { $0 != .policy || model.accessPolicy(for: flow.process) != nil }
+        guard !available.isEmpty else { return }
+        let index = openSection.flatMap { available.firstIndex(of: $0) } ?? (step > 0 ? -1 : available.count)
+        let next = index + step
+        openSection = available.indices.contains(next) ? available[next] : nil
     }
 
     private func shortcut(_ key: KeyEquivalent, _ action: @escaping () -> Void) -> some View {
@@ -144,7 +174,10 @@ struct ConnectionAlertView: View {
 
     @ViewBuilder
     private var content: some View {
-        if expanded { fullAlert } else { minimizedAlert }
+        Group {
+            if expanded { fullAlert } else { minimizedAlert }
+        }
+        .onChange(of: expanded) { _, open in model.alertWindows.setMinimized(flow.id, !open) }
     }
 
     /// Küçük uyarı: süreç, karşı uç, İzin Ver / Reddet (ön seçili kapsam ve süreyle) ve genişletme.
@@ -199,6 +232,18 @@ struct ConnectionAlertView: View {
         .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.heroGradient, lineWidth: 1.5))
         .padding(6)
+        .contextMenu {
+            if model.pendingFlows.count > 1 {
+                Button(settings.t(.alertReviewOthers)) {
+                    expanded = true
+                    model.showAlertQueue = true
+                }
+            }
+            Toggle(settings.t(.alertKeepMinimized), isOn: Binding(get: { model.alertsMinimizedForSession }, set: { model.alertsMinimizedForSession = $0 }))
+            Button(settings.t(.menuShowMonitor)) { model.openWindow(WindowID.monitor) }
+            Divider()
+            Button(settings.t(.alertExpand)) { expanded = true }
+        }
     }
 
     /// Bekleyen öteki uyarılar için "Diğerlerini İncele" ve "Tümünü İptal Et".
@@ -367,10 +412,10 @@ struct ConnectionAlertView: View {
 
             if let policy = model.accessPolicy(for: flow.process) {
                 let matching = model.accessPolicyDescriptions(for: flow, policy: policy)
-                if !matching.isEmpty || showDetails {
+                if !matching.isEmpty || openSection == .policy {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(settings.t(.iapTitle), systemImage: "text.bubble").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        AccessPolicyView(policy: policy, connections: matching, showsApplication: showDetails || matching.isEmpty)
+                        AccessPolicyView(policy: policy, connections: matching, showsApplication: openSection == .policy || matching.isEmpty)
                     }
                     .padding(10)
                     .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -380,17 +425,25 @@ struct ConnectionAlertView: View {
             if showDetails {
                 details
             }
+            if openSection == .note {
+                TextField(settings.t(.alertNotePrompt), text: $note, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4)
+                    .disabled(once)
+            }
 
             queueControls
 
             HStack(spacing: 10) {
-                Button {
-                    showDetails.toggle()
-                } label: {
-                    Label(settings.t(.alertDetails), systemImage: showDetails ? "chevron.up" : "chevron.down")
+                // Bölüm düğmeleri: Açıklama (I), Ayrıntılar (D), Not (C); ⌘← / ⌘→ bölümler arasında gezer.
+                ControlGroup {
+                    if model.accessPolicy(for: flow.process) != nil {
+                        sectionButton(.policy, title: settings.t(.iapTitle), symbol: "text.bubble", key: "i")
+                    }
+                    sectionButton(.details, title: settings.t(.alertDetails), symbol: "info.circle", key: "d")
+                    sectionButton(.note, title: settings.t(.alertNoteSection), symbol: "note.text", key: "c")
                 }
-                .buttonStyle(.glass)
-                .keyboardShortcut(armed ? KeyboardShortcut("d", modifiers: []) : nil)
+                .fixedSize()
                 Spacer()
                 Button {
                     deny()
@@ -461,11 +514,6 @@ struct ConnectionAlertView: View {
                 row(settings.t(.inspectorStarted), settings.date(flow.date))
                 if let via = flow.via { row(settings.t(.inspectorVia), model.processName(via) + " — " + via.path) }
                 if let user = flow.user { row(settings.t(.inspectorUser), user) }
-                TextField(settings.t(.alertNotePrompt), text: $note, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption)
-                    .lineLimit(1...3)
-                    .disabled(once)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -1343,3 +1343,5 @@
 "suggestionsByProcess" = "Process";
 "suggestionsByDomain" = "Domain";
 "suggestionsProcessCount" = "%ld processes";
+"alertNoteSection" = "Note";
+"alertKeepMinimized" = "Keep Alerts Small This Session";

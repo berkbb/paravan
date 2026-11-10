@@ -366,6 +366,7 @@ final class AppSettings {
         static let soundRulesEnabled = "soundRulesEnabled"
         static let monitorTreeView = "monitorTreeView"
         static let ccDeniedCollapsed = "ccDeniedCollapsed"
+        static let alertCorner = "alertCorner"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -406,7 +407,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -531,6 +532,8 @@ final class AppSettings {
     var monitorTreeView: Bool { didSet { defaults.set(monitorTreeView, forKey: Key.monitorTreeView) } }
     /// Control Center'da son reddedilenler listesi katlı mı?
     var ccDeniedCollapsed: Bool { didSet { defaults.set(ccDeniedCollapsed, forKey: Key.ccDeniedCollapsed) } }
+    /// Küçültülmüş uyarının ekran köşesi.
+    var alertCorner: ScreenCorner { didSet { defaults.set(alertCorner.rawValue, forKey: Key.alertCorner) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -656,6 +659,7 @@ final class AppSettings {
         soundRulesEnabled = defaults.object(forKey: Key.soundRulesEnabled) as? Bool ?? true
         monitorTreeView = defaults.object(forKey: Key.monitorTreeView) as? Bool ?? false
         ccDeniedCollapsed = defaults.object(forKey: Key.ccDeniedCollapsed) as? Bool ?? false
+        alertCorner = ScreenCorner(rawValue: defaults.string(forKey: Key.alertCorner) ?? "") ?? .topRight
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -761,6 +765,7 @@ final class AppSettings {
         soundRulesEnabled = true
         monitorTreeView = false
         ccDeniedCollapsed = false
+        alertCorner = .topRight
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

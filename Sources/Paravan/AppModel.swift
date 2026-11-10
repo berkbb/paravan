@@ -71,6 +71,8 @@ final class AppModel {
     var redundancyIncludesCovering = false
     /// Yedek seçme penceresi açık mı?
     var presentRestoreChooser = false
+    /// Bu oturumda uyarılar küçük açılsın mı (uyarının menüsünden)?
+    var alertsMinimizedForSession = false
     @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
     @ObservationIgnored var rateOverCount = 0
     @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []
