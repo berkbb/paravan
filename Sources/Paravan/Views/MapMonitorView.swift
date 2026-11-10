@@ -27,21 +27,11 @@ struct MapMonitorView: View {
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) }
     }
 
-    /// Hat boyunca akan ışık noktası.
-    struct Pulse: Identifiable {
-        let id: String
-        let coordinate: CLLocationCoordinate2D
-        let incoming: Bool
-    }
-
-    static let pulsePeriod: TimeInterval = 2.6
-    static let maxPulses = 40
     static let recentWindow: TimeInterval = 12
 
     var body: some View {
         let home = CLLocationCoordinate2D(latitude: model.homeCoordinate.latitude, longitude: model.homeCoordinate.longitude)
-        // Düğümler ve harita içeriği saniyede bir yeniden hesaplanır. Işık noktaları haritanın içinde değil, üstündeki
-        // bir Canvas'ta 12 kare/sn çizilir: harita (hatlar, işaretler, kümeler) her karede yeniden kurulmaz.
+        // Düğümler saniyede bir yeniden hesaplanır; harita katmanı yalnızca görünür bir şey değişince kurulur.
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             let nodes = nodes(now: tick.date)
             ZStack(alignment: .bottomLeading) {
@@ -161,6 +151,7 @@ struct MapMonitorView: View {
                 Text(settings.t(cities ? .mapLegendCities : .mapLegendTitle, nodes.count)).font(.caption.weight(.semibold))
                 if activeCount > 0 {
                     Chip(text: settings.t(.mapLegendActive, activeCount), systemImage: "dot.radiowaves.left.and.right", tint: Theme.allow)
+                    ProgressView().controlSize(.mini).accessibilityHidden(true)
                 }
             }
             if !model.mapFilterKeys.isEmpty {
@@ -649,8 +640,8 @@ private struct MapLayer: View, Equatable {
 
     var body: some View {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
-        let hasActive = nodes.contains(where: \.active)
-        // Kavisler bir kez hesaplanır; hatlar, ışık noktaları ve tıklama sınaması aynı noktaları kullanır.
+        // Kavisler bir kez hesaplanır; hatlar ve tıklama sınaması aynı noktaları kullanır. Haritada kare kare çizilen
+        // hiçbir şey yoktur: etkinlik hat rengi ve açıklıktaki sistem göstergesiyle anlatılır.
         let arcs = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, MapMonitorView.arc(from: home, to: $0.coordinate)) })
         MapReader { proxy in
             ZStack {
@@ -714,24 +705,6 @@ private struct MapLayer: View, Equatable {
                 }
                 selectedNode = MapMonitorView.hitTest(point, routes: routes)
             }
-            // Hat boyunca akan ışık noktaları: haritanın kardeşi olarak küçük, konumlandırılmış daireler. Tam pencere
-            // boyunda bir Canvas her karede yeniden rasterize ediliyor ve haritayı yerleşime zorluyordu; küçük
-            // katmanlar yalnızca kendileri kımıldar. Açık bağlantı yokken durur.
-            TimelineView(.animation(minimumInterval: 1 / 10, paused: !hasActive)) { frame in
-                ZStack {
-                    ForEach(pulses(arcs: arcs, date: frame.date)) { pulse in
-                        if let point = proxy.convert(pulse.coordinate, to: .local) {
-                            Circle()
-                                .fill(pulse.incoming ? Theme.inbound : Theme.outbound)
-                                .frame(width: 7, height: 7)
-                                .shadow(color: (pulse.incoming ? Theme.inbound : Theme.outbound).opacity(0.9), radius: 3)
-                                .position(point)
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
             }
         }
     }
@@ -768,18 +741,6 @@ private struct MapLayer: View, Equatable {
             span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
         )
         withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
-    }
-
-    private func pulses(arcs: [String: [CLLocationCoordinate2D]], date: Date) -> [MapMonitorView.Pulse] {
-        let time = date.timeIntervalSinceReferenceDate
-        return nodes.lazy.filter(\.active).prefix(MapMonitorView.maxPulses).compactMap { node in
-            guard let points = arcs[node.id], points.count > 1 else { return nil }
-            let offset = Double(abs(node.id.hashValue % 1000)) / 1000
-            let phase = ((time / MapMonitorView.pulsePeriod) + offset).truncatingRemainder(dividingBy: 1)
-            let index = Int(phase * Double(points.count - 1))
-            let point = node.incoming ? points[points.count - 1 - index] : points[index]
-            return MapMonitorView.Pulse(id: "pulse-" + node.id, coordinate: point, incoming: node.incoming)
-        }
     }
 }
 
