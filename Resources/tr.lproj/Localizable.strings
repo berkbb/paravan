@@ -1251,3 +1251,7 @@
 "chartZoomOut" = "Uzaklaştır";
 "chartPageFromRange" = "Zaman Aralığını Kullan";
 "chartNow" = "Şimdi";
+"rowRuleAllowed" = "Bu bağlantıya bir kural izin veriyor";
+"rowRuleDenied" = "Bu bağlantıyı bir kural reddediyor";
+"rowRuleNone" = "Uyan kural yok; çalışma kipi karar veriyor";
+"rowRuleIdentity" = "Kod imzası yüzünden herhangi bir süreç kuralı uygulanmadı";

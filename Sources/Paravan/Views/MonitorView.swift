@@ -817,6 +817,7 @@ struct ConnectionRow: View {
                 Text(settings.date(record.startedAt)).font(.caption2).foregroundStyle(.secondary)
             }
             .frame(width: 150, alignment: .trailing)
+            RowRuleButton(record: record)
         }
         .selectableCard(selected)
     }
@@ -894,5 +895,69 @@ struct MonitorFilterBar: View {
             model.toggleMonitorFilter(filter)
         }
         .accessibilityIdentifier("paravan.monitor.filter." + filter.rawValue)
+    }
+}
+
+/// Satırın kural düğmesi: bu bağlantıya uyan kuralın durumunu gösterir; menüden izin, ret ya da kuralı gösterme.
+struct RowRuleButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let record: ConnectionRecord
+
+    var body: some View {
+        let state = model.rowRuleState(record)
+        Menu {
+            Button(settings.t(.ruleAllow) + " · " + record.domain) { model.createRule(from: record, action: .allow, scope: record.remoteHost == nil ? .address : .domain) }
+            Button(settings.t(.ruleDeny) + " · " + record.domain) { model.createRule(from: record, action: .deny, scope: record.remoteHost == nil ? .address : .domain) }
+            switch state {
+            case .allowed(let id), .denied(let id):
+                Divider()
+                Button(settings.t(.ccShowRules)) {
+                    model.selectedSection = .allRules
+                    model.selectedRuleIDs = [id]
+                    model.presentMainWindow()
+                }
+            default: EmptyView()
+            }
+        } label: {
+            Image(systemName: symbol(state))
+                .foregroundStyle(tint(state))
+                .symbolEffect(.pulse, isActive: state == .pending)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(help(state))
+        .accessibilityLabel(help(state))
+    }
+
+    private func symbol(_ state: RowRuleState) -> String {
+        switch state {
+        case .allowed: "checkmark.circle.fill"
+        case .denied: "xmark.circle.fill"
+        case .noRule: "questionmark.circle"
+        case .pending: "hourglass.circle.fill"
+        case .identityProblem: "exclamationmark.shield.fill"
+        }
+    }
+
+    private func tint(_ state: RowRuleState) -> Color {
+        switch state {
+        case .allowed: Theme.allow
+        case .denied: Theme.deny
+        case .noRule: .secondary
+        case .pending, .identityProblem: Theme.caution
+        }
+    }
+
+    private func help(_ state: RowRuleState) -> String {
+        switch state {
+        case .allowed: settings.t(.rowRuleAllowed)
+        case .denied: settings.t(.rowRuleDenied)
+        case .noRule: settings.t(.rowRuleNone)
+        case .pending: settings.t(.statePending)
+        case .identityProblem: settings.t(.rowRuleIdentity)
+        }
     }
 }

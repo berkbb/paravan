@@ -863,6 +863,22 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rules.first { $0.id == factory.id }?.action == factory.action)
     }
 
+    @Test func rowRuleStateReflectsRules() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let record = sampleRecord("RowApp", signing: "test.rowapp")
+        #expect(model.rowRuleState(record) == .noRule)
+        let deny = Rule(process: record.process, action: .deny, remote: .domain("example.com"))
+        model.rules.append(deny)
+        #expect(model.rowRuleState(record) == .denied(deny.id))
+        var pending = record
+        pending.outcome = .pending
+        #expect(model.rowRuleState(pending) == .pending)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

@@ -1251,3 +1251,7 @@
 "chartZoomOut" = "Micșorează";
 "chartPageFromRange" = "Folosește intervalul de timp";
 "chartNow" = "Acum";
+"rowRuleAllowed" = "O regulă permite această conexiune";
+"rowRuleDenied" = "O regulă refuză această conexiune";
+"rowRuleNone" = "Nicio regulă nu se aplică; modul de funcționare decide";
+"rowRuleIdentity" = "O regulă pentru orice proces a fost omisă din cauza semnăturii de cod";

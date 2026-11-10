@@ -1251,3 +1251,7 @@
 "chartZoomOut" = "Zoom Out";
 "chartPageFromRange" = "Use the Time Range";
 "chartNow" = "Now";
+"rowRuleAllowed" = "A rule allows this connection";
+"rowRuleDenied" = "A rule denies this connection";
+"rowRuleNone" = "No rule matches; the operation mode decides";
+"rowRuleIdentity" = "A rule for any process was skipped because of the code signature";

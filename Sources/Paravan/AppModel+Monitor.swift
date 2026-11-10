@@ -429,3 +429,33 @@ extension AppModel {
         }
     }
 }
+
+/// Satırın kural düğmesinin durumu: bu bağlantıya hangi kural uyuyor ve nasıl.
+enum RowRuleState: Equatable {
+    case allowed(UUID)
+    case denied(UUID)
+    /// Kural yok: kip karar veriyor (onaylanmamış).
+    case noRule
+    /// Uyarı yanıt bekliyor.
+    case pending
+    /// Kimlik sorunu yüzünden "herhangi bir süreç" kuralı uygulanmadı.
+    case identityProblem
+}
+
+extension AppModel {
+    /// Satırın kural durumu (dizinle; her satır için hızlı).
+    func rowRuleState(_ record: ConnectionRecord) -> RowRuleState {
+        if record.outcome == .pending { return .pending }
+        let flow = Insights.flow(for: record)
+        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        switch engine.evaluate(flow, index: ruleIndex, activeProfile: activeProfileID) {
+        case .allow(let id?): return .allowed(id)
+        case .deny(let id?): return .denied(id)
+        default:
+            if record.process.hasSignatureIssue == true, engine.skippedWildcardRule(for: flow, rules: rules, activeProfile: activeProfileID) != nil {
+                return .identityProblem
+            }
+            return .noRule
+        }
+    }
+}
