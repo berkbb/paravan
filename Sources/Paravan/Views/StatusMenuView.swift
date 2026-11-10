@@ -57,10 +57,7 @@ struct StatusMenuView: View {
 
             // Trafik: aynalı alan grafiği
             VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    RatePill(rate: model.currentRates.outbound, outbound: true)
-                    RatePill(rate: model.currentRates.inbound, outbound: false)
-                }
+                LiveRatePills(showsPackets: false)
                 FocusableTrafficGraph(focus: $focus)
                     .frame(height: 110)
             }

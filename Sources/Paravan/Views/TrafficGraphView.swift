@@ -205,3 +205,32 @@ struct TrafficRing: View {
         .help(description)
     }
 }
+
+/// Canlı hız kutuları: `traffic`i yalnızca bu küçük görünüm okur; saniyede bir yalnızca bu yeniden çizilir, onu
+/// barındıran büyük pencere değil.
+struct LiveRatePills: View {
+    @Environment(AppModel.self) private var model
+    var showsPackets = true
+    var width: CGFloat?
+
+    var body: some View {
+        let rates = model.currentRates
+        let packets = showsPackets ? model.currentPacketRates : (0, 0)
+        HStack(spacing: 6) {
+            RatePill(rate: rates.outbound, outbound: true, packets: packets.outbound).frame(width: width)
+            RatePill(rate: rates.inbound, outbound: false, packets: packets.inbound).frame(width: width)
+        }
+    }
+}
+
+/// Canlı trafik grafiği: `traffic`i yalnızca bu görünüm okur (bkz. `LiveRatePills`).
+struct LiveTrafficGraph: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    var window: TimeInterval = 600
+    var buckets = 120
+
+    var body: some View {
+        TrafficGraphView(history: model.traffic, window: window, buckets: buckets, colored: settings.monitorColoredGraph)
+    }
+}

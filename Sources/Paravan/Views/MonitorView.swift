@@ -155,11 +155,8 @@ struct MonitorView: View {
             }
             Divider()
             VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    RatePill(rate: model.currentRates.outbound, outbound: true, packets: model.currentPacketRates.outbound)
-                    RatePill(rate: model.currentRates.inbound, outbound: false, packets: model.currentPacketRates.inbound)
-                }
-                TrafficGraphView(history: model.traffic, window: 600, buckets: 120, colored: settings.monitorColoredGraph)
+                LiveRatePills()
+                LiveTrafficGraph(window: 600, buckets: 120)
                     .frame(height: 70)
             }
             .padding(10)

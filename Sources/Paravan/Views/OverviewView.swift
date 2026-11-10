@@ -139,10 +139,9 @@ struct OverviewView: View {
                 HStack {
                     Text(settings.t(.overviewLiveTraffic)).font(.headline)
                     Spacer()
-                    RatePill(rate: model.currentRates.outbound, outbound: true).frame(width: 130)
-                    RatePill(rate: model.currentRates.inbound, outbound: false).frame(width: 130)
+                    LiveRatePills(showsPackets: false, width: 130)
                 }
-                TrafficGraphView(history: model.traffic, window: 600, buckets: 120, colored: settings.monitorColoredGraph)
+                LiveTrafficGraph(window: 600, buckets: 120)
                     .frame(height: 150)
             }
         }

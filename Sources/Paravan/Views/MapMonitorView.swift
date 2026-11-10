@@ -31,8 +31,9 @@ struct MapMonitorView: View {
 
     var body: some View {
         let home = CLLocationCoordinate2D(latitude: model.homeCoordinate.latitude, longitude: model.homeCoordinate.longitude)
-        // Düğümler saniyede bir yeniden hesaplanır; harita katmanı yalnızca görünür bir şey değişince kurulur.
-        TimelineView(.periodic(from: .now, by: 1)) { tick in
+        // Düğümler üç saniyede bir yeniden hesaplanır; harita katmanı yalnızca görünür bir şey değişince kurulur (her
+        // kuruluş MapKit'te işaret animasyonları ve çizim döngüsü başlattığından sık kuruluştan kaçınılır).
+        TimelineView(.periodic(from: .now, by: 3)) { tick in
             let nodes = nodes(now: tick.date)
             ZStack(alignment: .bottomLeading) {
                 map(nodes: nodes, home: home)
@@ -197,15 +198,11 @@ private struct NodeMarker: View {
 
     var body: some View {
         ZStack {
-            // Yeni bağlantı: durağan bir hale. (Sonsuz tekrarlı dalga animasyonu her etkin işarette haritayı saniyede
-            // 60 kare çizmeye zorluyordu.)
-            if node.recent {
+            // Etkin bağlantı: durağan bir hale. (Animasyon yok: her animasyon MapKit'in çizim döngüsünü çalıştırır.)
+            if node.active {
                 Circle()
-                    .fill((node.incoming ? Theme.inbound : Theme.outbound).opacity(0.22))
-                    .frame(width: size * 2, height: size * 2)
-                Circle()
-                    .stroke((node.incoming ? Theme.inbound : Theme.outbound).opacity(0.7), lineWidth: 1.5)
-                    .frame(width: size * 1.5, height: size * 1.5)
+                    .fill((node.incoming ? Theme.inbound : Theme.outbound).opacity(0.2))
+                    .frame(width: size * 1.7, height: size * 1.7)
             }
             Circle()
                 .fill(node.denied > 0 ? Theme.deny.opacity(0.9) : Color.white.opacity(0.92))
@@ -282,8 +279,7 @@ struct ChartMonitorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                RatePill(rate: model.currentRates.outbound, outbound: true, packets: model.currentPacketRates.outbound).frame(maxWidth: 260)
-                RatePill(rate: model.currentRates.inbound, outbound: false, packets: model.currentPacketRates.inbound).frame(maxWidth: 260)
+                LiveRatePills(width: 220)
                 Spacer()
                 if let range = model.monitorChartRange {
                     Chip(text: settings.t(.chartRangeSelected, settings.date(range.lowerBound), settings.time(range.upperBound)), systemImage: "selection.pin.in.out", tint: Theme.outbound)
@@ -622,7 +618,7 @@ private struct MapLayer: View, Equatable {
     var signature: [String] {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
         var parts = nodes.map { node in
-            "\(node.id)|\(node.active)|\(node.incoming)|\(node.recent)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
+            "\(node.id)|\(node.active)|\(node.incoming)|\(node.denied > 0 && node.denied == node.connections)|\(Self.sizeLevel(node.bytes, peak: peak))"
         }
         parts.append("sel:" + (selectedNode ?? ""))
         parts.append("span:\(Int(log2(max(1, span)) * 2))")
