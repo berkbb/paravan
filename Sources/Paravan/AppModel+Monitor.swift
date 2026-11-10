@@ -35,7 +35,7 @@ extension AppModel {
 
     func sampleOnce() async {
         let lsof = CommandRunner(path: "/usr/sbin/lsof")
-        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
+        let sockets = (try? await lsof.run(["-i", "-n", "-P", "-F", "pcPnTL"], timeout: 15, quiet: true)).map { SamplingParsers.parseLsof($0.stdout) } ?? []
         // Süreç başına baytlar ayrı döngüden gelir (`startNettopLoop`); burada yalnızca yuvalar okunur.
         let bytes: [SamplingParsers.ProcessBytes] = []
         let includeLocal = settings.monitorIncludeLocal
@@ -111,7 +111,7 @@ extension AppModel {
         nettopTask = Task { [weak self] in
             let nettop = CommandRunner(path: "/usr/bin/nettop")
             while !Task.isCancelled {
-                let rows = (try? await nettop.run(["-P", "-L", "1", "-s", "1", "-x", "-J", "bytes_in,bytes_out,packets_in,packets_out"], timeout: 20))
+                let rows = (try? await nettop.run(["-P", "-L", "1", "-s", "1", "-x", "-J", "bytes_in,bytes_out,packets_in,packets_out"], timeout: 20, quiet: true))
                     .map { SamplingParsers.parseNettop($0.stdout) } ?? []
                 guard !Task.isCancelled else { return }
                 if rows.isEmpty {

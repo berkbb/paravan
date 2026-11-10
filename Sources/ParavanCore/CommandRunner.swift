@@ -37,13 +37,16 @@ public struct CommandRunner: Sendable {
     /// stdout en çok bu kadar tutulur (lsof binlerce satır üretebilir; 32 MB bol bol yeter).
     public static let maxOutputBytes = 32 << 20
 
-    public func run(_ arguments: [String], timeout: TimeInterval = 20) async throws -> ProcessResult {
+    /// `quiet`: sürekli tekrarlanan örnekleme çağrıları için başarılı çıkış günlüğe yazılmaz (hatalar her zaman yazılır).
+    public func run(_ arguments: [String], timeout: TimeInterval = 20, quiet: Bool = false) async throws -> ProcessResult {
         guard FileManager.default.isExecutableFile(atPath: executableURL.path) else { throw CommandError.notFound }
         let clock = ContinuousClock.now
         let label = executableURL.lastPathComponent
         do {
             let result = try await launch(arguments, timeout: timeout)
-            AppLog.shared.info(.monitor, "\(label) exited with code \(result.exitCode) in \(AppLog.milliseconds(since: clock)) ms")
+            if !quiet || result.exitCode != 0 {
+                AppLog.shared.info(.monitor, "\(label) exited with code \(result.exitCode) in \(AppLog.milliseconds(since: clock)) ms")
+            }
             return result
         } catch {
             AppLog.shared.warning(.monitor, "\(label) failed after \(AppLog.milliseconds(since: clock)) ms", detail: String(describing: error))
