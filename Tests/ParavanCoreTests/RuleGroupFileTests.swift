@@ -54,3 +54,11 @@ import Testing
         #expect(ManagedConfiguration(defaults: .standard).ruleGroupURLs.isEmpty)
     }
 }
+
+@Suite struct NetsetParsingTests {
+    @Test func firehollNetsetBecomesAddressRules() {
+        let text = "#\n# firehol_level1\n#\n0.0.0.0/8\n1.10.16.0/20\n223.254.0.0/16\n"
+        let result = BlocklistParser.parse(text, format: .domains)
+        #expect(result.addresses == ["0.0.0.0/8", "1.10.16.0/20", "223.254.0.0/16"] && result.domains.isEmpty)
+    }
+}

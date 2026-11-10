@@ -335,20 +335,10 @@ struct BlocklistSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section(settings.t(.blocklistSuggestedSection)) {
-                    ForEach(AppModel.suggestedBlocklists) { suggestion in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(suggestion.name).font(.body)
-                                Text(suggestion.url.host ?? "").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if model.blocklists.contains(where: { $0.url == suggestion.url }) {
-                                Label(settings.t(.blocklistAdded), systemImage: "checkmark").foregroundStyle(.secondary).font(.caption)
-                            } else {
-                                Button(settings.t(.buttonAdd)) { model.addBlocklist(suggestion) }
-                                    .controlSize(.small)
-                            }
+                ForEach(AppModel.BlocklistCategory.allCases, id: \.self) { category in
+                    Section(settings.t(category.titleKey)) {
+                        ForEach(AppModel.catalog.filter { $0.category == category }) { entry in
+                            CatalogRow(entry: entry)
                         }
                     }
                 }
@@ -395,5 +385,34 @@ extension Blocklist.Format {
         case .adblock: .formatAdblock
         case .paravanRules: .formatRules
         }
+    }
+}
+
+/// Katalogdaki bir liste: ad, açıklama, yaklaşık girdi sayısı, lisans ve ekleme düğmesi.
+struct CatalogRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let entry: AppModel.CatalogEntry
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(entry.blocklist.name).font(.body)
+                    if entry.isLarge { Chip(text: settings.t(.catalogLarge), systemImage: "scalemass", tint: Theme.caution) }
+                }
+                Text(settings.t(entry.description)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(settings.t(.catalogMeta, settings.integer(entry.approximateEntries), entry.license, entry.blocklist.url.host ?? ""))
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            Spacer()
+            if model.blocklists.contains(where: { $0.url == entry.blocklist.url }) {
+                Label(settings.t(.blocklistAdded), systemImage: "checkmark").foregroundStyle(.secondary).font(.caption)
+            } else {
+                Button(settings.t(.buttonAdd)) { model.addBlocklist(entry.blocklist) }
+                    .controlSize(.small)
+            }
+        }
+        .help(entry.isLarge ? settings.t(.catalogLargeHelp) : "")
     }
 }

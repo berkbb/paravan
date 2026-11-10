@@ -1216,3 +1216,17 @@
 "monitorRemoveFromList" = "Remove from List";
 "monitorAllowedOnly" = "Show Allowed Only";
 "monitorFilterBy" = "Filter by %@";
+"catalogAds" = "Ads and trackers";
+"catalogSecurity" = "Malware and phishing";
+"catalogAddresses" = "Dangerous IP ranges";
+"catalogPeterLowe" = "A small, carefully kept list of ad and tracking servers; a good start that rarely breaks sites.";
+"catalogOISD" = "Ads, trackers and malware with a focus on not breaking anything.";
+"catalogHaGeZiLight" = "Ads, trackers, metrics and badware; the light variant for everyday use.";
+"catalogStevenBlack" = "Unified hosts file from several sources: ads and malware.";
+"catalogAdGuard" = "The filter behind AdGuard DNS: broad ad and tracker blocking.";
+"catalogPhishingArmy" = "Domains used for phishing, updated several times a day.";
+"catalogHaGeZiTIF" = "Threat intelligence feeds: malware, phishing, scam and command-and-control domains.";
+"catalogFireHOL" = "IP ranges that should never be reachable from the internet: attackers, hijacked and unallocated networks.";
+"catalogMeta" = "≈ %1$@ entries · %2$@ · %3$@";
+"catalogLarge" = "Large";
+"catalogLargeHelp" = "Each entry is stored as a rule: a list this large makes the rule file tens of megabytes and the first update takes a while.";

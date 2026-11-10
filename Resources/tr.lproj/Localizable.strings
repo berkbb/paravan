@@ -1216,3 +1216,17 @@
 "monitorRemoveFromList" = "Listeden Kaldır";
 "monitorAllowedOnly" = "Yalnızca İzin Verilenleri Göster";
 "monitorFilterBy" = "%@ ile süz";
+"catalogAds" = "Reklamlar ve izleyiciler";
+"catalogSecurity" = "Zararlı yazılım ve oltalama";
+"catalogAddresses" = "Tehlikeli IP aralıkları";
+"catalogPeterLowe" = "Reklam ve izleme sunucularının küçük, özenle tutulan listesi; siteleri nadiren bozan iyi bir başlangıç.";
+"catalogOISD" = "Hiçbir şeyi bozmamaya özen gösteren reklam, izleyici ve zararlı yazılım listesi.";
+"catalogHaGeZiLight" = "Reklamlar, izleyiciler, ölçüm ve zararlı yazılım; günlük kullanım için hafif sürüm.";
+"catalogStevenBlack" = "Birkaç kaynaktan birleştirilmiş hosts dosyası: reklamlar ve zararlı yazılım.";
+"catalogAdGuard" = "AdGuard DNS'in kullandığı süzgeç: geniş kapsamlı reklam ve izleyici engeli.";
+"catalogPhishingArmy" = "Oltalama için kullanılan alan adları; günde birkaç kez güncellenir.";
+"catalogHaGeZiTIF" = "Tehdit istihbaratı: zararlı yazılım, oltalama, dolandırıcılık ve komuta-kontrol alan adları.";
+"catalogFireHOL" = "İnternetten hiç ulaşılmaması gereken IP aralıkları: saldırganlar, ele geçirilmiş ve dağıtılmamış ağlar.";
+"catalogMeta" = "≈ %1$@ girdi · %2$@ · %3$@";
+"catalogLarge" = "Büyük";
+"catalogLargeHelp" = "Her girdi bir kural olarak saklanır: bu kadar büyük bir liste kural dosyasını onlarca megabayta çıkarır ve ilk güncelleme biraz sürer.";

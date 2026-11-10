@@ -3,13 +3,51 @@ import Foundation
 import ParavanCore
 
 extension AppModel {
-    /// Yerleşik öneriler: yaygın, herkese açık alan adı listeleri.
-    static let suggestedBlocklists: [Blocklist] = [
-        Blocklist(name: "StevenBlack Unified Hosts", url: URL(string: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts")!, format: .hosts, isBuiltin: true),
-        Blocklist(name: "Peter Lowe's Ad and Tracking Servers", url: URL(string: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext")!, format: .hosts, isBuiltin: true),
-        Blocklist(name: "OISD Small", url: URL(string: "https://small.oisd.nl/domainswild2")!, format: .domains, isBuiltin: true),
-        Blocklist(name: "URLhaus Malware Domains", url: URL(string: "https://urlhaus.abuse.ch/downloads/hostfile/")!, format: .hosts, isBuiltin: true),
+    /// Liste kataloğu: kategori, açıklama, yaklaşık girdi sayısı ve yayımcının lisansı (2026-11 itibarıyla adresleri
+    /// denetlendi). Liste içerikleri yayımcının sunucusundan, kullanıcı ekleyince indirilir.
+    struct CatalogEntry: Identifiable {
+        var id: URL { blocklist.url }
+        let blocklist: Blocklist
+        let category: BlocklistCategory
+        let description: LKey
+        let approximateEntries: Int
+        let license: String
+        var isLarge: Bool { approximateEntries > 100_000 }
+    }
+
+    enum BlocklistCategory: CaseIterable {
+        case ads, security, addresses
+
+        var titleKey: LKey {
+            switch self {
+            case .ads: .catalogAds
+            case .security: .catalogSecurity
+            case .addresses: .catalogAddresses
+            }
+        }
+    }
+
+    static let catalog: [CatalogEntry] = [
+        CatalogEntry(blocklist: Blocklist(name: "Peter Lowe's Ad and Tracking Servers", url: URL(string: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext")!, format: .hosts, isBuiltin: true),
+                     category: .ads, description: .catalogPeterLowe, approximateEntries: 3_500, license: "McRae GPL"),
+        CatalogEntry(blocklist: Blocklist(name: "OISD Small", url: URL(string: "https://small.oisd.nl/domainswild2")!, format: .domains, isBuiltin: true),
+                     category: .ads, description: .catalogOISD, approximateEntries: 60_000, license: "CC BY-NC-SA 4.0"),
+        CatalogEntry(blocklist: Blocklist(name: "HaGeZi Light", url: URL(string: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt")!, format: .domains, isBuiltin: true),
+                     category: .ads, description: .catalogHaGeZiLight, approximateEntries: 88_000, license: "GPL-3.0"),
+        CatalogEntry(blocklist: Blocklist(name: "StevenBlack Unified Hosts", url: URL(string: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts")!, format: .hosts, isBuiltin: true),
+                     category: .ads, description: .catalogStevenBlack, approximateEntries: 78_000, license: "MIT"),
+        CatalogEntry(blocklist: Blocklist(name: "AdGuard DNS Filter", url: URL(string: "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt")!, format: .adblock, isBuiltin: true),
+                     category: .ads, description: .catalogAdGuard, approximateEntries: 188_000, license: "GPL-3.0"),
+        CatalogEntry(blocklist: Blocklist(name: "Phishing Army", url: URL(string: "https://phishing.army/download/phishing_army_blocklist.txt")!, format: .domains, isBuiltin: true),
+                     category: .security, description: .catalogPhishingArmy, approximateEntries: 144_000, license: "CC BY-NC 4.0"),
+        CatalogEntry(blocklist: Blocklist(name: "HaGeZi Threat Intelligence (mini)", url: URL(string: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt")!, format: .domains, isBuiltin: true),
+                     category: .security, description: .catalogHaGeZiTIF, approximateEntries: 187_000, license: "GPL-3.0"),
+        CatalogEntry(blocklist: Blocklist(name: "FireHOL Level 1", url: URL(string: "https://iplists.firehol.org/files/firehol_level1.netset")!, format: .domains, isBuiltin: true),
+                     category: .addresses, description: .catalogFireHOL, approximateEntries: 4_700, license: "FireHOL (sources vary)"),
     ]
+
+    /// Yerleşik öneriler (katalogdaki listeler).
+    static var suggestedBlocklists: [Blocklist] { catalog.map(\.blocklist) }
 
     func addBlocklist(_ blocklist: Blocklist) {
         guard requireEditing() else { return }

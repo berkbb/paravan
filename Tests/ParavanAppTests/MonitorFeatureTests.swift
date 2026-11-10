@@ -815,6 +815,13 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(!model.connections.records.contains { $0.id == tcp.id })
     }
 
+    @Test func catalogIsWellFormed() {
+        let urls = AppModel.catalog.map(\.blocklist.url)
+        #expect(Set(urls).count == urls.count && urls.allSatisfy { Blocklist.isAcceptableSource($0) })
+        #expect(AppModel.setupAdBlocklist?.url.host == "pgl.yoyo.org")
+        #expect(!urls.contains { $0.host == "urlhaus.abuse.ch" })
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

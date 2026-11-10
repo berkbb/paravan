@@ -52,4 +52,4 @@ When the user turns on *Settings › Monitor › Show cities on the map*, Parava
 
 In observation mode Paravan runs the macOS command-line tools `/usr/sbin/lsof` and `/usr/bin/nettop`, which are part of the operating system and are not redistributed.
 
-Suggested blocklists in the "Add Blocklist" sheet are downloaded on demand from their publishers' own servers only after the user adds them; their content is governed by the publishers' licenses (StevenBlack/hosts: MIT; Peter Lowe's list: McRae General Public License; OISD: CC BY-NC-SA 4.0; URLhaus: CC0).
+Suggested blocklists in the "Add Blocklist" sheet are downloaded on demand from their publishers' own servers only after the user adds them; their content is governed by the publishers' licenses (Peter Lowe's list: McRae General Public License; OISD: CC BY-NC-SA 4.0; HaGeZi Light and Threat Intelligence: GPL-3.0; StevenBlack/hosts: MIT; AdGuard DNS filter: GPL-3.0; Phishing Army: CC BY-NC 4.0; FireHOL Level 1: compiled from sources with their own terms).

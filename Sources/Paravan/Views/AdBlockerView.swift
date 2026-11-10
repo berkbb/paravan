@@ -55,17 +55,11 @@ struct AdBlockerView: View {
                     Text(settings.t(.adBlockerLists))
                 }
 
-                let suggestions = AppModel.suggestedBlocklists.filter { suggestion in !model.blocklists.contains { $0.url == suggestion.url } }
+                let suggestions = AppModel.catalog.filter { entry in !model.blocklists.contains { $0.url == entry.blocklist.url } }
                 if !suggestions.isEmpty {
                     GroupBox {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(suggestions, id: \.url) { suggestion in
-                                HStack {
-                                    Label(suggestion.name, systemImage: "shield").font(.callout)
-                                    Spacer()
-                                    Button(settings.t(.buttonAdd)) { model.addBlocklist(suggestion) }.controlSize(.small)
-                                }
-                            }
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(suggestions) { entry in CatalogRow(entry: entry) }
                         }
                     } label: {
                         Text(settings.t(.adBlockerSuggested))

@@ -1216,3 +1216,17 @@
 "monitorRemoveFromList" = "Elimină din listă";
 "monitorAllowedOnly" = "Afișează doar cele permise";
 "monitorFilterBy" = "Filtrează după %@";
+"catalogAds" = "Reclame și urmăritori";
+"catalogSecurity" = "Programe malițioase și phishing";
+"catalogAddresses" = "Intervale IP periculoase";
+"catalogPeterLowe" = "O listă mică și îngrijită de servere de reclame și urmărire; un bun început care rar strică site-urile.";
+"catalogOISD" = "Reclame, urmăritori și programe malițioase, cu accent pe a nu strica nimic.";
+"catalogHaGeZiLight" = "Reclame, urmăritori, măsurători și programe dăunătoare; varianta ușoară pentru uz zilnic.";
+"catalogStevenBlack" = "Fișier hosts unificat din mai multe surse: reclame și programe malițioase.";
+"catalogAdGuard" = "Filtrul folosit de AdGuard DNS: blocare amplă a reclamelor și urmăritorilor.";
+"catalogPhishingArmy" = "Domenii folosite pentru phishing, actualizate de mai multe ori pe zi.";
+"catalogHaGeZiTIF" = "Fluxuri de informații despre amenințări: domenii de programe malițioase, phishing, înșelătorii și comandă și control.";
+"catalogFireHOL" = "Intervale IP care nu ar trebui să fie niciodată accesibile de pe internet: atacatori, rețele deturnate și nealocate.";
+"catalogMeta" = "≈ %1$@ intrări · %2$@ · %3$@";
+"catalogLarge" = "Mare";
+"catalogLargeHelp" = "Fiecare intrare este stocată ca regulă: o listă atât de mare face fișierul de reguli de zeci de megaocteți, iar prima actualizare durează ceva.";
