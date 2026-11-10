@@ -154,12 +154,19 @@ struct MonitorView: View {
                 }
             }
             Divider()
-            VStack(spacing: 6) {
-                LiveRatePills()
-                LiveTrafficGraph(window: 600, buckets: 120)
-                    .frame(height: 70)
+            // Saniyede bir yenilenen grafik ve hızlar kendi barındırma görünümünde: pencerenin geri kalanı (liste, harita)
+            // her saniye yeniden yerleştirilmez.
+            IsolatedHost {
+                VStack(spacing: 6) {
+                    LiveRatePills()
+                    LiveTrafficGraph(window: 600, buckets: 120)
+                        .frame(height: 70)
+                }
+                .padding(10)
+                .environment(model)
+                .environment(settings)
             }
-            .padding(10)
+            .frame(height: 124)
         }
         .background(WindowLevelAccessor(floating: settings.monitorFloatOnTop))
     }

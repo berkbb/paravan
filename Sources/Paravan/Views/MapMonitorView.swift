@@ -68,9 +68,14 @@ struct MapMonitorView: View {
     }
 
     private func map(nodes: [Node], home: CLLocationCoordinate2D, now: Date) -> some View {
-        // İşaret boyutları en çok 15 saniyede bir tazelenir; başka bir şey değişmedikçe katman kurulmaz.
-        MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, refresh: Int(now.timeIntervalSinceReferenceDate / 15), position: $position, span: $span, selectedNode: $selectedNode)
-            .equatable()
+        // İşaret boyutları en çok 15 saniyede bir tazelenir; başka bir şey değişmedikçe katman kurulmaz. Harita kendi
+        // barındırma görünümünde: pencerenin öteki güncellemeleri (canlı grafik, liste) harita motorunu dürtmez.
+        IsolatedHost {
+            MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, refresh: Int(now.timeIntervalSinceReferenceDate / 15), position: $position, span: $span, selectedNode: $selectedNode)
+                .equatable()
+                .environment(model)
+                .environment(settings)
+        }
     }
 
     /// Ekrandaki hat: kavis noktaları ve düğüm işaretinin merkezi.
