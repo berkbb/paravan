@@ -543,12 +543,13 @@ extension AppModel {
 
     /// Uyarıdan gelen karar: kural oluşturulur (süre "yalnızca bu kez" değilse) ve uzantıya iletilir.
     /// `presentNext`: yanıttan sonra sıradaki uyarı gösterilsin mi ("Tümünü İptal Et" toplu yanıtlarken göstermez).
-    func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool, presentNext: Bool = true) {
+    func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool, presentNext: Bool = true, note: String = "") {
         var created: Rule?
         if !once, var template {
             // Düzenleme kilitliyken uyarılar yalnızca geçici kural oluşturabilir (program kapanana dek).
             if !canEdit, !template.lifetime.isTemporary { template.lifetime = .untilQuit }
             var rule = template.rule(for: flow, action: action, origin: .alert, approved: !settings.markNewRulesUnapproved)
+            rule.notes = note.trimmingCharacters(in: .whitespacesAndNewlines)
             if rules.contains(where: { $0.signature == rule.signature }) == false {
                 rule.lastUsedAt = Date()
                 rule.useCount = 1

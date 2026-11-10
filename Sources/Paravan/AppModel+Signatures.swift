@@ -74,6 +74,20 @@ extension AppModel {
         }
     }
 
+    /// İmza değişikliğini kabul eder ve bu programın kurallarında kimlik denetimini kapatır (yalnızca yol): program
+    /// yeniden imzalandığında (ör. geliştirici derlemesi) kurallar uymaya devam eder.
+    func disableIdentityCheck(for flow: FlowDescriptor) {
+        guard requireEditing(), let change = pendingSignatureChange(for: flow) else { return }
+        acceptModification(for: flow)
+        var changed = 0
+        for index in rules.indices where rules[index].process.path == change.path && !rules[index].isLocked {
+            rules[index].identityLevel = .path
+            changed += 1
+        }
+        if changed > 0 { documentChanged() }
+        log.info(.rules, "Identity check turned off for \(change.displayName) (\(changed) rules)")
+    }
+
     /// Bağlantı uyarısında değişikliği reddet: önlem kuralı oluşur ve bu bağlantı reddedilir.
     func denyModification(for flow: FlowDescriptor) {
         guard let change = pendingSignatureChange(for: flow) else { return }

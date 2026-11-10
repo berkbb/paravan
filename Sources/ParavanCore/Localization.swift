@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case alertNotePrompt, alertDisableIdentityCheck, alertDisableIdentityCheckHelp
     case cliNotFound, cliSaved
     case updateLastChecked, updatePrereleases
     case networkKeepCurrent

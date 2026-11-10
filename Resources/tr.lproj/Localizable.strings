@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Süresiz";
 "lifetimeUntilQuit" = "Süreç Kapanana Dek";
-"lifetimeUntilRestart" = "Yeniden Başlatılana Dek";
+"lifetimeUntilRestart" = "Oturum Kapanana ya da Yeniden Başlatılana Dek";
 "lifetimeOneMinute" = "1 Dakika";
 "lifetimeTenMinutes" = "10 Dakika";
 "lifetimeFifteenMinutes" = "15 Dakika";
@@ -1189,3 +1189,6 @@
 "updatePrereleases" = "Ön sürümleri (beta) de öner";
 "cliNotFound" = "Bulunamadı: %@";
 "cliSaved" = "Kaydedildi; önceki kurallar yedeklendi.";
+"alertNotePrompt" = "Yeni kural için not (isteğe bağlı)";
+"alertDisableIdentityCheck" = "Kimlik Denetimini Kapat";
+"alertDisableIdentityCheckHelp" = "Yeni imzayı kabul eder ve bundan sonra bu programın kurallarını yalnızca yola göre eşler; yeniden imzalanan derlemeler kurallarını korur.";

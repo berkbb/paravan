@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Forever";
 "lifetimeUntilQuit" = "Until Quit";
-"lifetimeUntilRestart" = "Until Restart";
+"lifetimeUntilRestart" = "Until Logout or Restart";
 "lifetimeOneMinute" = "For 1 Minute";
 "lifetimeTenMinutes" = "For 10 Minutes";
 "lifetimeFifteenMinutes" = "For 15 Minutes";
@@ -1189,3 +1189,6 @@
 "updatePrereleases" = "Also offer pre-release (beta) versions";
 "cliNotFound" = "Not found: %@";
 "cliSaved" = "Saved; the previous rules were backed up.";
+"alertNotePrompt" = "Note for the new rule (optional)";
+"alertDisableIdentityCheck" = "Turn Off Identity Check";
+"alertDisableIdentityCheckHelp" = "Accepts the new signature and matches this program's rules by path only from now on, so re-signed builds keep their rules.";

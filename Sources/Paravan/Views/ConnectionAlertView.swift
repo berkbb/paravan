@@ -23,6 +23,8 @@ struct ConnectionAlertView: View {
     @State private var armed = false
     /// Bir profil etkinken yeni kural o profile yazılır (varsayılan); kapatılınca tüm profillerde geçerli olur.
     @State private var inActiveProfile = true
+    /// Oluşturulacak kurala yazılacak not (Ayrıntılar açıkken).
+    @State private var note = ""
 
     var body: some View {
         content
@@ -71,7 +73,8 @@ struct ConnectionAlertView: View {
     /// Klavye kısayolları (görünmez düğmeler; ilk saniyeden sonra etkin):
     /// süre 1/F sonsuza dek, 2/→ sonraki, 3/← önceki, 0 bir dakika, Q program kapanana dek, R ve L yeniden başlatma ya da
     /// oturum kapanana dek, O yalnızca bu kez; kapsam A herhangi bir bağlantı, ↑/↓ önceki/sonraki, S sıradaki;
-    /// profil P değiştir, 4 etkin profil, 5 tüm profiller; ⌘M küçült.
+    /// profil P değiştir, 4 etkin profil, 5 tüm profiller; N alan adı / ana makine; ⌥Return ve ⌘. reddet; ⌘M küçült.
+    /// Tıklarken Shift "yalnızca bu kez", Control "sonsuza dek" seçer.
     private var keyboardShortcuts: some View {
         Group {
             shortcut("1") { lifetime = .forever }
@@ -84,6 +87,10 @@ struct ConnectionAlertView: View {
             shortcut("q") { lifetime = .untilQuit }
             shortcut("r") { lifetime = .untilRestart }
             shortcut("l") { lifetime = .untilRestart }
+            shortcut("n") { cycleNameScope() }
+            // ⌥Return ve ⌘. de reddeder (Esc ile birlikte).
+            Button("") { deny() }.keyboardShortcut(.return, modifiers: .option)
+            Button("") { deny() }.keyboardShortcut(".", modifiers: .command)
             shortcut("o") { once.toggle() }
             shortcut("a") { remoteScope = .any }
             shortcut(.downArrow) { stepScope(1) }
@@ -121,6 +128,12 @@ struct ConnectionAlertView: View {
         if IPAddress.isLocal(flow.remoteAddress) { list.append(.localNetwork) }
         list.append(.any)
         return list
+    }
+
+    /// N: alan adı ile ana makine adı arasında geçiş (ad yoksa adres).
+    private func cycleNameScope() {
+        guard flow.remoteHost != nil else { return }
+        remoteScope = remoteScope == .domain ? .host : .domain
     }
 
     private func stepScope(_ step: Int) {
@@ -225,6 +238,12 @@ struct ConnectionAlertView: View {
                         model.denyModification(for: flow)
                     }
                     .tint(Theme.deny)
+                    Button(settings.t(.alertDisableIdentityCheck)) {
+                        guard model.acceptsAlertInput() else { return }
+                        countdownCancelled = true
+                        model.disableIdentityCheck(for: flow)
+                    }
+                    .help(settings.t(.alertDisableIdentityCheckHelp))
                     Button(settings.t(.alertAcceptModification)) {
                         guard model.acceptsAlertInput() else { return }
                         countdownCancelled = true
@@ -409,6 +428,8 @@ struct ConnectionAlertView: View {
 
     private var subline: String {
         var parts: [String] = []
+        if let via = flow.via { parts.append(settings.t(.ruleVia, model.processName(via))) }
+        if let user = flow.user, user != NSUserName() { parts.append(settings.t(.ruleUser, user)) }
         if let port = rulePort { parts.append(settings.t(.alertPortLine, Int(port), flow.ipProtocol.shortName)) }
         if flow.remoteHost != nil { parts.append(settings.t(.alertAddressLine, flow.remoteAddress)) }
         if let team = flow.process.teamIdentifier { parts.append(settings.t(.alertSignedBy, team)) } else if flow.process.isAppleSystem { parts.append(settings.t(.alertSignedByApple)) }
@@ -434,6 +455,13 @@ struct ConnectionAlertView: View {
                 if let local = flow.localPort { row(settings.t(.inspectorLocalPorts), String(local)) }
                 row(settings.t(.columnProtocol), flow.ipProtocol.shortName)
                 row(settings.t(.inspectorStarted), settings.date(flow.date))
+                if let via = flow.via { row(settings.t(.inspectorVia), model.processName(via) + " — " + via.path) }
+                if let user = flow.user { row(settings.t(.inspectorUser), user) }
+                TextField(settings.t(.alertNotePrompt), text: $note, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption)
+                    .lineLimit(1...3)
+                    .disabled(once)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -446,14 +474,23 @@ struct ConnectionAlertView: View {
         }
     }
 
+    /// Shift basılıyken "yalnızca bu kez"; Control basılıyken "sonsuza dek" (varsayılan zaten sonsuzsa "süreç kapanana dek").
+    private func applyModifierKeys() {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.shift) { once = true }
+        if flags.contains(.control) { lifetime = settings.alertLifetime == .forever ? .untilQuit : .forever }
+    }
+
     private func allow() {
         guard model.acceptsAlertInput() else { return }
+        applyModifierKeys()
         countdownCancelled = true
         commit(.allow)
     }
 
     private func deny() {
         guard model.acceptsAlertInput() else { return }
+        applyModifierKeys()
         countdownCancelled = true
         if model.shouldWarnBeforeDeny(flow) {
             confirmDeny = true
@@ -464,7 +501,7 @@ struct ConnectionAlertView: View {
 
     private func commit(_ action: RuleAction) {
         let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: lifetime, profileID: inActiveProfile ? model.activeProfileID : nil)
-        model.decide(flow, action: action, template: template, once: once)
+        model.decide(flow, action: action, template: template, once: once, note: note)
     }
 }
 

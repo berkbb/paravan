@@ -752,6 +752,19 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(!FileManager.default.fileExists(atPath: model.dataDirectory.path) && model.uninstallDeletedData)
     }
 
+    @Test func alertNoteIsStoredWithTheRule() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let record = sampleRecord("Noted", signing: "test.noted")
+        let flow = Insights.flow(for: record)
+        model.pendingFlows = [flow]
+        model.decide(flow, action: .allow, template: RuleTemplate(remoteScope: .host, portScope: .any), once: false, note: "  needed for sync ")
+        #expect(model.rules.last?.notes == "needed for sync")
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

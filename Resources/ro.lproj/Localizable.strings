@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Permanent";
 "lifetimeUntilQuit" = "Până la închiderea procesului";
-"lifetimeUntilRestart" = "Până la repornire";
+"lifetimeUntilRestart" = "Până la deconectare sau repornire";
 "lifetimeOneMinute" = "Timp de 1 minut";
 "lifetimeTenMinutes" = "Timp de 10 minute";
 "lifetimeFifteenMinutes" = "Timp de 15 minute";
@@ -1189,3 +1189,6 @@
 "updatePrereleases" = "Oferă și versiunile preliminare (beta)";
 "cliNotFound" = "Nu a fost găsit: %@";
 "cliSaved" = "Salvat; regulile anterioare au fost salvate.";
+"alertNotePrompt" = "Notă pentru regula nouă (opțional)";
+"alertDisableIdentityCheck" = "Dezactivează verificarea identității";
+"alertDisableIdentityCheckHelp" = "Acceptă noua semnătură și de acum potrivește regulile acestui program doar după cale, astfel încât versiunile resemnate își păstrează regulile.";
