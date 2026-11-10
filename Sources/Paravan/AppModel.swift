@@ -128,6 +128,8 @@ final class AppModel {
     var monitorSince: Date?
     /// Sol sütunda seçili grubun anahtarı (gruplamaya göre süreç, sunucu ya da ülke).
     var monitorSelectedGroupKey: String?
+    /// İzleyicinin ağaç görünümünde kapatılmış alan adı başlıkları.
+    var collapsedBranches: Set<String> = []
     var showInspector = true
     var editingRule: Rule?
     var presentBlocklistSheet = false

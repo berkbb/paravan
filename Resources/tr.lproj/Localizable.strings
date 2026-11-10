@@ -1255,3 +1255,6 @@
 "rowRuleDenied" = "Bu bağlantıyı bir kural reddediyor";
 "rowRuleNone" = "Uyan kural yok; çalışma kipi karar veriyor";
 "rowRuleIdentity" = "Kod imzası yüzünden herhangi bir süreç kuralı uygulanmadı";
+"monitorTreeView" = "Bağlantıları Alan Adına Göre Grupla";
+"monitorExpandAll" = "Tümünü Aç";
+"monitorCollapseAll" = "Tümünü Kapat";

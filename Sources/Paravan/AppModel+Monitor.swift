@@ -459,3 +459,29 @@ extension AppModel {
         }
     }
 }
+
+/// Ağaç görünümünde bir alan adı düğümü: o alan adına giden bağlantılar.
+struct ConnectionBranch: Identifiable, Equatable {
+    var id: String { domain }
+    let domain: String
+    var records: [ConnectionRecord]
+    var bytes: Int64 { records.reduce(0) { $0 + $1.bytesIn + $1.bytesOut } }
+    var denied: Int { records.filter { $0.outcome == .denied }.count }
+}
+
+extension AppModel {
+    /// Seçili grubun bağlantıları alan adına göre (en çok trafikli önce); adı olmayanlar adreslerine göre.
+    var connectionTree: [ConnectionBranch] {
+        var order: [String] = []
+        var branches: [String: ConnectionBranch] = [:]
+        for record in groupedConnections {
+            let key = record.domain.isEmpty ? record.remoteAddress : record.domain
+            if branches[key] == nil {
+                order.append(key)
+                branches[key] = ConnectionBranch(domain: key, records: [])
+            }
+            branches[key]?.records.append(record)
+        }
+        return order.compactMap { branches[$0] }.sorted { $0.bytes > $1.bytes }
+    }
+}

@@ -269,6 +269,12 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
         #expect(model.monitorGroups.first?.process == nil)
         model.monitorSelectedGroupKey = "b.com"
         #expect(model.groupedConnections.map(\.remoteAddress) == ["2.2.2.2"])
+        // Ağaç: seçim yokken iki alan adı dalı, trafiği çok olan önde; reddedilen sayısı dalda görünür.
+        model.monitorSelectedGroupKey = nil
+        model.settings.monitorGrouping = .process
+        let tree = model.connectionTree
+        #expect(tree.map(\.domain) == ["a.com", "b.com"])
+        #expect(tree[0].bytes == 600 && tree[1].denied == 1)
         model.settings.monitorSorting = .name
         model.settings.monitorGrouping = .country
         #expect(model.monitorGroups.count >= 1 && model.monitorGroups.allSatisfy { $0.process == nil })

@@ -1255,3 +1255,6 @@
 "rowRuleDenied" = "O regulă refuză această conexiune";
 "rowRuleNone" = "Nicio regulă nu se aplică; modul de funcționare decide";
 "rowRuleIdentity" = "O regulă pentru orice proces a fost omisă din cauza semnăturii de cod";
+"monitorTreeView" = "Grupează conexiunile după domeniu";
+"monitorExpandAll" = "Extinde tot";
+"monitorCollapseAll" = "Restrânge tot";

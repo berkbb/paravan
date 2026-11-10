@@ -198,11 +198,40 @@ struct MonitorView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            List(records, selection: $selectedRecord) { record in
-                ConnectionRow(record: record, selected: selectedRecord == record.id)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                    .listRowBackground(Color.clear)
+            List(selection: $selectedRecord) {
+                if settings.monitorTreeView {
+                    // Ağaç: alan adı başlıkları altında bağlantılar; başlıklar katlanabilir.
+                    ForEach(model.connectionTree) { branch in
+                        DisclosureGroup(isExpanded: Binding(
+                            get: { !model.collapsedBranches.contains(branch.domain) },
+                            set: { open in if open { model.collapsedBranches.remove(branch.domain) } else { model.collapsedBranches.insert(branch.domain) } }
+                        )) {
+                            ForEach(branch.records) { record in
+                                ConnectionRow(record: record, selected: selectedRecord == record.id)
+                                    .tag(record.id)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                                    .listRowBackground(Color.clear)
+                            }
+                        } label: {
+                            HStack {
+                                Text(branch.domain).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                                Text(settings.t(.devicesConnections, branch.records.count)).font(.caption).foregroundStyle(.secondary)
+                                if branch.denied > 0 { Chip(text: String(branch.denied), systemImage: "xmark.octagon", tint: Theme.deny) }
+                                Spacer()
+                                Text(settings.bytes(branch.bytes)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    ForEach(records) { record in
+                        ConnectionRow(record: record, selected: selectedRecord == record.id)
+                            .tag(record.id)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                            .listRowBackground(Color.clear)
+                    }
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -701,6 +730,11 @@ struct MonitorSidebarHeader: View {
                 Toggle(settings.t(.monitorShowHidden), systemImage: "eye", isOn: $settings.monitorShowHidden)
                     .disabled(settings.monitorHiddenProcesses.isEmpty)
                 Divider()
+                Toggle(settings.t(.monitorTreeView), systemImage: "list.bullet.indent", isOn: $settings.monitorTreeView)
+                if settings.monitorTreeView {
+                    Button(settings.t(.monitorExpandAll)) { model.collapsedBranches.removeAll() }
+                    Button(settings.t(.monitorCollapseAll)) { model.collapsedBranches = Set(model.connectionTree.map(\.domain)) }
+                }
                 Toggle(settings.t(.monitorAllowedOnly), systemImage: "checkmark.circle", isOn: Binding(
                     get: { model.monitorFilters.contains(.allowed) }, set: { _ in model.toggleMonitorFilter(.allowed) }
                 ))

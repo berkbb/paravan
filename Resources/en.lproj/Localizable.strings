@@ -1255,3 +1255,6 @@
 "rowRuleDenied" = "A rule denies this connection";
 "rowRuleNone" = "No rule matches; the operation mode decides";
 "rowRuleIdentity" = "A rule for any process was skipped because of the code signature";
+"monitorTreeView" = "Group Connections by Domain";
+"monitorExpandAll" = "Expand All";
+"monitorCollapseAll" = "Collapse All";
