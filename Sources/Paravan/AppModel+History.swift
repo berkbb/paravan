@@ -22,6 +22,11 @@ extension AppModel {
             var minutes = TrafficHistory(capacity: trafficMinutes.capacity)
             for sample in bounded.minuteSamples + trafficMinutes.samples { minutes.append(sample) }
             trafficMinutes = minutes
+            var hours = TrafficHistory(capacity: trafficHours.capacity)
+            // Eski dosyalarda saatlik geçmiş yok: dakikalıktan türetilir.
+            let savedHours = bounded.hourSamples.isEmpty ? Self.hourly(bounded.minuteSamples) : bounded.hourSamples
+            for sample in savedHours + trafficHours.samples { hours.append(sample) }
+            trafficHours = hours
             for (key, pair) in bounded.processBytes where pair.count == 2 {
                 let current = processBytes[key] ?? (0, 0)
                 processBytes[key] = (current.bytesIn + pair[0], current.bytesOut + pair[1])
@@ -35,7 +40,7 @@ extension AppModel {
     var historySnapshot: HistorySnapshot {
         HistorySnapshot(
             // Grafik son `traffic.capacity` örneği gösterir; fazlası saklanmaz.
-            records: connections.records, samples: Array(traffic.samples.suffix(traffic.capacity)), minuteSamples: trafficMinutes.samples,
+            records: connections.records, samples: Array(traffic.samples.suffix(traffic.capacity)), minuteSamples: trafficMinutes.samples, hourSamples: trafficHours.samples,
             processBytes: processBytes.mapValues { [$0.bytesIn, $0.bytesOut] }
         )
         .bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)
@@ -88,5 +93,14 @@ extension AppModel {
             historyStore.erase()
             log.info(.monitor, "Traffic history persistence turned off; saved history deleted")
         }
+    }
+}
+
+extension AppModel {
+    /// Dakikalık örneklerden saatlik örnekler (eski geçmiş dosyaları için).
+    static func hourly(_ samples: [TrafficSample]) -> [TrafficSample] {
+        var history = TrafficHistory(capacity: HistorySnapshot.hourHistoryDays * 24)
+        for sample in samples { history.accumulate(sample, bucket: 3600) }
+        return history.samples
     }
 }

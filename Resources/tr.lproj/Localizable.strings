@@ -1390,3 +1390,16 @@
 "rowMeterBar" = "Çubuk ve Toplam";
 "monitorHideDomain" = "%@ Alan Adını İzleyicide Gizle";
 "monitorHiddenRow" = "%ld gizlenen bağlantı — göster";
+"chartFocusRange" = "Aralığa Odaklan";
+"chartShowRates" = "Hızı göster";
+"chartTotalsPage" = "bu sayfada";
+"chartTotalsSelection" = "seçimde";
+"logNewestAtBottomLabel" = "En yeni altta";
+"logLoadOlder" = "Eski satırları yükle (%ld tane daha)";
+"logHeaderDetail" = "%@ bağlantı, %@ ile %@ arası, %@ ret";
+"logFiltered" = "süzülmüş";
+"logCopyLine" = "Satırı Kopyala";
+"mapFilterPlaces" = "%ld yer listeyi süzüyor";
+"mapMultiSelectHint" = "Yalnızca bağlantılarını görmek için yerlere ⌘ ile tıklayın.";
+"mapSetMyLocationHere" = "Konumumu Buraya Ayarla";
+"mapResetMyLocation" = "Konumumu sıfırla";

@@ -1390,3 +1390,16 @@
 "rowMeterBar" = "Bar and Total";
 "monitorHideDomain" = "Hide %@ in Monitor";
 "monitorHiddenRow" = "%ld hidden connections — show";
+"chartFocusRange" = "Focus on Interval";
+"chartShowRates" = "Show rates";
+"chartTotalsPage" = "on this page";
+"chartTotalsSelection" = "in the selection";
+"logNewestAtBottomLabel" = "Newest at bottom";
+"logLoadOlder" = "Load older lines (%ld more)";
+"logHeaderDetail" = "%@ connections from %@ to %@, %@ denied";
+"logFiltered" = "filtered";
+"logCopyLine" = "Copy Line";
+"mapFilterPlaces" = "%ld places filter the list";
+"mapMultiSelectHint" = "⌘-click places to show only their connections.";
+"mapSetMyLocationHere" = "Set My Location Here";
+"mapResetMyLocation" = "Reset my location";

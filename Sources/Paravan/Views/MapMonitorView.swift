@@ -85,7 +85,17 @@ struct MapMonitorView: View {
         Annotation(model.mapTitle(node.location), coordinate: node.coordinate) {
             NodeMarker(node: node, size: size(for: node.bytes, peak: peak), selected: isSelected)
                 .opacity(dimmed ? 0.55 : 1)
-                .onTapGesture { selectedNode = isSelected ? nil : node.id }
+                .overlay {
+                    if model.mapFilterKeys.contains(node.id) { Circle().strokeBorder(Color.accentColor, lineWidth: 3) }
+                }
+                .onTapGesture {
+                    // ⌘ ile tıklama yeri listenin süzgecine ekler ya da çıkarır.
+                    if NSEvent.modifierFlags.contains(.command) {
+                        if model.mapFilterKeys.contains(node.id) { model.mapFilterKeys.remove(node.id) } else { model.mapFilterKeys.insert(node.id) }
+                    } else {
+                        selectedNode = isSelected ? nil : node.id
+                    }
+                }
                 .accessibilityLabel(model.mapTitle(node.location))
                 .accessibilityAddTraits(.isButton)
         }
@@ -111,9 +121,11 @@ struct MapMonitorView: View {
                 let isSelected = selectedNode == node.id
                 // Bir yer seçiliyken öteki hatlar soluklaşır, seçili hat kalınlaşır.
                 let dimmed = selectedNode != nil && !isSelected
+                // Hat rengi: açık bağlantı yönün rengi, yalnızca reddedilenler kırmızı, etkin olmayanlar gri.
+                let color: Color = node.active ? tint : (node.denied > 0 && node.denied == node.connections ? Theme.deny : .gray)
                 MapPolyline(coordinates: Self.arc(from: home, to: node.coordinate))
                     .stroke(
-                        isSelected ? Color.white : tint.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.4),
+                        isSelected ? Color.white : color.opacity(dimmed ? 0.15 : node.active ? 0.95 : 0.55),
                         style: StrokeStyle(lineWidth: isSelected ? 4 : node.active ? 2.5 : 1.2, lineCap: .round)
                     )
             }
@@ -215,7 +227,7 @@ struct MapMonitorView: View {
     private func nodes(now: Date) -> [Node] {
         var table: [String: Node] = [:]
         let recentCutoff = now.addingTimeInterval(-Self.recentWindow)
-        for record in model.visibleConnections {
+        for record in model.visibleConnections(applyingMapFilter: false) {
             guard let location = model.mapLocation(for: record.remoteAddress) else { continue }
             var node = table[location.key] ?? Node(id: location.key, location: location)
             node.bytes += record.totalBytes
@@ -275,11 +287,21 @@ struct MapMonitorView: View {
                     Chip(text: settings.t(.mapLegendActive, activeCount), systemImage: "dot.radiowaves.left.and.right", tint: Theme.allow)
                 }
             }
+            if !model.mapFilterKeys.isEmpty {
+                HStack(spacing: 6) {
+                    Chip(text: settings.t(.mapFilterPlaces, model.mapFilterKeys.count), systemImage: "line.3.horizontal.decrease.circle", tint: Theme.outbound)
+                    Button(settings.t(.filterReset)) { model.mapFilterKeys = [] }.buttonStyle(.link).font(.caption)
+                }
+            }
             if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
                 Text("\(Countries.flag(node.location.country)) \(model.mapTitle(node.location))").font(.caption)
                 Text(settings.t(.mapNodeDetail, node.connections, settings.bytes(node.bytes), node.denied)).font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text(settings.t(cities ? .mapLegendHintCity : .mapLegendHint)).font(.caption2).foregroundStyle(.secondary)
+                Text(settings.t(.mapMultiSelectHint)).font(.caption2).foregroundStyle(.secondary)
+            }
+            if !settings.mapManualLocation.isEmpty {
+                Button(settings.t(.mapResetMyLocation)) { settings.mapManualLocation = [] }.buttonStyle(.link).font(.caption2)
             }
             if cities {
                 // CC BY 4.0: veri sağlayıcısına atıf.
@@ -338,9 +360,12 @@ struct ChartMonitorView: View {
     /// Seçilen sayfa boyutu (nil: zaman aralığı süzgecinden) ve şimdiden kaç sayfa geride olunduğu.
     @State private var pageSize: TimeInterval?
     @State private var pageOffset = 0
+    /// Toplamlar bayt yerine saniyedeki hız olarak gösterilsin mi (⌥ basılıyken de)?
+    @State private var showRates = false
 
-    static let pageSizes: [TimeInterval] = [60, 300, 900, 3_600, 6 * 3_600, 24 * 3_600, 7 * 24 * 3_600, 30 * 24 * 3_600]
-    private var maximumWindow: TimeInterval { Double(model.trafficMinutes.capacity) * 60 }
+    static let pageSizes: [TimeInterval] = [60, 300, 900, 3_600, 6 * 3_600, 24 * 3_600, 7 * 24 * 3_600, 30 * 24 * 3_600, 90 * 24 * 3_600, 365 * 24 * 3_600]
+    /// Saatlik geçmiş bir yıl tutar.
+    private var maximumWindow: TimeInterval { Double(model.trafficHours.capacity) * 3_600 }
 
     /// Pencere: seçilen sayfa boyutu ya da zaman aralığı (30 güne kadar).
     private var window: TimeInterval {
@@ -352,7 +377,30 @@ struct ChartMonitorView: View {
 
     /// Saniyelik geçmiş yalnızca son dakikaları tutar; daha eskisi ya da uzun pencereler dakikalık geçmişten çizilir.
     private var history: TrafficHistory {
-        Date().timeIntervalSince(windowEnd()) + window <= Double(model.traffic.capacity) ? model.traffic : model.trafficMinutes
+        let reach = Date().timeIntervalSince(windowEnd()) + window
+        if reach <= Double(model.traffic.capacity) { return model.traffic }
+        // Dakikalık geçmiş 30 günü kapsar; daha uzun ya da eski sayfalar saatlikten çizilir.
+        return reach <= Double(model.trafficMinutes.capacity) * 60 && window <= 7 * 24 * 3_600 ? model.trafficMinutes : model.trafficHours
+    }
+
+    /// Seçili dilimin (yoksa görünen sayfanın) gönderilen ve alınan toplamı.
+    private var visibleTotals: (sent: Int64, received: Int64, seconds: TimeInterval) {
+        let end = windowEnd(), start = end.addingTimeInterval(-window)
+        let range = model.monitorChartRange ?? start...end
+        var sent: Int64 = 0, received: Int64 = 0
+        for sample in history.samples where range.contains(sample.date) {
+            sent += sample.bytesOut
+            received += sample.bytesIn
+        }
+        return (sent, received, max(1, range.upperBound.timeIntervalSince(range.lowerBound)))
+    }
+
+    /// Seçili dilime odaklanır: sayfa boyutu dilimin süresi olur ve dilim görünür.
+    private func focusOnRange() {
+        guard let range = model.monitorChartRange else { return }
+        let length = max(60, range.upperBound.timeIntervalSince(range.lowerBound))
+        pageSize = min(maximumWindow, length * 1.2)
+        pageOffset = max(0, Int(Date().timeIntervalSince(range.upperBound) / (length * 1.2)))
     }
 
     private func zoom(_ factor: Double) {
@@ -376,6 +424,8 @@ struct ChartMonitorView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(settings.t(.chartClearRange))
+                    Button(settings.t(.chartFocusRange)) { focusOnRange() }
+                        .controlSize(.small)
                 }
                 // Sayfalama: geri / ileri (⌘ ile en başa ya da şimdiye), yakınlaştır / uzaklaştır, sayfa boyutu, şimdi.
                 ControlGroup {
@@ -414,6 +464,11 @@ struct ChartMonitorView: View {
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
                     TrafficGraphView(history: history, window: window, buckets: 90, colored: settings.monitorColoredGraph, end: pageOffset == 0 ? nil : windowEnd())
+                    // Ret süzgeci açıkken her çubuğun üstünde o dilimdeki ret sayısı.
+                    if model.monitorFilters.contains(.denied) || model.monitorFilters.contains(.shadowDenied) {
+                        DeniedTicks(counts: deniedCounts(buckets: 90), width: proxy.size.width)
+                            .allowsHitTesting(false)
+                    }
                     if let start = dragStart, let end = dragEnd {
                         Rectangle()
                             .fill(Theme.outbound.opacity(0.18))
@@ -443,9 +498,57 @@ struct ChartMonitorView: View {
                 )
             }
             .frame(maxHeight: .infinity)
-            Text(settings.t(.chartDragHint)).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                let totals = visibleTotals
+                let rates = showRates || NSEvent.modifierFlags.contains(.option)
+                Label(rates ? settings.rate(Double(totals.sent) / totals.seconds) : settings.bytes(totals.sent), systemImage: "arrow.up")
+                    .foregroundStyle(Theme.outbound)
+                Label(rates ? settings.rate(Double(totals.received) / totals.seconds) : settings.bytes(totals.received), systemImage: "arrow.down")
+                    .foregroundStyle(Theme.inbound)
+                Text(settings.t(model.monitorChartRange == nil ? .chartTotalsPage : .chartTotalsSelection)).foregroundStyle(.secondary)
+                Toggle(settings.t(.chartShowRates), isOn: $showRates).toggleStyle(.checkbox)
+                Spacer()
+                Text(settings.t(.chartDragHint)).foregroundStyle(.secondary)
+            }
+            .font(.caption.monospacedDigit())
         }
         .padding(16)
+    }
+}
+
+extension ChartMonitorView {
+    /// Görünen sayfanın dilimlerindeki ret sayıları (izleyicinin süzgeçleri uygulanmış bağlantılardan).
+    func deniedCounts(buckets: Int) -> [Int] {
+        let end = windowEnd(), length = window / Double(buckets)
+        var counts = [Int](repeating: 0, count: buckets)
+        for record in model.groupedConnections where record.outcome == .denied || record.shadowOutcome == .denied {
+            let offset = record.startedAt.timeIntervalSince(end) + window
+            guard offset >= 0, offset <= window else { continue }
+            counts[min(buckets - 1, Int(offset / length))] += 1
+        }
+        return counts
+    }
+}
+
+/// Grafik çubuklarının üstünde ret sayısı işaretleri.
+struct DeniedTicks: View {
+    let counts: [Int]
+    let width: CGFloat
+
+    var body: some View {
+        let step = width / CGFloat(max(1, counts.count))
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(counts.enumerated()), id: \.offset) { index, count in
+                if count > 0 {
+                    Text(String(count))
+                        .font(.system(size: 8, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 2)
+                        .background(Theme.deny, in: Capsule())
+                        .offset(x: CGFloat(index) * step, y: 2)
+                }
+            }
+        }
     }
 }
 
@@ -457,28 +560,45 @@ struct ConnectionLogView: View {
     /// Seçilen satır izleyicinin denetleyicisinde gösterilir.
     var selection: Binding<ConnectionRecord.ID?> = .constant(nil)
 
+    /// Gösterilen satır sayısı; listenin sonuna gelince eski satırlar 500'er eklenir.
+    @State private var limit = 500
+
     var body: some View {
-        let records = model.groupedConnections
+        let all = model.groupedConnections
+        let shown = Array(all.prefix(limit))
+        let days = ConnectionLogDays.group(shown, newestAtBottom: settings.logNewestAtBottom)
         VStack(spacing: 0) {
-            HStack {
-                Text(settings.t(.logHeader, settings.integer(records.count))).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Text(header(all)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
+                Toggle(settings.t(.logNewestAtBottomLabel), isOn: Binding(get: { settings.logNewestAtBottom }, set: { settings.logNewestAtBottom = $0 }))
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Divider()
             ScrollViewReader { proxy in
-                List(records, selection: selection) { record in
-                    line(record).id(record.id)
-                        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
-                        .contextMenu { menu(record) }
+                List(selection: selection) {
+                    if settings.logNewestAtBottom, shown.count < all.count { loadOlder(all.count) }
+                    ForEach(days, id: \.day) { group in
+                        Section(settings.day(group.day)) {
+                            ForEach(group.records) { record in
+                                line(record).id(record.id).tag(record.id)
+                                    .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+                                    .contextMenu { menu(record) }
+                            }
+                        }
+                    }
+                    if !settings.logNewestAtBottom, shown.count < all.count { loadOlder(all.count) }
                 }
                 .listStyle(.plain)
                 .overlay(alignment: .bottomTrailing) {
                     Button {
-                        if let first = records.first { withAnimation { proxy.scrollTo(first.id, anchor: .top) } }
+                        let newest = settings.logNewestAtBottom ? days.last?.records.last : days.first?.records.first
+                        if let newest { withAnimation { proxy.scrollTo(newest.id, anchor: settings.logNewestAtBottom ? .bottom : .top) } }
                     } label: {
-                        Label(settings.t(.logJumpToNow), systemImage: "arrow.up.to.line")
+                        Label(settings.t(.logJumpToNow), systemImage: settings.logNewestAtBottom ? "arrow.down.to.line" : "arrow.up.to.line")
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
@@ -487,6 +607,38 @@ struct ConnectionLogView: View {
             }
         }
         .accessibilityIdentifier("paravan.monitor.log")
+    }
+
+    /// Eski satırları yükleyen satır: görünür olunca kendiliğinden yükler, tıklanabilir de.
+    private func loadOlder(_ total: Int) -> some View {
+        Button(settings.t(.logLoadOlder, total - limit)) { limit += 500 }
+            .buttonStyle(.link)
+            .font(.caption)
+            .frame(maxWidth: .infinity)
+            .onAppear { limit += 500 }
+    }
+
+    /// Başlık: kaç satır, hangi zaman aralığı, kaç ret ve etkin süzgeçler.
+    private func header(_ records: [ConnectionRecord]) -> String {
+        guard let newest = records.map(\.startedAt).max(), let oldest = records.map(\.startedAt).min() else {
+            return settings.t(.logHeader, settings.integer(0))
+        }
+        let denied = records.filter { $0.outcome == .denied || $0.shadowOutcome == .denied }.count
+        var text = settings.t(.logHeaderDetail, settings.integer(records.count), settings.date(oldest), settings.date(newest), settings.integer(denied))
+        if model.hasMonitorFilters || !model.monitorSearchText.isEmpty || model.monitorSelectedGroupKey != nil {
+            text += " · " + settings.t(.logFiltered)
+        }
+        return text
+    }
+
+    /// Satırın düz metni (Satırı Kopyala).
+    private func plainLine(_ record: ConnectionRecord) -> String {
+        let outcome = record.outcome == .denied ? settings.t(.stateDenied) : record.shadowOutcome == .denied ? settings.t(.stateShadowDenied) : settings.t(record.isOpen ? .stateOpen : .stateClosed)
+        return [
+            settings.date(record.startedAt), record.direction == .incoming ? "←" : "→", model.processName(record.process),
+            record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), record.ipProtocol.shortName,
+            "↑" + settings.bytes(record.bytesOut), "↓" + settings.bytes(record.bytesIn), outcome,
+        ].joined(separator: "  ")
     }
 
     private func line(_ record: ConnectionRecord) -> some View {
@@ -526,9 +678,27 @@ struct ConnectionLogView: View {
         Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
         Button(settings.t(.monitorFocusProcess)) { model.selectProcess(record.process) }
         Divider()
+        Button(settings.t(.logCopyLine)) { model.copyToPasteboard(plainLine(record)) }
         Button(settings.t(.monitorCopyProcessName)) { model.copyToPasteboard(record.process.displayName) }
         if let host = record.remoteHost { Button(settings.t(.monitorCopyHostname)) { model.copyToPasteboard(host) } }
         Button(settings.t(.ccCopyAddress)) { model.copyToPasteboard(record.remoteAddress) }
+    }
+}
+
+/// Günlük satırlarının günlere bölünmesi (görünümden ayrı: test edilebilir).
+enum ConnectionLogDays {
+    static func group(_ records: [ConnectionRecord], newestAtBottom: Bool, calendar: Calendar = .current) -> [(day: Date, records: [ConnectionRecord])] {
+        let sorted = records.sorted { newestAtBottom ? $0.startedAt < $1.startedAt : $0.startedAt > $1.startedAt }
+        var result: [(day: Date, records: [ConnectionRecord])] = []
+        for record in sorted {
+            let day = calendar.startOfDay(for: record.startedAt)
+            if result.last?.day == day {
+                result[result.count - 1].records.append(record)
+            } else {
+                result.append((day, [record]))
+            }
+        }
+        return result
     }
 }
 
@@ -570,6 +740,11 @@ struct MapRouteDetail: View {
                     Text(settings.t(.mapRouteSummary, apps.count, node.connections, settings.bytes(node.bytes)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Button(settings.t(.mapSetMyLocationHere)) {
+                        settings.mapManualLocation = [node.location.coordinate.latitude, node.location.coordinate.longitude]
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
                 }
                 Spacer(minLength: 6)
                 Button(action: close) {

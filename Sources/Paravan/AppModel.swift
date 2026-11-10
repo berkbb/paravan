@@ -77,6 +77,8 @@ final class AppModel {
     var profileEditor: ProfileEditorRequest?
     /// İzleyici özetinin süresi (nil: zaman aralığının tamamı).
     var monitorSummaryWindow: TimeInterval?
+    /// Haritada ⌘ ile seçilen yerler: liste, günlük ve grafik bu yerlere süzülür (boşsa süzgeç yok).
+    var mapFilterKeys: Set<String> = []
     @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
     @ObservationIgnored var rateOverCount = 0
     @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []
@@ -101,6 +103,8 @@ final class AppModel {
     var traffic = TrafficHistory()
     /// Dakikalık trafik geçmişi (30 gün): uzun aralıklı grafik bunu kullanır.
     var trafficMinutes = TrafficHistory(capacity: 30 * 24 * 60)
+    /// Saatlik trafik (bir yıl): grafiğin uzun sayfaları için.
+    var trafficHours = TrafficHistory(capacity: HistorySnapshot.hourHistoryDays * 24)
     /// Grafikte sürükleyerek seçilen zaman dilimi; liste, harita ve günlük buna göre süzülür.
     var monitorChartRange: ClosedRange<Date>?
     var processBytes: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]

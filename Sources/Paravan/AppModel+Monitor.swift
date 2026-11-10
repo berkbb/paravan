@@ -134,7 +134,10 @@ extension AppModel {
     // MARK: - İzleyici görünümü
 
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
-    var visibleConnections: [ConnectionRecord] {
+    var visibleConnections: [ConnectionRecord] { visibleConnections(applyingMapFilter: true) }
+
+    /// Harita kendi yerlerini çizerken harita süzgecini uygulamaz (öteki yerler de seçilebilsin).
+    func visibleConnections(applyingMapFilter: Bool) -> [ConnectionRecord] {
         let query = SearchQuery(monitorSearchText)
         var filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
         // Grafikte seçilen dilim: o dilimde etkin olan bağlantılar.
@@ -149,6 +152,7 @@ extension AppModel {
             filtered = filtered.filter { $0.user == nil || $0.user == me || UserScope.isSystemAccount($0.user ?? "") }
         }
         if monitorFlaggedOnly { filtered = filtered.filter { flaggingList(for: $0) != nil } }
+        if applyingMapFilter, !mapFilterKeys.isEmpty { filtered = filtered.filter { mapLocation(for: $0.remoteAddress).map { mapFilterKeys.contains($0.key) } ?? false } }
         guard !query.isEmpty else { return filtered }
         return filtered.filter { record in
             query.matches([
@@ -176,12 +180,15 @@ extension AppModel {
         return monitoredRecords.reduce(0) { $0 + (settings.monitorTimeRange.overlaps($1, now: now) ? 1 : 0) }
     }
 
-    var hasMonitorFilters: Bool { !monitorFilters.isEmpty || monitorSince != nil || monitorChartRange != nil || monitorFavoritesOnly || monitorFlaggedOnly }
+    var hasMonitorFilters: Bool {
+        !monitorFilters.isEmpty || monitorSince != nil || monitorChartRange != nil || monitorFavoritesOnly || monitorFlaggedOnly || !mapFilterKeys.isEmpty
+    }
 
     /// Saniyelik ve dakikalık geçmişe birlikte yazar.
     func recordTraffic(_ sample: TrafficSample) {
         traffic.append(sample)
         trafficMinutes.accumulate(sample, bucket: 60)
+        trafficHours.accumulate(sample, bucket: 3600)
         checkTrafficThresholds()
     }
 
@@ -206,6 +213,7 @@ extension AppModel {
         monitorFlaggedOnly = false
         monitorSince = nil
         monitorChartRange = nil
+        mapFilterKeys = []
     }
 
     /// Sol sütunun bir satırı: sürece, sunucuya ya da ülkeye göre toplanmış bağlantılar.
@@ -327,6 +335,7 @@ extension AppModel {
         processBytes.removeAll()
         traffic = TrafficHistory()
         trafficMinutes = TrafficHistory(capacity: trafficMinutes.capacity)
+        trafficHours = TrafficHistory(capacity: trafficHours.capacity)
         monitorChartRange = nil
         log.info(.monitor, "Connection list cleared")
     }

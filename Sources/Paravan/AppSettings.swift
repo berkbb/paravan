@@ -395,6 +395,8 @@ final class AppSettings {
         static let monitorTreeShape = "monitorTreeShape"
         static let monitorAutoSort = "monitorAutoSort"
         static let monitorRowMeter = "monitorRowMeter"
+        static let logNewestAtBottom = "logNewestAtBottom"
+        static let mapManualLocation = "mapManualLocation"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -435,7 +437,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -573,6 +575,10 @@ final class AppSettings {
     /// Ret süzgecinde ret sayısına, grafik seçiminde trafiğe göre geçici sıralama (süzgeç kalkınca eski sıralama döner).
     var monitorAutoSort: Bool { didSet { defaults.set(monitorAutoSort, forKey: Key.monitorAutoSort) } }
     var monitorRowMeter: RowMeterStyle { didSet { defaults.set(monitorRowMeter.rawValue, forKey: Key.monitorRowMeter) } }
+    /// Bağlantı günlüğünde en yeni satır altta mı (terminal gibi)?
+    var logNewestAtBottom: Bool { didSet { defaults.set(logNewestAtBottom, forKey: Key.logNewestAtBottom) } }
+    /// Haritada elle seçilen konum [enlem, boylam]; boşsa Konum Servisleri ya da bölge.
+    var mapManualLocation: [Double] { didSet { defaults.set(mapManualLocation, forKey: Key.mapManualLocation) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -705,6 +711,8 @@ final class AppSettings {
         monitorTreeShape = MonitorTreeShape(rawValue: defaults.string(forKey: Key.monitorTreeShape) ?? "") ?? .domain
         monitorAutoSort = defaults.object(forKey: Key.monitorAutoSort) as? Bool ?? true
         monitorRowMeter = RowMeterStyle(rawValue: defaults.string(forKey: Key.monitorRowMeter) ?? "") ?? .sentReceived
+        logNewestAtBottom = defaults.object(forKey: Key.logNewestAtBottom) as? Bool ?? false
+        mapManualLocation = (defaults.array(forKey: Key.mapManualLocation) as? [Double]).flatMap { $0.count == 2 ? $0 : nil } ?? []
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -817,6 +825,8 @@ final class AppSettings {
         monitorTreeShape = .domain
         monitorAutoSort = true
         monitorRowMeter = .sentReceived
+        logNewestAtBottom = false
+        mapManualLocation = []
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []
@@ -933,6 +943,11 @@ final class AppSettings {
     }
 
     /// Yalnızca saat (süzgeç çubuğundaki "14:32 sonrası").
+    /// Gün başlığı ("Salı, 10 Kasım 2026").
+    func day(_ value: Date) -> String {
+        value.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(locale))
+    }
+
     func time(_ value: Date) -> String {
         value.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
     }

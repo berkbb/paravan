@@ -98,6 +98,10 @@ extension AppModel {
 
     /// Haritanın merkezi: Konum Servisleri (izin varsa ve ayar açıksa) ya da bölge ayarının ülkesi.
     var homeCoordinate: Countries.Coordinate {
+        // Haritadan elle seçilen konum her şeyden önce gelir.
+        if settings.mapManualLocation.count == 2 {
+            return Countries.Coordinate(latitude: settings.mapManualLocation[0], longitude: settings.mapManualLocation[1])
+        }
         if settings.monitorAutoLocation, let located = locatedCoordinate { return located }
         let region = Locale.current.region?.identifier ?? "US"
         return Countries.coordinate(for: region) ?? Countries.Coordinate(latitude: 39, longitude: 35)

@@ -1390,3 +1390,16 @@
 "rowMeterBar" = "Bară și total";
 "monitorHideDomain" = "Ascunde %@ în monitor";
 "monitorHiddenRow" = "%ld conexiuni ascunse — arată";
+"chartFocusRange" = "Concentrează pe interval";
+"chartShowRates" = "Arată vitezele";
+"chartTotalsPage" = "pe această pagină";
+"chartTotalsSelection" = "în selecție";
+"logNewestAtBottomLabel" = "Cele mai noi jos";
+"logLoadOlder" = "Încarcă rândurile mai vechi (încă %ld)";
+"logHeaderDetail" = "%@ conexiuni între %@ și %@, %@ refuzate";
+"logFiltered" = "filtrate";
+"logCopyLine" = "Copiază rândul";
+"mapFilterPlaces" = "%ld locuri filtrează lista";
+"mapMultiSelectHint" = "Faceți ⌘-clic pe locuri pentru a vedea doar conexiunile lor.";
+"mapSetMyLocationHere" = "Setează locația mea aici";
+"mapResetMyLocation" = "Resetează locația mea";

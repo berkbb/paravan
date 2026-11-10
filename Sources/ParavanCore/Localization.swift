@@ -216,6 +216,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case mapFilterPlaces, mapMultiSelectHint, mapSetMyLocationHere, mapResetMyLocation
+    case logNewestAtBottomLabel, logLoadOlder, logHeaderDetail, logFiltered, logCopyLine
+    case chartFocusRange, chartShowRates, chartTotalsPage, chartTotalsSelection
     case monitorHideDomain, monitorHiddenRow
     case rowMeter, rowMeterSentReceived, rowMeterTotal, rowMeterBar
     case sortByDenied, monitorAutoSortLabel

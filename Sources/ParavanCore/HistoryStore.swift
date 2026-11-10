@@ -13,9 +13,14 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
     public var samples: [TrafficSample]
     /// Dakikalık trafik geçmişi (uzun süreli grafik).
     public var minuteSamples: [TrafficSample]
+    /// Saatlik trafik geçmişi (bir yıla kadar; eski dosyalarda yok).
+    public var hourSamples: [TrafficSample]
     public var processBytes: [String: [Int64]]
+    /// Saatlik geçmiş geçmiş günü sınırından bağımsız olarak bir yıl tutulur.
+    public static let hourHistoryDays = 366
 
-    public init(savedAt: Date = Date(), records: [ConnectionRecord], samples: [TrafficSample], minuteSamples: [TrafficSample] = [], processBytes: [String: [Int64]] = [:]) {
+    public init(savedAt: Date = Date(), records: [ConnectionRecord], samples: [TrafficSample], minuteSamples: [TrafficSample] = [], hourSamples: [TrafficSample] = [], processBytes: [String: [Int64]] = [:]) {
+        self.hourSamples = hourSamples
         version = Self.currentVersion
         self.savedAt = PreciseDate.rounded(savedAt)
         self.records = records
@@ -24,7 +29,7 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         self.processBytes = processBytes
     }
 
-    private enum CodingKeys: String, CodingKey { case version, savedAt, records, samples, minuteSamples, processBytes }
+    private enum CodingKeys: String, CodingKey { case version, savedAt, records, samples, minuteSamples, hourSamples, processBytes }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -33,6 +38,7 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         records = try container.decodeIfPresent([ConnectionRecord].self, forKey: .records) ?? []
         samples = try container.decodeIfPresent([TrafficSample].self, forKey: .samples) ?? []
         minuteSamples = try container.decodeIfPresent([TrafficSample].self, forKey: .minuteSamples) ?? []
+        hourSamples = try container.decodeIfPresent([TrafficSample].self, forKey: .hourSamples) ?? []
         processBytes = try container.decodeIfPresent([String: [Int64]].self, forKey: .processBytes) ?? [:]
     }
 
@@ -51,6 +57,8 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         snapshot.records = kept
         snapshot.samples = samples.filter { $0.date >= cutoff }
         snapshot.minuteSamples = minuteSamples.filter { $0.date >= cutoff }
+        let hourCutoff = now.addingTimeInterval(-Double(Self.hourHistoryDays) * 24 * 3600)
+        snapshot.hourSamples = hourSamples.filter { $0.date >= hourCutoff }
         return snapshot
     }
 }

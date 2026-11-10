@@ -1027,6 +1027,36 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.geoSummary.processCount == 2)
     }
 
+    @Test func hourlyHistoryLogDaysMapFilterAndManualLocation() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let now = Date()
+        model.recordTraffic(TrafficSample(date: now, bytesIn: 100, bytesOut: 50))
+        model.recordTraffic(TrafficSample(date: now.addingTimeInterval(1), bytesIn: 10, bytesOut: 5))
+        #expect(model.trafficHours.samples.count == 1 && model.trafficHours.samples.first?.bytesIn == 110)
+        // Saatlik geçmiş geçmiş günü sınırından bağımsız olarak saklanır; eski dosyalar dakikalıktan türetilir.
+        let old = HistorySnapshot(records: [], samples: [], minuteSamples: [], hourSamples: [TrafficSample(date: now.addingTimeInterval(-200 * 86_400), bytesIn: 1, bytesOut: 1)])
+        #expect(old.bounded(days: 3, limit: 10).hourSamples.count == 1)
+        #expect(AppModel.hourly([TrafficSample(date: now, bytesIn: 1, bytesOut: 0), TrafficSample(date: now.addingTimeInterval(60), bytesIn: 2, bytesOut: 0)]).count <= 2)
+        // Günlük günlere bölünür; en yeni altta seçeneği sırayı çevirir.
+        let today = sampleRecord("A", started: now)
+        let yesterday = sampleRecord("B", started: now.addingTimeInterval(-86_400))
+        let days = ConnectionLogDays.group([yesterday, today], newestAtBottom: false)
+        #expect(days.count == 2 && days[0].records.first?.id == today.id)
+        #expect(ConnectionLogDays.group([today, yesterday], newestAtBottom: true).first?.records.first?.id == yesterday.id)
+        // Elle konum haritanın merkezi olur.
+        model.settings.mapManualLocation = [41.0, 29.0]
+        #expect(model.homeCoordinate.latitude == 41.0 && model.homeCoordinate.longitude == 29.0)
+        model.mapFilterKeys = ["nowhere"]
+        model.connections.upsert(today)
+        #expect(model.visibleConnections.isEmpty && model.visibleConnections(applyingMapFilter: false).count == 1)
+        model.resetMonitorFilters()
+        #expect(model.mapFilterKeys.isEmpty)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {
