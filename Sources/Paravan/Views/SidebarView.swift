@@ -10,6 +10,10 @@ struct SidebarView: View {
     @State private var showNewProfile = false
     @State private var renamingProfile: Profile?
     @State private var renameText = ""
+    @State private var showNewFolder = false
+    @State private var newFolderName = ""
+    @State private var renamingFolder: RuleFolder?
+    @State private var deletingFolder: RuleFolder?
 
     var body: some View {
         @Bindable var model = model
@@ -38,6 +42,35 @@ struct SidebarView: View {
                 renamingProfile = nil
             }
             Button(settings.t(.buttonCancel), role: .cancel) { renamingProfile = nil }
+        }
+        .alert(settings.t(.folderNew), isPresented: $showNewFolder) {
+            TextField(settings.t(.profileNameField), text: $newFolderName)
+            Button(settings.t(.buttonAdd)) {
+                model.addFolder(named: newFolderName)
+                newFolderName = ""
+            }
+            .disabled(newFolderName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(settings.t(.buttonCancel), role: .cancel) { newFolderName = "" }
+        } message: {
+            Text(settings.t(.folderNewMessage))
+        }
+        .alert(settings.t(.folderRename), isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } }), presenting: renamingFolder) { folder in
+            TextField(settings.t(.profileNameField), text: $renameText)
+            Button(settings.t(.buttonRename)) {
+                model.renameFolder(folder.id, to: renameText)
+                renamingFolder = nil
+            }
+            Button(settings.t(.buttonCancel), role: .cancel) { renamingFolder = nil }
+        }
+        .confirmationDialog(
+            settings.t(.folderDeleteTitle, deletingFolder?.name ?? ""),
+            isPresented: Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } }), presenting: deletingFolder
+        ) { folder in
+            Button(settings.t(.folderDeleteKeepRules)) { model.removeFolder(folder.id, deleteRules: false) }
+            Button(settings.t(.folderDeleteWithRules, model.folderRuleIDs(folder.id).count), role: .destructive) { model.removeFolder(folder.id, deleteRules: true) }
+            Button(settings.t(.buttonCancel), role: .cancel) {}
+        } message: { _ in
+            Text(settings.t(.folderDeleteMessage))
         }
     }
 
@@ -97,6 +130,55 @@ struct SidebarView: View {
                     .help(settings.t(.profileNew))
                     .accessibilityLabel(settings.t(.profileNew))
                     .accessibilityIdentifier("paravan.sidebar.newProfile")
+                }
+            }
+
+            Section {
+                ForEach(model.folders) { folder in
+                    HStack {
+                        Toggle(isOn: Binding(get: { model.folderEnabledState(folder.id) ?? false }, set: { model.setFolderEnabled($0, folder.id) })) {
+                            EmptyView()
+                        }
+                        .toggleStyle(.checkbox)
+                        .disabled(model.folderRuleIDs(folder.id).isEmpty)
+                        .help(settings.t(.folderEnableHelp))
+                        .accessibilityLabel(settings.t(.folderEnableHelp))
+                        Label(folder.name, systemImage: "folder")
+                    }
+                    .badge(model.folderRuleIDs(folder.id).count)
+                    .tag(SidebarSection.folder(folder.id))
+                    // Kurallar listesinden sürüklenen kurallar bu gruba taşınır.
+                    .dropDestination(for: String.self) { items, _ in
+                        let ids = Set(items.flatMap { $0.split(separator: ",") }.compactMap { UUID(uuidString: String($0)) })
+                        guard !ids.isEmpty else { return false }
+                        model.setFolder(folder.id, for: ids)
+                        return true
+                    }
+                    .contextMenu {
+                        Button(settings.t(.folderRename)) {
+                            renameText = folder.name
+                            renamingFolder = folder
+                        }
+                        Button(settings.t(.folderDelete), role: .destructive) { deletingFolder = folder }
+                    }
+                }
+                if model.folders.isEmpty {
+                    Text(settings.t(.sidebarNoFolders))
+                        .foregroundStyle(.secondary)
+                        .font(.callout)
+                }
+            } header: {
+                HStack {
+                    Text(settings.t(.sidebarFolders))
+                    Spacer()
+                    Button {
+                        showNewFolder = true
+                    } label: {
+                        Image(systemName: "plus").font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(settings.t(.folderNew))
+                    .accessibilityLabel(settings.t(.folderNew))
                 }
             }
 

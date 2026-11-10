@@ -29,6 +29,7 @@ extension AppModel {
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
+        case .folder(let id): scoped = rules.filter { $0.folderID == id }
         case .adBlocker: scoped = rules.filter { $0.origin == .blocklist }
         case .monitor, .suggestions, .overview, .networks: scoped = []
         }
@@ -198,6 +199,7 @@ extension AppModel {
         guard requireEditing() else { return }
         var rule = Rule(process: process ?? .anyProcess, action: .allow)
         if case .profile(let id) = selectedSection { rule.profileID = id }
+        if case .folder(let id) = selectedSection { rule.folderID = id }
         editingRule = rule
         isNewRule = true
     }
@@ -447,7 +449,7 @@ extension AppModel {
                     actionTitle: t(.restoreBackupAction), action: { [weak self] in self?.restore(imported) }, isDestructive: true
                 )
             } else {
-                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, skipped: 0)
+                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, folders: imported.folders, skipped: 0)
             }
         } catch {
             showError(t(.errorImportFailed), detail: error.localizedDescription)
@@ -489,6 +491,7 @@ extension AppModel {
         let report = RuleOperations.merge(pending.rules, into: &merged, approved: !settings.markNewRulesUnapproved, strategy: strategy)
         rules = merged
         for profile in pending.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
+        for folder in pending.folders where !folders.contains(where: { $0.id == folder.id }) { folders.append(folder) }
         documentChanged()
         showToast(t(.toastImportReport, report.added, report.replaced, report.removed) + (pending.skipped > 0 ? " · " + t(.toastImportSkippedOnly, pending.skipped) : ""))
         log.info(.rules, "Imported rules (\(strategy.rawValue)): \(report.added) added, \(report.replaced) replaced, \(report.removed) removed, \(pending.skipped) not converted")
@@ -522,6 +525,7 @@ extension AppModel {
         rules = imported.rules
         profiles = imported.profiles
         blocklists = imported.blocklists
+        folders = imported.folders
         activeProfileID = imported.activeProfileID
         profileSwitching = imported.profileSwitching
         FactoryRules.ensure(in: &rules)

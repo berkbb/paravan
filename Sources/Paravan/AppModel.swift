@@ -74,6 +74,10 @@ final class AppModel {
     var monitorFlaggedOnly = false
     var profiles: [Profile] = []
     var blocklists: [Blocklist] = []
+    /// Yerel kural grupları.
+    var folders: [RuleFolder] = []
+    /// Seçili kurallarla yeni grup adı sorulurken taşınacak kurallar.
+    var newFolderRuleIDs: Set<UUID>?
     var activeProfileID: UUID?
     /// Süresi dolan geçici kurallar (Öneriler'de kalıcı yapılabilir).
     var expiredRules: [Rule] = []
@@ -277,6 +281,7 @@ final class AppModel {
             rules = document.rules
             profiles = document.profiles
             blocklists = document.blocklists
+            folders = document.folders
             activeProfileID = document.activeProfileID
             profileSwitching = document.profileSwitching
             expiredRules = document.expiredRules
@@ -293,7 +298,7 @@ final class AppModel {
     }
 
     var document: RuleDocument {
-        RuleDocument(rules: rules, profiles: profiles, blocklists: blocklists, activeProfileID: activeProfileID, profileSwitching: profileSwitching, expiredRules: expiredRules)
+        RuleDocument(rules: rules, profiles: profiles, blocklists: blocklists, activeProfileID: activeProfileID, profileSwitching: profileSwitching, expiredRules: expiredRules, folders: folders)
     }
 
     /// Değişiklikler kısa bir gecikmeyle tek seferde yazılır; uzantıya da yeni yapılandırma gönderilir.
@@ -418,6 +423,7 @@ final class AppModel {
         rules = restored.rules
         profiles = restored.profiles
         blocklists = restored.blocklists
+        folders = restored.folders
         activeProfileID = restored.activeProfileID
         lockRestoreNotice = true
         log.warning(.rules, "The rule file was changed outside Paravan while editing was locked; the protected rules were restored")

@@ -180,6 +180,7 @@ struct RuleInspectorView: View {
         case .networks: .networksDescription
         case .overview: .navOverview
         case .profile: .scopeProfileDescription
+        case .folder: .scopeFolderDescription
         case .blocklist, .adBlocker: .scopeBlocklistDescription
         }
     }

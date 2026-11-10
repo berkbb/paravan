@@ -879,6 +879,39 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rowRuleState(pending) == .pending)
     }
 
+    @Test func localRuleGroupsMoveToggleAndDelete() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let first = Rule(process: .anyProcess, action: .deny, remote: .domain("a.example"))
+        let second = Rule(process: .anyProcess, action: .deny, remote: .domain("b.example"))
+        model.rules += [first, second]
+        model.addFolder(named: "  Work  ", with: [first.id])
+        let group = try #require(model.folders.first)
+        #expect(group.name == "Work" && model.selectedSection == .folder(group.id))
+        #expect(model.visibleRules.map(\.id) == [first.id])
+        model.setFolder(group.id, for: [second.id])
+        #expect(model.folderRuleIDs(group.id) == [first.id, second.id])
+        // Birlikte kapatma ve açma; karışık durum nil.
+        model.setFolderEnabled(false, group.id)
+        #expect(model.folderEnabledState(group.id) == false)
+        model.setEnabled(true, for: [first.id])
+        #expect(model.folderEnabledState(group.id) == nil)
+        // Belge gidiş-dönüşü grupları ve üyelikleri korur.
+        let decoded = try RuleDocument.decode(model.document.encoded())
+        #expect(decoded.folders == model.folders && decoded.rules.filter { $0.folderID == group.id }.count == 2)
+        // Kuralları koruyarak silme: grupsuz kalırlar; silerek silme: kurallar gider.
+        model.removeFolder(group.id, deleteRules: false)
+        #expect(model.folders.isEmpty && model.rules.contains { $0.id == first.id && $0.folderID == nil })
+        #expect(model.selectedSection == .allRules)
+        model.addFolder(named: "Games", with: [first.id, second.id])
+        let games = try #require(model.folders.first)
+        model.removeFolder(games.id, deleteRules: true)
+        #expect(!model.rules.contains { $0.id == first.id || $0.id == second.id })
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

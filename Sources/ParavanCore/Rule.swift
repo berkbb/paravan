@@ -424,6 +424,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var profileID: UUID?
     /// Engel listesi / kural grubu kimliği (`RuleOrigin.blocklist`).
     public var groupID: UUID?
+    /// Kullanıcının yerel kural grubu (`RuleFolder`); nil ise grupsuz. Gruplar yalnızca düzen içindir, eşleşmeyi etkilemez.
+    public var folderID: UUID?
     public var origin: RuleOrigin
     public var createdAt: Date
     public var lastUsedAt: Date?
@@ -548,7 +550,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
-        case via, user, identityLevel, modifiedAt, notifyOn, soundName, extraRemotes
+        case via, user, identityLevel, modifiedAt, notifyOn, soundName, extraRemotes, folderID
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -583,6 +585,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         notifyOn = try container.decodeIfPresent(RuleAction.self, forKey: .notifyOn)
         soundName = try container.decodeIfPresent(String.self, forKey: .soundName)
         extraRemotes = try container.decodeIfPresent([RemoteSpec].self, forKey: .extraRemotes).flatMap { $0.isEmpty ? nil : $0 }
+        folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
     }
 }
 

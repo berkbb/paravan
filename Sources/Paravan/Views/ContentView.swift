@@ -7,6 +7,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @State private var selectionFolderName = ""
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -60,6 +61,18 @@ struct ContentView: View {
         .animation(.spring(duration: 0.35), value: model.toast)
         .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
+        .alert(settings.t(.folderNew), isPresented: Binding(get: { model.newFolderRuleIDs != nil }, set: { if !$0 { model.newFolderRuleIDs = nil } })) {
+            TextField(settings.t(.profileNameField), text: $selectionFolderName)
+            Button(settings.t(.buttonAdd)) {
+                model.addFolder(named: selectionFolderName, with: model.newFolderRuleIDs ?? [])
+                selectionFolderName = ""
+                model.newFolderRuleIDs = nil
+            }
+            .disabled(selectionFolderName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(settings.t(.buttonCancel), role: .cancel) { selectionFolderName = "" }
+        } message: {
+            Text(settings.t(.folderNewMessage))
+        }
         .sheet(isPresented: $model.showSetupWizard) { SetupWizardView() }
         .sheet(isPresented: $model.presentUninstall) { UninstallSheet() }
         .sheet(isPresented: Binding(get: { model.bulkEditIDs != nil }, set: { if !$0 { model.bulkEditIDs = nil } })) {

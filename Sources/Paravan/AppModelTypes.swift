@@ -13,6 +13,8 @@ enum SidebarSection: Hashable, Identifiable {
     case monitor
     case profile(UUID)
     case blocklist(UUID)
+    /// Yerel kural grubu.
+    case folder(UUID)
 
     var id: String {
         switch self {
@@ -32,6 +34,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .adBlocker: "adBlocker"
         case .monitor: "monitor"
         case .profile(let id): "profile:" + id.uuidString
+        case .folder(let id): "folder:" + id.uuidString
         case .blocklist(let id): "blocklist:" + id.uuidString
         }
     }
@@ -82,6 +85,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .monitor: .navMonitor
         case .profile: .sidebarProfiles
         case .blocklist: .sidebarBlocklists
+        case .folder: .sidebarFolders
         }
     }
 
@@ -104,6 +108,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .monitor: "waveform.path.ecg.rectangle.fill"
         case .profile: "person.crop.circle"
         case .blocklist: "shield.lefthalf.filled"
+        case .folder: "folder"
         }
     }
 
@@ -335,6 +340,7 @@ struct BulkRuleChange: Equatable {
 struct PendingImport: Equatable {
     var rules: [Rule]
     var profiles: [Profile]
+    var folders: [RuleFolder] = []
     var skipped: Int
 }
 

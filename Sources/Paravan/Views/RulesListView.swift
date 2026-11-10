@@ -82,6 +82,7 @@ struct RulesListView: View {
                 RuleRow(rule: rule, showsProcess: true)
                     .tag(rule.id)
                     .contextMenu { contextMenu(for: rule) }
+                    .draggable(dragPayload(for: rule))
             }
         }
         .listStyle(.inset)
@@ -152,6 +153,7 @@ struct RulesListView: View {
                         RuleRow(rule: rule)
                             .tag(rule.id)
                             .contextMenu { contextMenu(for: rule) }
+                            .draggable(dragPayload(for: rule))
                     }
                 } header: {
                     ProcessHeader(process: group.process, count: group.rules.count)
@@ -175,6 +177,12 @@ struct RulesListView: View {
         }
         .onDeleteCommand { model.requestDelete(model.selectedRuleIDs) }
         .accessibilityIdentifier("paravan.rules.list")
+    }
+
+    /// Sürüklenen kural kimlikleri (seçiliyse bütün seçim), virgülle; kenar çubuğundaki gruba bırakılır.
+    private func dragPayload(for rule: Rule) -> String {
+        let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
+        return ids.map(\.uuidString).sorted().joined(separator: ",")
     }
 
     @ViewBuilder
@@ -206,6 +214,15 @@ struct RulesListView: View {
         if rule.lifetime.isTemporary {
             Button(settings.t(.ruleMakePermanent)) { model.makePermanent(ids) }
         }
+        Menu(settings.t(.ruleFolderMenu)) {
+            Button(settings.t(.folderNone)) { model.setFolder(nil, for: ids) }
+            ForEach(model.folders) { folder in
+                Button(folder.name) { model.setFolder(folder.id, for: ids) }
+            }
+            Divider()
+            Button(settings.t(.folderNewWithSelection)) { model.newFolderRuleIDs = ids }
+        }
+        .disabled(rule.isLocked)
         Menu(settings.t(.ruleProfileMenu)) {
             Button(settings.t(.profileNone)) { model.setProfile(nil, for: ids) }
             ForEach(model.profiles) { profile in

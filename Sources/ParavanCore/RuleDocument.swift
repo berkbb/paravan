@@ -20,11 +20,14 @@ public struct RuleDocument: Codable, Equatable, Sendable {
     /// Süresi dolan geçici kurallar (öneri olarak; kalıcı yapılabilir). En çok `expiredLimit`.
     public var expiredRules: [Rule]
     public static let expiredLimit = 100
+    /// Kullanıcının yerel kural grupları (eski belgelerde yok: boş).
+    public var folders: [RuleFolder]
 
     public init(
         rules: [Rule] = [], profiles: [Profile] = [], blocklists: [Blocklist] = [], activeProfileID: UUID? = nil,
-        profileSwitching: ProfileSwitching = ProfileSwitching(), expiredRules: [Rule] = [], exportedAt: Date = Date()
+        profileSwitching: ProfileSwitching = ProfileSwitching(), expiredRules: [Rule] = [], folders: [RuleFolder] = [], exportedAt: Date = Date()
     ) {
+        self.folders = folders
         version = Self.currentVersion
         self.exportedAt = exportedAt
         self.rules = rules
@@ -35,7 +38,7 @@ public struct RuleDocument: Codable, Equatable, Sendable {
         self.expiredRules = expiredRules
     }
 
-    private enum CodingKeys: String, CodingKey { case version, exportedAt, rules, profiles, blocklists, activeProfileID, profileSwitching, expiredRules }
+    private enum CodingKeys: String, CodingKey { case version, exportedAt, rules, profiles, blocklists, activeProfileID, profileSwitching, expiredRules, folders }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -47,6 +50,7 @@ public struct RuleDocument: Codable, Equatable, Sendable {
         activeProfileID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
         profileSwitching = try container.decodeIfPresent(ProfileSwitching.self, forKey: .profileSwitching) ?? ProfileSwitching()
         expiredRules = try container.decodeIfPresent([Rule].self, forKey: .expiredRules) ?? []
+        folders = try container.decodeIfPresent([RuleFolder].self, forKey: .folders) ?? []
     }
 
     public static func encoder() -> JSONEncoder {
@@ -332,5 +336,28 @@ public enum PreciseDate {
         let text = try container.decode(String.self)
         if let date = fractional.date(from: text) ?? plain.date(from: text) { return date }
         throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid date: \(text)")
+    }
+}
+
+/// Kullanıcının kurallarını düzenlediği yerel grup ("İş", "Oyunlar"). Kurallar `Rule.folderID` ile bağlanır; grup
+/// açılıp kapatılınca üyelerinin hepsi birlikte açılır ya da kapanır.
+public struct RuleFolder: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var createdAt: Date
+
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.createdAt = PreciseDate.rounded(createdAt)
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, createdAt }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 }
