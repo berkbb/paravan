@@ -201,7 +201,7 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(AppSettings(defaults: defaults.defaults, bundle: .main).signatureChangeResponse == .report)
     }
 
-    @Test func historyIsRestoredAcrossLaunches() throws {
+    @Test func historyIsRestoredAcrossLaunches() async throws {
         let keys = InMemoryHistoryKeyProvider()
         let (model, defaults, folder) = try makeFeatureModel(keys: keys)
         defer {
@@ -217,7 +217,7 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.saveHistoryNow()
         let (reopened, defaults2, _) = try makeFeatureModel(keys: keys, folder: folder)
         defer { defaults2.remove() }
-        reopened.loadHistory()
+        await reopened.loadHistory().value
         #expect(reopened.connections.records.count == 2)
         #expect(reopened.connections.records.allSatisfy { !$0.isOpen })
         #expect(reopened.connections.records.first { $0.id == closed.id }?.bytesIn == 5_000)
@@ -227,7 +227,7 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         let (third, defaults3, _) = try makeFeatureModel(keys: keys, folder: folder)
         defer { defaults3.remove() }
         third.settings.monitorPersistHistory = true
-        third.loadHistory()
+        await third.loadHistory().value
         #expect(third.connections.records.isEmpty)
     }
 

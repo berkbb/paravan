@@ -8,33 +8,48 @@ extension AppModel {
     /// Saklama sınırı: izleyici kapasitesi ile ayardaki gün sayısı.
     var historyRecordLimit: Int { min(settings.monitorCapacity, 50_000) }
 
-    /// Açılışta şifreli geçmiş okunur; çözülemezse (anahtar yok, bozuk dosya) boş başlanır ve günlüğe yazılır.
-    func loadHistory() {
-        guard settings.monitorPersistHistory else { return }
-        do {
-            guard let snapshot = try historyStore.load() else { return }
-            let bounded = snapshot.bounded(days: settings.monitorHistoryDays, limit: historyRecordLimit)
-            // Bu açılışta gelen kayıtlar varsa (ör. uzantı erken bağlandı) onlar sonda kalır ve korunur.
-            connections = ConnectionLog(records: bounded.records + connections.records, capacity: settings.monitorCapacity)
-            var history = TrafficHistory(capacity: traffic.capacity)
-            for sample in bounded.samples.suffix(traffic.capacity) + traffic.samples { history.append(sample) }
-            traffic = history
-            var minutes = TrafficHistory(capacity: trafficMinutes.capacity)
-            for sample in bounded.minuteSamples + trafficMinutes.samples { minutes.append(sample) }
-            trafficMinutes = minutes
-            var hours = TrafficHistory(capacity: trafficHours.capacity)
-            // Eski dosyalarda saatlik geçmiş yok: dakikalıktan türetilir.
-            let savedHours = bounded.hourSamples.isEmpty ? Self.hourly(bounded.minuteSamples) : bounded.hourSamples
-            for sample in savedHours + trafficHours.samples { hours.append(sample) }
-            trafficHours = hours
-            for (key, pair) in bounded.processBytes where pair.count == 2 {
-                let current = processBytes[key] ?? (0, 0)
-                processBytes[key] = (current.bytesIn + pair[0], current.bytesOut + pair[1])
+    /// Açılışta şifreli geçmiş arka planda okunur; çözülemezse (anahtar yok, bozuk dosya) boş başlanır ve günlüğe
+    /// yazılır. Ana iş parçacığında yapılmaz: Anahtar Zinciri anahtara erişim sorarsa (imza değişince sorar) uygulama
+    /// yanıtı beklerken donuyordu; artık açılış sürer, geçmiş yanıt gelince eklenir.
+    @discardableResult
+    func loadHistory() -> Task<Void, Never> {
+        guard settings.monitorPersistHistory else { return Task {} }
+        let store = historyStore
+        let days = settings.monitorHistoryDays, limit = historyRecordLimit
+        return Task.detached(priority: .userInitiated) { [weak self] in
+            let outcome: Result<HistorySnapshot?, any Error>
+            do { outcome = .success(try store.load()) } catch { outcome = .failure(error) }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                switch outcome {
+                case .success(let snapshot?): self.applyHistory(snapshot.bounded(days: days, limit: limit))
+                case .success(nil): break
+                case .failure(let error): self.log.warning(.monitor, "Saved traffic history could not be read; starting empty", detail: String(describing: error))
+                }
             }
-            log.info(.monitor, "Restored \(bounded.records.count) connections from the saved history")
-        } catch {
-            log.warning(.monitor, "Saved traffic history could not be read; starting empty", detail: String(describing: error))
         }
+    }
+
+    /// Okunan geçmişi bu açılışta birikenlerle birleştirir.
+    func applyHistory(_ bounded: HistorySnapshot) {
+        // Bu açılışta gelen kayıtlar varsa (ör. uzantı erken bağlandı) onlar sonda kalır ve korunur.
+        connections = ConnectionLog(records: bounded.records + connections.records, capacity: settings.monitorCapacity)
+        var history = TrafficHistory(capacity: traffic.capacity)
+        for sample in bounded.samples.suffix(traffic.capacity) + traffic.samples { history.append(sample) }
+        traffic = history
+        var minutes = TrafficHistory(capacity: trafficMinutes.capacity)
+        for sample in bounded.minuteSamples + trafficMinutes.samples { minutes.append(sample) }
+        trafficMinutes = minutes
+        var hours = TrafficHistory(capacity: trafficHours.capacity)
+        // Eski dosyalarda saatlik geçmiş yok: dakikalıktan türetilir.
+        let savedHours = bounded.hourSamples.isEmpty ? Self.hourly(bounded.minuteSamples) : bounded.hourSamples
+        for sample in savedHours + trafficHours.samples { hours.append(sample) }
+        trafficHours = hours
+        for (key, pair) in bounded.processBytes where pair.count == 2 {
+            let current = processBytes[key] ?? (0, 0)
+            processBytes[key] = (current.bytesIn + pair[0], current.bytesOut + pair[1])
+        }
+        log.info(.monitor, "Restored \(bounded.records.count) connections from the saved history")
     }
 
     var historySnapshot: HistorySnapshot {
