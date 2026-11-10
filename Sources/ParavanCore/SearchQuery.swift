@@ -10,7 +10,7 @@ public struct SearchQuery: Equatable, Sendable {
         public var value: String
     }
 
-    public static let scopes: Set<String> = ["app", "host", "ip", "port", "country", "path", "bundle", "notes", "via", "user", "service", "org", "iface", "category"]
+    public static let scopes: Set<String> = ["app", "host", "ip", "port", "country", "path", "bundle", "notes", "via", "user", "service", "org", "iface", "category", "proto"]
 
     public let terms: [Term]
 

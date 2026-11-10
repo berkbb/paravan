@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case monitorNewRule, monitorCopyName, monitorCopyPath, monitorRemoveFromList, monitorAllowedOnly, monitorFilterBy
     case menuExportSelectedRules, menuShowDisabledRules, inspectorModified, ruleNotifyScope, ruleNotifyBoth, ruleNotifyAllowed, ruleNotifyDenied, ruleSound, ruleSoundDefault, ruleSoundPreview, soundRulesOption, soundRulesOptionNote
     case inspectorParent, parentProcessFormat, captureAction, captureHelp, captureStarted, captureFailed
     case alertNotePrompt, alertDisableIdentityCheck, alertDisableIdentityCheckHelp

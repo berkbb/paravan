@@ -404,6 +404,8 @@ struct ChartMonitorView: View {
 struct ConnectionLogView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    /// Seçilen satır izleyicinin denetleyicisinde gösterilir.
+    var selection: Binding<ConnectionRecord.ID?> = .constant(nil)
 
     var body: some View {
         let records = model.groupedConnections
@@ -416,7 +418,7 @@ struct ConnectionLogView: View {
             .padding(.vertical, 6)
             Divider()
             ScrollViewReader { proxy in
-                List(records) { record in
+                List(records, selection: selection) { record in
                     line(record).id(record.id)
                         .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
                         .contextMenu { menu(record) }

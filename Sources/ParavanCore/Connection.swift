@@ -344,6 +344,9 @@ public struct ConnectionLog: Sendable, Equatable {
 
     public mutating func removeAll() { records.removeAll() }
 
+    /// Tek kaydı listeden çıkarır (izleyicide "Listeden Kaldır").
+    public mutating func remove(id: UUID) { records.removeAll { $0.id == id } }
+
     /// Son `limit` farklı süreç (en yeni önce) — durum menüsündeki "Son Ağ Etkinliği".
     public func recentProcesses(limit: Int = 5, now: Date = Date()) -> [ProcessIdentity] {
         var seen: Set<String> = []

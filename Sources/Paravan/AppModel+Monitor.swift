@@ -163,6 +163,7 @@ extension AppModel {
                 "user": [record.user ?? ""],
                 "service": [serviceName(for: record) ?? ""],
                 "category": [serviceCategory(for: record).map { $0.rawValue + " " + categoryTitle($0) } ?? ""],
+                "proto": [record.ipProtocol.shortName],
                 "org": [organization(for: record.remoteAddress).map { $0.label } ?? ""],
                 "iface": [routeTable.interface(for: record.remoteAddress) ?? "", interfaceTitle(for: record.remoteAddress) ?? ""],
             ])

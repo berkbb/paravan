@@ -1210,3 +1210,9 @@
 "ruleSoundPreview" = "Sesi çal";
 "soundRulesOption" = "Kuralların seslerini çal";
 "soundRulesOptionNote" = "Ses çalan tüm kuralların seslerini tek seferde açar ya da kapatır.";
+"monitorNewRule" = "Yeni Kural…";
+"monitorCopyName" = "Adı Kopyala";
+"monitorCopyPath" = "Yolu Kopyala";
+"monitorRemoveFromList" = "Listeden Kaldır";
+"monitorAllowedOnly" = "Yalnızca İzin Verilenleri Göster";
+"monitorFilterBy" = "%@ ile süz";

@@ -1210,3 +1210,9 @@
 "ruleSoundPreview" = "Play the sound";
 "soundRulesOption" = "Play sounds of rules";
 "soundRulesOptionNote" = "Turns the sounds of all rules that play one on or off at once.";
+"monitorNewRule" = "New Rule…";
+"monitorCopyName" = "Copy Name";
+"monitorCopyPath" = "Copy Path";
+"monitorRemoveFromList" = "Remove from List";
+"monitorAllowedOnly" = "Show Allowed Only";
+"monitorFilterBy" = "Filter by %@";

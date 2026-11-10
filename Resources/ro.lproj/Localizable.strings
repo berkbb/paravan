@@ -1210,3 +1210,9 @@
 "ruleSoundPreview" = "Redă sunetul";
 "soundRulesOption" = "Redă sunetele regulilor";
 "soundRulesOptionNote" = "Activează sau dezactivează dintr-odată sunetele tuturor regulilor care redau unul.";
+"monitorNewRule" = "Regulă nouă…";
+"monitorCopyName" = "Copiază numele";
+"monitorCopyPath" = "Copiază calea";
+"monitorRemoveFromList" = "Elimină din listă";
+"monitorAllowedOnly" = "Afișează doar cele permise";
+"monitorFilterBy" = "Filtrează după %@";

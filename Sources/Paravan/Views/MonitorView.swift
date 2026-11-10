@@ -28,7 +28,7 @@ struct MonitorView: View {
                         case .listening: ListeningSocketsView()
                         case .devices: LocalDevicesView()
                         case .flows: ExportedFlowsView()
-                        case .log: ConnectionLogView()
+                        case .log: ConnectionLogView(selection: $selectedRecord)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -82,7 +82,8 @@ struct MonitorView: View {
                 } label: {
                     Label(settings.t(.toolbarInspector), systemImage: "sidebar.right")
                 }
-                .help(settings.t(.toolbarInspector))
+                .keyboardShortcut("i", modifiers: .command)
+                .help(settings.t(.toolbarInspector) + " (⌘I)")
             }
         }
         .alert(
@@ -212,13 +213,23 @@ struct MonitorView: View {
                     if record.via != nil || record.user != nil {
                         Button(settings.t(.monitorRuleForHelper)) { model.beginHelperRule(from: record) }
                     }
+                    Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
+                    Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }
+                    Button(settings.t(.monitorNewRule)) { model.beginNewRule(for: record.process) }
+                    Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
                     Divider()
                     Button(settings.t(.monitorCopyEndpoint)) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), forType: .string)
                     }
+                    Button(settings.t(.monitorCopyName)) { model.copyToPasteboard(model.processName(record.process)) }
                     if !record.process.path.isEmpty {
+                        Button(settings.t(.monitorCopyPath)) { model.copyToPasteboard(record.process.path) }
                         Button(settings.t(.buttonShowInFinder)) { model.revealProcess(record.process) }
+                    }
+                    Button(settings.t(.monitorRemoveFromList), role: .destructive) {
+                        model.connections.remove(id: record.id)
+                        if selectedRecord == record.id { selectedRecord = nil }
                     }
                     Divider()
                     Toggle(settings.t(.monitorFavoriteProcess), isOn: Binding(get: { model.isFavorite(process: record.process) }, set: { _ in model.toggleFavorite(AppModel.favoriteKey(process: record.process)) }))
@@ -362,16 +373,16 @@ struct MonitorSummaryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 row(settings.t(.columnState), settings.t(record.outcome == .denied ? .stateDenied : record.outcome == .pending ? .statePending : record.isOpen ? .stateOpen : .stateClosed))
                 row(settings.t(.inspectorDirection), settings.t(record.direction == .outgoing ? .directionOutgoing : record.direction == .incoming ? .directionIncoming : .directionAny))
-                if let host = record.remoteHost { row(settings.t(.inspectorHostname), host) }
-                row(settings.t(.inspectorAddress), record.remoteAddress)
+                if let host = record.remoteHost { filterRow(settings.t(.inspectorHostname), host, query: "host:" + host) }
+                filterRow(settings.t(.inspectorAddress), record.remoteAddress, query: "ip:" + record.remoteAddress)
                 if let kind = model.addressKindText(for: record.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }
-                if let code = model.countryCode(for: record.remoteAddress) { row(settings.t(.inspectorCountry), Countries.flag(code) + " " + model.countryName(code)) }
+                if let code = model.countryCode(for: record.remoteAddress) { filterRow(settings.t(.inspectorCountry), Countries.flag(code) + " " + model.countryName(code), query: "country:" + code) }
                 if let place = model.place(for: record.remoteAddress), !place.city.isEmpty {
                     row(settings.t(.inspectorCity), place.region.isEmpty ? place.city : place.city + ", " + place.region)
                 }
                 if let organization = model.organization(for: record.remoteAddress) { row(settings.t(.inspectorOrganization), organization.label) }
                 if record.remoteHost == nil, let name = model.reverseName(for: record.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
-                row(settings.t(.columnPort), record.remotePort.map(String.init) ?? "–")
+                if let port = record.remotePort { filterRow(settings.t(.columnPort), String(port), query: "port:" + String(port)) } else { row(settings.t(.columnPort), "–") }
                 if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
                 if let category = model.serviceCategory(for: record) { row(settings.t(.inspectorCategory), model.categoryTitle(category)) }
                 if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
@@ -383,7 +394,7 @@ struct MonitorSummaryView: View {
                         .disabled(model.captureRunning || PacketCapture.filter(address: record.remoteAddress, port: record.remotePort) == nil)
                         .help(settings.t(.captureHelp))
                 }
-                row(settings.t(.columnProtocol), record.ipProtocol.shortName)
+                filterRow(settings.t(.columnProtocol), record.ipProtocol.shortName, query: "proto:" + record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
                 if record.packetsIn > 0 || record.packetsOut > 0 {
@@ -478,6 +489,19 @@ struct MonitorSummaryView: View {
                 .font(.caption)
                 .disabled(model.latencies[address] == .measuring)
                 .help(settings.t(.latencyHelp))
+        }
+    }
+
+    /// Tıklanınca izleyiciyi bu değere süzen satır (değer bağlantı gibi görünür).
+    private func filterRow(_ title: String, _ value: String, query: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.caption).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
+            Button(value) { model.monitorSearchText = query }
+                .buttonStyle(.link)
+                .font(.caption)
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .help(settings.t(.monitorFilterBy, query))
         }
     }
 
@@ -677,6 +701,9 @@ struct MonitorSidebarHeader: View {
                 Toggle(settings.t(.monitorShowHidden), systemImage: "eye", isOn: $settings.monitorShowHidden)
                     .disabled(settings.monitorHiddenProcesses.isEmpty)
                 Divider()
+                Toggle(settings.t(.monitorAllowedOnly), systemImage: "checkmark.circle", isOn: Binding(
+                    get: { model.monitorFilters.contains(.allowed) }, set: { _ in model.toggleMonitorFilter(.allowed) }
+                ))
                 Toggle(settings.t(.monitorShowOtherUsers), systemImage: "person.2", isOn: $settings.monitorShowOtherUsers)
                 Toggle(settings.t(.monitorShowNetworkExtensions), systemImage: "puzzlepiece.extension", isOn: $settings.monitorShowNetworkExtensions)
                 Toggle(settings.t(.monitorFavoritesOnly), systemImage: "star", isOn: Binding(get: { model.monitorFavoritesOnly }, set: { model.monitorFavoritesOnly = $0 }))

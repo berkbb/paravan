@@ -793,6 +793,28 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(decoded.notifyOn == .deny)
     }
 
+    @Test func monitorRemoveProtocolScopeAndAllowedFilter() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let tcp = sampleRecord("TCPApp", signing: "test.tcp")
+        var denied = sampleRecord("Denied", signing: "test.denied")
+        denied.outcome = .denied
+        model.connections.upsert(tcp)
+        model.connections.upsert(denied)
+        model.monitorSearchText = "proto:tcp"
+        #expect(model.visibleConnections.count == 2)
+        model.monitorSearchText = "proto:udp"
+        #expect(model.visibleConnections.isEmpty)
+        model.monitorSearchText = ""
+        model.toggleMonitorFilter(.allowed)
+        #expect(model.visibleConnections.map(\.process.displayName) == ["TCPApp"])
+        model.connections.remove(id: tcp.id)
+        #expect(!model.connections.records.contains { $0.id == tcp.id })
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {
