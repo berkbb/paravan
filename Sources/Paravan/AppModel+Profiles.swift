@@ -82,6 +82,7 @@ extension AppModel {
         if let index = profileSwitching.assignments.firstIndex(where: { $0.id == id }) {
             profileSwitching.assignments[index].lastSeen = Date()
             profileSwitching.assignments[index].displayName = name
+            stampLocation(&profileSwitching.assignments[index])
         }
         guard profileSwitching.isEnabled else { return }
         switch profileSwitching.profile(forNetwork: id, current: activeProfileID) {
@@ -95,8 +96,11 @@ extension AppModel {
     /// Bilinmeyen ağ için kullanıcının kararı: profil (ya da nil: profilsiz) atanır ve uygulanır.
     func assignNetwork(_ id: String, name: String, to profileID: UUID?, keepCurrent: Bool = false) {
         guard requireEditing() else { return }
+        let previous = profileSwitching.assignments.first { $0.id == id }
         profileSwitching.assignments.removeAll { $0.id == id }
-        profileSwitching.assignments.append(NetworkAssignment(id: id, displayName: name, profileID: keepCurrent ? nil : profileID, keepsCurrentProfile: keepCurrent))
+        var assignment = NetworkAssignment(id: id, displayName: name, profileID: keepCurrent ? nil : profileID, keepsCurrentProfile: keepCurrent, latitude: previous?.latitude, longitude: previous?.longitude)
+        stampLocation(&assignment)
+        profileSwitching.assignments.append(assignment)
         pendingNetworkDecision = nil
         documentChanged()
         if profileSwitching.isEnabled, currentNetworkID == id, !keepCurrent { activateProfile(profileID, automatic: true) }
@@ -114,6 +118,13 @@ extension AppModel {
         guard requireEditing() else { return }
         profileSwitching.assignments.removeAll { $0.id == id }
         documentChanged()
+    }
+
+    /// Konum Servisleri açıksa ve konum biliniyorsa ağın konumu kaydedilir (Ağlar görünümündeki harita için).
+    func stampLocation(_ assignment: inout NetworkAssignment) {
+        guard settings.monitorAutoLocation, let located = locatedCoordinate else { return }
+        assignment.latitude = located.latitude
+        assignment.longitude = located.longitude
     }
 
     func setProfileSwitchingEnabled(_ enabled: Bool) {

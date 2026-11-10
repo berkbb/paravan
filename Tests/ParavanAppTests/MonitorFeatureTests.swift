@@ -984,6 +984,19 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         // Ağ seçimden çıkarılınca profilsiz kalır.
         model.saveProfile(model.profiles[0], networks: [])
         #expect(model.profileSwitching.assignments.first { $0.id == "wifi:Home" }?.profileID == nil)
+        // Konum: Konum Servisleri açık ve konum biliniyorsa ağa yazılır; yeniden atamada korunur; eski belgede yok.
+        model.settings.monitorAutoLocation = true
+        model.locatedCoordinate = Countries.Coordinate(latitude: 39.9, longitude: 32.8)
+        model.networkChanged(id: "wifi:Home", name: "Home")
+        #expect(model.profileSwitching.assignments.first { $0.id == "wifi:Home" }?.latitude == 39.9)
+        model.locatedCoordinate = nil
+        model.assignNetwork("wifi:Home", name: "Home", to: nil)
+        #expect(model.profileSwitching.assignments.first { $0.id == "wifi:Home" }?.longitude == 32.8)
+        let legacy = try JSONDecoder().decode(NetworkAssignment.self, from: Data(#"{"id":"x","displayName":"X","lastSeen":0}"#.utf8))
+        #expect(legacy.latitude == nil)
+        model.settings.absoluteDatesHeld = true
+        #expect(model.settings.relative(Date()) == model.settings.date(Date()))
+        model.settings.absoluteDatesHeld = false
         // Kilitliyken profil geçişine izin verilebilir.
         model.settings.lockAllowsProfileSwitching = true
         model.lockEditing()

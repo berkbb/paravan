@@ -1408,3 +1408,6 @@
 "graphShapeBars" = "Çubuklar";
 "ccMuteNotifications" = "Bildirimleri sustur";
 "ccUnmuteNotifications" = "Bildirimleri aç";
+"networksShowMap" = "Harita";
+"networksNoLocations" = "Henüz konumu bilinen ağ yok. Ayarlar › İzleyici › Konum Servisleri'ni açın; Paravan her ağa katıldığında nerede olduğunu hatırlar.";
+"networksLocation" = "Konum";

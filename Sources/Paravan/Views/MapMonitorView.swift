@@ -362,6 +362,9 @@ struct ChartMonitorView: View {
     @State private var pageOffset = 0
     /// Toplamlar bayt yerine saniyedeki hız olarak gösterilsin mi (⌥ basılıyken de)?
     @State private var showRates = false
+    /// Üzerine gelinen çubuğun yatay konumu (o dilimin toplamı gösterilir).
+    @State private var hoverX: CGFloat?
+    static let chartBuckets = 90
 
     static let pageSizes: [TimeInterval] = [60, 300, 900, 3_600, 6 * 3_600, 24 * 3_600, 7 * 24 * 3_600, 30 * 24 * 3_600, 90 * 24 * 3_600, 365 * 24 * 3_600]
     /// Saatlik geçmiş bir yıl tutar.
@@ -463,7 +466,10 @@ struct ChartMonitorView: View {
             }
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
-                    TrafficGraphView(history: history, window: window, buckets: 90, colored: settings.monitorColoredGraph, end: pageOffset == 0 ? nil : windowEnd())
+                    TrafficGraphView(history: history, window: window, buckets: Self.chartBuckets, colored: settings.monitorColoredGraph, end: pageOffset == 0 ? nil : windowEnd())
+                    if let hoverX, dragStart == nil {
+                        hoverLabel(x: hoverX, width: proxy.size.width)
+                    }
                     // Ret süzgeci açıkken her çubuğun üstünde o dilimdeki ret sayısı.
                     if model.monitorFilters.contains(.denied) || model.monitorFilters.contains(.shadowDenied) {
                         DeniedTicks(counts: deniedCounts(buckets: 90), width: proxy.size.width)
@@ -479,6 +485,12 @@ struct ChartMonitorView: View {
                     }
                 }
                 .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): hoverX = point.x
+                    case .ended: hoverX = nil
+                    }
+                }
                 // Sürükleyerek zaman dilimi seçilir; liste, harita ve günlük bu dilime göre süzülür.
                 .gesture(
                     DragGesture(minimumDistance: 4)
@@ -517,6 +529,28 @@ struct ChartMonitorView: View {
 }
 
 extension ChartMonitorView {
+    /// Üzerine gelinen çubuk: dilimin başlangıcı, gönderilen ve alınan.
+    @ViewBuilder
+    func hoverLabel(x: CGFloat, width: CGFloat) -> some View {
+        let samples = history.buckets(count: Self.chartBuckets, window: window, now: windowEnd())
+        let index = min(samples.count - 1, max(0, Int(x / max(1, width) * CGFloat(samples.count))))
+        if samples.indices.contains(index) {
+            let sample = samples[index]
+            let step = width / CGFloat(samples.count)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(settings.time(sample.date)).font(.caption2).foregroundStyle(.secondary)
+                Label(settings.bytes(sample.bytesOut), systemImage: "arrow.up").foregroundStyle(Theme.outbound)
+                Label(settings.bytes(sample.bytesIn), systemImage: "arrow.down").foregroundStyle(Theme.inbound)
+            }
+            .font(.caption.monospacedDigit())
+            .padding(6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+            .offset(x: min(max(0, CGFloat(index) * step + step), width - 120), y: 8)
+            .allowsHitTesting(false)
+            Rectangle().fill(Color.primary.opacity(0.25)).frame(width: 1).offset(x: CGFloat(index) * step + step / 2).allowsHitTesting(false)
+        }
+    }
+
     /// Görünen sayfanın dilimlerindeki ret sayıları (izleyicinin süzgeçleri uygulanmış bağlantılardan).
     func deniedCounts(buckets: Int) -> [Int] {
         let end = windowEnd(), length = window / Double(buckets)

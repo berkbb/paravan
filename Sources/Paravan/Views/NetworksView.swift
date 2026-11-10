@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import MapKit
 import ParavanCore
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct NetworksView: View {
     @State private var kind: NetworkKindFilter = .all
     @State private var action: NetworkActionFilter = .all
     @State private var selection: Set<String> = []
+    @State private var showMap = false
 
     var body: some View {
         let networks = NetworkFilter.apply(model.profileSwitching.assignments, search: search, kind: kind, action: action)
@@ -38,6 +40,7 @@ struct NetworksView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
+                Toggle(settings.t(.networksShowMap), systemImage: "map", isOn: $showMap).toggleStyle(.button)
                 Button(selection.isEmpty ? settings.t(.networkForget) : settings.t(.networksForgetSelected, selection.count), role: .destructive) { forget(selection) }
                     .disabled(selection.isEmpty)
             }
@@ -65,6 +68,10 @@ struct NetworksView: View {
                         Text(settings.t(model.profileSwitching.assignments.isEmpty ? .networksEmpty : .rulesEmptySearch))
                     }
                 }
+            }
+            if showMap {
+                Divider()
+                networkMap
             }
             if selection.count == 1, let id = selection.first, let network = model.profileSwitching.assignments.first(where: { $0.id == id }) {
                 Divider()
@@ -123,6 +130,29 @@ struct NetworksView: View {
         }
     }
 
+    /// Konumu bilinen ağların haritası (Konum Servisleri açıkken ağa katılınca kaydedilir); seçili ağ vurgulanır.
+    private var networkMap: some View {
+        let located = model.profileSwitching.assignments.filter { $0.latitude != nil && $0.longitude != nil }
+        return Group {
+            if located.isEmpty {
+                Text(settings.t(.networksNoLocations)).font(.caption).foregroundStyle(.secondary).padding(12).frame(maxWidth: .infinity)
+            } else {
+                Map {
+                    ForEach(located) { network in
+                        Annotation(network.displayName, coordinate: CLLocationCoordinate2D(latitude: network.latitude ?? 0, longitude: network.longitude ?? 0)) {
+                            Image(systemName: NetworkFilter.isWiFi(network) ? "wifi.circle.fill" : "cable.connector")
+                                .font(.title3)
+                                .foregroundStyle(selection.contains(network.id) ? Color.accentColor : (network.id == model.currentNetworkID ? Theme.allow : Color.secondary))
+                                .onTapGesture { selection = [network.id] }
+                        }
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .frame(height: 220)
+            }
+        }
+    }
+
     /// Seçili ağın ayrıntıları: kimlik, tür, son görülme ve atanmış profilin kural sayısı.
     private func details(_ network: NetworkAssignment) -> some View {
         let profile = model.profiles.first { $0.id == network.profileID }
@@ -130,6 +160,9 @@ struct NetworksView: View {
             LabeledContent(settings.t(.networksIdentifier), value: network.id)
             LabeledContent(settings.t(.networksKind), value: settings.t(NetworkFilter.isWiFi(network) ? .networksKindWiFi : .networksKindWired))
             LabeledContent(settings.t(.networksLastSeenLabel), value: settings.date(network.lastSeen))
+            if let latitude = network.latitude, let longitude = network.longitude {
+                LabeledContent(settings.t(.networksLocation), value: String(format: "%.3f, %.3f", latitude, longitude))
+            }
             if let profile {
                 LabeledContent(settings.t(.inspectorProfile), value: profile.name + " · " + settings.t(.folderCounts, model.rules.filter { $0.profileID == profile.id }.count, model.rules.filter { $0.profileID == profile.id && $0.isEnabled }.count))
             }

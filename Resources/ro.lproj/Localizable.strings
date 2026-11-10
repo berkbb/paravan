@@ -1408,3 +1408,6 @@
 "graphShapeBars" = "Bare";
 "ccMuteNotifications" = "Dezactivează sunetul notificărilor";
 "ccUnmuteNotifications" = "Reactivează notificările";
+"networksShowMap" = "Hartă";
+"networksNoLocations" = "Nicio rețea nu are încă o locație cunoscută. Activați Setări › Monitor › Servicii de localizare; Paravan reține apoi unde era când v-ați conectat la fiecare rețea.";
+"networksLocation" = "Locație";

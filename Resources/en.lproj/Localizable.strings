@@ -1408,3 +1408,6 @@
 "graphShapeBars" = "Bars";
 "ccMuteNotifications" = "Mute notifications";
 "ccUnmuteNotifications" = "Unmute notifications";
+"networksShowMap" = "Map";
+"networksNoLocations" = "No network has a known location yet. Turn on Settings › Monitor › Use Location Services; Paravan then remembers where it was when you joined each network.";
+"networksLocation" = "Location";

@@ -96,6 +96,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         LaunchServicesRegistration.registerIfBuildChanged()
         let model = AppModel.shared
+        // ⌥ basılı tutulunca göreli tarihler tam tarihe döner.
+        NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+            model.settings.absoluteDatesHeld = event.modifierFlags.contains(.option)
+            return event
+        }
         model.registerWindowOpener { id in
             // SwiftUI pencere açıcısı komutlardan gelir; gelmeden önce (ör. servisle açılış) burası çağrılırsa menüden açılır.
             AppDelegate.openWindow?(id)

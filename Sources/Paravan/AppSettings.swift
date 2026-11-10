@@ -975,8 +975,12 @@ final class AppSettings {
         value.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
     }
 
+    /// ⌥ basılıyken göreli tarihler ("3 dakika önce") tam tarih olarak gösterilir (kalıcı değil).
+    var absoluteDatesHeld = false
+
     func relative(_ value: Date?, now: Date = Date()) -> String {
         guard let value else { return "" }
+        if absoluteDatesHeld { return date(value) }
         return value.formatted(.relative(presentation: .named).locale(locale))
     }
 

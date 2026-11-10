@@ -40,8 +40,13 @@ public struct NetworkAssignment: Codable, Identifiable, Hashable, Sendable {
     public var lastSeen: Date
     /// "Hiçbir şey yapma": bu ağa katılınca etkin profil olduğu gibi kalır ve bir daha sorulmaz (eski dosyalarda yok).
     public var keepsCurrentProfile: Bool?
+    /// Ağa son katılındığında Mac'in yaklaşık konumu (Konum Servisleri açıksa; eski dosyalarda yok).
+    public var latitude: Double?
+    public var longitude: Double?
 
-    public init(id: String, displayName: String, profileID: UUID?, lastSeen: Date = Date(), keepsCurrentProfile: Bool = false) {
+    public init(id: String, displayName: String, profileID: UUID?, lastSeen: Date = Date(), keepsCurrentProfile: Bool = false, latitude: Double? = nil, longitude: Double? = nil) {
+        self.latitude = latitude
+        self.longitude = longitude
         self.id = id
         self.displayName = displayName
         self.profileID = profileID
