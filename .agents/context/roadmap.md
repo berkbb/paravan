@@ -88,13 +88,13 @@ Do first, in this order: the high-value subset of A1–A6 (alert: helper and own
 **A6. Uninstall**
 - [ ] Help › Uninstall… that deactivates the extension, removes pf rules, login item and lock marker, optionally deletes rules, settings, history and keychain key, reports what was kept and moves the app to the Trash; documented manual clean-up.
 
-### B. Needs the signed network extension
+### B. Needs the signed network extension (blocked: no Apple Developer signing identity or provisioning profile)
 
-- [ ] Name sources: DNS sniffing (map addresses to the names a process looked up), HTTP `Host` header, "hostname could not be determined" warning with candidate names, separate "name from DPI" and alternate names in the alert details.
-- [ ] Traffic capture to `.pcap` (monitor menu and CLI `capture-traffic`).
+Parent process and traffic capture were delivered without the extension (process tree and `tcpdump` with an administrator prompt). The rest cannot run in observation mode and stays parked until Paravan can be signed:
+
+- [ ] Name sources: DNS sniffing, HTTP `Host` header, "hostname could not be determined" warning with candidate names, "name from DPI" and alternate names in the alert details.
 - [ ] Include traffic of other network extensions (VPN apps); notification for connections denied during a macOS update.
 - [ ] "DNS Lookups / 24h" widget and per-process DNS statistics (with the own DNS proxy above).
-- [ ] Parent / responsible application with its PID and signature in the alert details.
 - [ ] Suggestion categories that need connection timing: login, full screen, alert timeout.
 
 Groups C and D are fully delivered (see `CHANGELOG.md`).
