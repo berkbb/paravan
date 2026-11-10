@@ -237,6 +237,10 @@ struct AppCommands: Commands {
             Button(settings.t(.menuAppleDocs)) { NSWorkspace.shared.open(AppLinks.appleNetworkExtensionDocs) }
             Divider()
             Button(settings.t(.setupRestart)) { model.restartSetup() }
+            Button(settings.t(.uninstallMenu)) {
+                model.presentMainWindow()
+                model.presentUninstall = true
+            }
         }
     }
 }

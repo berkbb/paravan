@@ -61,6 +61,7 @@ struct ContentView: View {
         .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
         .sheet(isPresented: $model.showSetupWizard) { SetupWizardView() }
+        .sheet(isPresented: $model.presentUninstall) { UninstallSheet() }
         .alert(
             model.alert?.title ?? "",
             isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),

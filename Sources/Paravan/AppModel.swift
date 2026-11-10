@@ -169,6 +169,9 @@ final class AppModel {
     @ObservationIgnored var notificationSaveTask: Task<Void, Never>?
     @ObservationIgnored var webhookSentAt: [Date] = []
     @ObservationIgnored var lastSimulatedInputNotice: Date?
+    /// Kaldırmada veriler silindi: kapanışta hiçbir şey yeniden yazılmaz.
+    @ObservationIgnored var uninstallDeletedData = false
+    var presentUninstall = false
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
     var flowAggregates: [String: FlowAggregate] = [:]
@@ -449,9 +452,11 @@ final class AppModel {
 
     /// Uygulama kapanıyor: belge yazılır, örnekleme durur.
     func terminate() {
-        saveNow()
-        saveHistoryNow()
-        saveSignaturesNow()
+        if !uninstallDeletedData {
+            saveNow()
+            saveHistoryNow()
+            saveSignaturesNow()
+        }
         samplingTask?.cancel()
         nettopStream?.stop()
         blocklistTask?.cancel()

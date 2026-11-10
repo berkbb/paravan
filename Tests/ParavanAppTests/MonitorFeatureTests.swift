@@ -737,6 +737,21 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.acceptsAlertInput())
     }
 
+    @Test func uninstallKeepsOrDeletesData() async throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.saveNow()
+        #expect(FileManager.default.fileExists(atPath: model.store.fileURL.path))
+        let kept = await model.uninstall(deleteData: false, moveToTrash: true)
+        #expect(kept.allSatisfy(\.done) && FileManager.default.fileExists(atPath: model.store.fileURL.path))
+        let deleted = await model.uninstall(deleteData: true, moveToTrash: true)
+        #expect(deleted.contains { $0.text == model.t(.uninstallUserData) && $0.done })
+        #expect(!FileManager.default.fileExists(atPath: model.dataDirectory.path) && model.uninstallDeletedData)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {
