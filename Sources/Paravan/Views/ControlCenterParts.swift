@@ -142,7 +142,7 @@ struct FocusableTrafficGraph: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                TrafficGraphView(history: model.traffic, window: Self.window, colored: settings.monitorColoredGraph)
+                TrafficGraphView(history: model.traffic, window: Self.window, buckets: 150, colored: settings.monitorColoredGraph)
                 if let focus {
                     let now = Date()
                     let start = proxy.size.width * (1 - now.timeIntervalSince(focus.lowerBound) / Self.window)

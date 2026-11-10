@@ -159,7 +159,7 @@ struct MonitorView: View {
                     RatePill(rate: model.currentRates.outbound, outbound: true, packets: model.currentPacketRates.outbound)
                     RatePill(rate: model.currentRates.inbound, outbound: false, packets: model.currentPacketRates.inbound)
                 }
-                TrafficGraphView(history: model.traffic, window: 600, buckets: 60, colored: settings.monitorColoredGraph)
+                TrafficGraphView(history: model.traffic, window: 600, buckets: 120, colored: settings.monitorColoredGraph)
                     .frame(height: 70)
             }
             .padding(10)

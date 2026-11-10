@@ -7,13 +7,14 @@ import UniformTypeIdentifiers
 extension AppModel {
     /// Uzantı çalışmıyorsa `lsof`/`nettop` örneklemesi başlar (gözlem kipi).
     func startMonitoring() {
+        startClock()
         if extensionStatus == .running {
             monitorMode = .filter
             return
         }
         guard samplingTask == nil else { return }
         monitorMode = .sampling
-        log.info(.monitor, "Observation mode: sampling lsof every \(settings.monitorSamplingInterval) s and streaming nettop deltas")
+        log.info(.monitor, "Observation mode: sampling lsof every \(settings.monitorSamplingInterval) s and streaming nettop deltas every second")
         startNettopStream()
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -88,10 +89,22 @@ extension AppModel {
         trimConnections()
     }
 
-    /// `nettop` akışı: her aralıkta süreç başına bayt farkları; toplam örneğe ve açık bağlantılara dağıtılır.
+    /// Saniyelik saat: canlı grafikler için. Bir kez başlar, uygulama kapanana dek sürer.
+    func startClock() {
+        guard clockTask == nil else { return }
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.clock = Date()
+            }
+        }
+    }
+
+    /// `nettop` akışı: her saniye süreç başına bayt farkları; toplam örneğe ve açık bağlantılara dağıtılır. Aralık
+    /// `lsof` örneklemesinden bağımsız olarak 1 saniyedir (tek uzun ömürlü süreç; hızlar ve grafikler canlı kalsın).
     func startNettopStream() {
         guard nettopStream == nil else { return }
-        let stream = NettopStream(interval: max(1, settings.monitorSamplingInterval)) { [weak self] rows in
+        let stream = NettopStream(interval: 1) { [weak self] rows in
             Task { @MainActor in self?.applyProcessDeltas(rows) }
         }
         do {

@@ -18,9 +18,16 @@ struct TrafficGraphView: View {
     static let inboundColor = Theme.inbound
 
     var body: some View {
-        let samples = history.buckets(count: buckets, window: window, now: end ?? Date())
+        // Saniyede bir yeniden çizilir: pencere "şimdi"ye göre kaydığından örnek gelmese de eğri sola akar.
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            graph(now: end ?? context.date)
+        }
+    }
+
+    private func graph(now: Date) -> some View {
+        let samples = history.buckets(count: buckets, window: window, now: now)
         let peak = max(1, samples.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
-        VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
             GeometryReader { proxy in
                 let half = proxy.size.height / 2
                 let width = proxy.size.width

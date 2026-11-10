@@ -450,7 +450,7 @@
 "settingsCapacity" = "Capacitate";
 "connectionsFormat" = "%@ conexiuni";
 "settingsSamplingSection" = "Mod de observare";
-"settingsSamplingInterval" = "Interval de eșantionare";
+"settingsSamplingInterval" = "Reîmprospătarea listei de conexiuni (lsof)";
 "settingsMonitorSource" = "Sursa datelor";
 "settingsSamplingNote" = "Când extensia de rețea nu rulează, Paravan eșantionează conexiunile deschise cu lsof și traficul cu nettop. Observarea nu poate bloca conexiuni.";
 

@@ -227,17 +227,18 @@ struct StatusMenuLabel: View {
     let model: AppModel
     let settings: AppSettings
 
-    /// Mini eğrinin penceresi ve kova sayısı: 60 saniye, 2 saniyelik kovalar (her örnekte bir kova kayar).
+    /// Mini eğrinin penceresi ve kova sayısı: 60 saniye, saniyelik kovalar (her saniye bir kova kayar).
     static let sparkWindow: TimeInterval = 60
-    static let sparkBuckets = 30
+    static let sparkBuckets = 60
 
     var body: some View {
-        // Model burada okunur ki her örnekte (2 sn) etiket yeniden çizilsin; simge böylece canlı kayar.
+        // Modelin saati burada okunur ki etiket her saniye yeniden çizilsin; simge böylece canlı kayar.
+        let now = model.clock
         let state = model.statusIconState
         let rates = model.currentRates
         let history = model.traffic
         let text = rateText(rates)
-        if let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: settings.statusRateStyle == .colored, now: model.lastSampleDate ?? Date()) {
+        if let image = Self.render(state: state, style: settings.statusIconStyle, showsMode: settings.statusShowSilentMode, history: history, text: text, colored: settings.statusRateStyle == .colored, now: now) {
             Image(nsImage: image).accessibilityLabel(accessibilityText(state, text))
         } else {
             Image(systemName: "shield").accessibilityLabel(accessibilityText(state, text))

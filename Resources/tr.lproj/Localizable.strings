@@ -450,7 +450,7 @@
 "settingsCapacity" = "Kapasite";
 "connectionsFormat" = "%@ bağlantı";
 "settingsSamplingSection" = "Gözlem Kipi";
-"settingsSamplingInterval" = "Örnekleme aralığı";
+"settingsSamplingInterval" = "Bağlantı listesi yenileme (lsof)";
 "settingsMonitorSource" = "Veri kaynağı";
 "settingsSamplingNote" = "Ağ uzantısı çalışmıyorken Paravan açık bağlantıları lsof ile, trafiği nettop ile örnekler. Gözlem bağlantıları engelleyemez.";
 

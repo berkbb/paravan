@@ -20,6 +20,7 @@ final class AppModel {
     @ObservationIgnored var didLaunch = false
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored var samplingTask: Task<Void, Never>?
+    @ObservationIgnored var clockTask: Task<Void, Never>?
     @ObservationIgnored var blocklistTask: Task<Void, Never>?
     @ObservationIgnored var pruneTask: Task<Void, Never>?
     @ObservationIgnored var networkObserver: NetworkObserver?
@@ -110,6 +111,8 @@ final class AppModel {
     var processBytes: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
     var monitorMode: MonitorMode = .off
     var lastSampleDate: Date?
+    /// Saniyede bir ilerleyen saat: grafikler ve menü çubuğu simgesi bununla yeniden çizilir, örnek gelmese de kayar.
+    var clock = Date()
     var recentlyBlockedAt: Date?
     /// Dinleyen yuvalar (izleyicinin "Dinleyenler" görünümü; `lsof` ile istenince okunur).
     var listeningSockets: [ListeningSocket] = []
@@ -493,6 +496,7 @@ final class AppModel {
             saveSignaturesNow()
         }
         samplingTask?.cancel()
+        clockTask?.cancel()
         nettopStream?.stop()
         blocklistTask?.cancel()
         pruneTask?.cancel()

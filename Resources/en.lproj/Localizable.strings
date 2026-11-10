@@ -450,7 +450,7 @@
 "settingsCapacity" = "Capacity";
 "connectionsFormat" = "%@ connections";
 "settingsSamplingSection" = "Observation Mode";
-"settingsSamplingInterval" = "Sampling interval";
+"settingsSamplingInterval" = "Connection list refresh (lsof)";
 "settingsMonitorSource" = "Data source";
 "settingsSamplingNote" = "When the network extension is not running, Paravan samples open connections with lsof and traffic with nettop. Observation cannot block connections.";
 
