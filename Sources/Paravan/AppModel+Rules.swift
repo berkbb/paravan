@@ -454,6 +454,20 @@ extension AppModel {
         }
     }
 
+    /// Çoklu düzenleme: fabrika kuralları dışındaki seçili kurallara değişiklikler uygulanır.
+    func applyBulkChange(_ change: BulkRuleChange, to ids: Set<UUID>) {
+        guard requireEditing(), !change.isEmpty else { return }
+        var count = 0
+        for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked {
+            change.apply(to: &rules[index])
+            count += 1
+        }
+        guard count > 0 else { return }
+        documentChanged()
+        showToast(t(.bulkApplied, count))
+        log.info(.rules, "Edited \(count) rules together")
+    }
+
     /// Seçilen birleştirme yoluyla içe aktarır; değiştirmeden önce yedek alınır.
     func applyImport(_ strategy: RuleOperations.MergeStrategy) {
         guard let pending = pendingImport else { return }

@@ -1237,3 +1237,11 @@
 "importReplace" = "Înlocuiește regulile mele";
 "toastImportReport" = "%1$ld adăugate, %2$ld înlocuite, %3$ld eliminate";
 "toastImportSkippedOnly" = "%ld neconvertite";
+"bulkEditMenu" = "Editează %ld reguli…";
+"bulkUnchanged" = "Neschimbat";
+"bulkOn" = "Activ";
+"bulkOff" = "Dezactivat";
+"bulkEnabled" = "Activată";
+"bulkAppendNote" = "Adaugă la note";
+"bulkCount" = "%ld reguli selectate";
+"bulkApplied" = "%ld reguli modificate";

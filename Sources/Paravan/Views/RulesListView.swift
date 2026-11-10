@@ -182,6 +182,9 @@ struct RulesListView: View {
         let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
         Button(settings.t(.menuEditRule)) { model.beginEditing(rule) }
             .disabled(rule.isLocked)
+        if ids.count > 1 {
+            Button(settings.t(.bulkEditMenu, ids.count)) { model.bulkEditIDs = ids }
+        }
         Button(settings.t(.ccShowInMonitor)) { model.showRuleInMonitor(rule) }
         if !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
             Button(settings.t(.rulesFocusOn, model.processName(rule.process))) { model.focus(on: rule.process) }

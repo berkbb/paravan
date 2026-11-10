@@ -176,6 +176,8 @@ final class AppModel {
     var captureRunning = false
     var presentUninstall = false
     var pendingImport: PendingImport?
+    /// Çoklu düzenleme sayfasında düzenlenecek kurallar.
+    var bulkEditIDs: Set<UUID>?
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.
     var flowAggregates: [String: FlowAggregate] = [:]

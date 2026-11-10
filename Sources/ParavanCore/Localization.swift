@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case bulkEditMenu, bulkUnchanged, bulkOn, bulkOff, bulkEnabled, bulkAppendNote, bulkCount, bulkApplied
     case importStrategyTitle, importStrategyMessage, importKeepExisting, importPreferImported, importReplace, toastImportReport, toastImportSkippedOnly
     case catalogAds, catalogSecurity, catalogAddresses, catalogPeterLowe, catalogOISD, catalogHaGeZiLight, catalogStevenBlack, catalogAdGuard, catalogPhishingArmy, catalogHaGeZiTIF, catalogFireHOL, catalogMeta, catalogLarge, catalogLargeHelp
     case monitorNewRule, monitorCopyName, monitorCopyPath, monitorRemoveFromList, monitorAllowedOnly, monitorFilterBy

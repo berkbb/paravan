@@ -839,6 +839,30 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.backupStore.backups().contains { $0.lastPathComponent.hasPrefix("before-import") })
     }
 
+    @Test func bulkEditChangesOnlyChosenFields() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let app = sampleRecord("Bulk", signing: "test.bulk").process
+        let first = Rule(process: app, action: .allow, remote: .domain("a.example"), notes: "keep")
+        let second = Rule(process: app, action: .allow, remote: .domain("b.example"), lifetime: .oneHour)
+        model.rules += [first, second]
+        var change = BulkRuleChange()
+        change.action = .deny
+        change.priority = true
+        change.appendNote = "audit"
+        model.applyBulkChange(change, to: [first.id, second.id])
+        let edited = model.rules.filter { [first.id, second.id].contains($0.id) }
+        #expect(edited.allSatisfy { $0.action == .deny && $0.isPriority && $0.modifiedAt != nil })
+        #expect(edited.first { $0.id == first.id }?.notes == "keep\naudit")
+        #expect(edited.first { $0.id == second.id }?.lifetime == .oneHour)
+        let factory = model.rules.first { $0.isLocked }!
+        model.applyBulkChange(change, to: [factory.id])
+        #expect(model.rules.first { $0.id == factory.id }?.action == factory.action)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

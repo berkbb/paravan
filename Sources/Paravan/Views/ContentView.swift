@@ -62,6 +62,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
         .sheet(isPresented: $model.showSetupWizard) { SetupWizardView() }
         .sheet(isPresented: $model.presentUninstall) { UninstallSheet() }
+        .sheet(isPresented: Binding(get: { model.bulkEditIDs != nil }, set: { if !$0 { model.bulkEditIDs = nil } })) {
+            BulkRuleEditSheet(ids: model.bulkEditIDs ?? [])
+        }
         .confirmationDialog(
             settings.t(.importStrategyTitle, model.pendingImport?.rules.count ?? 0),
             isPresented: Binding(get: { model.pendingImport != nil }, set: { if !$0 { model.pendingImport = nil } }),

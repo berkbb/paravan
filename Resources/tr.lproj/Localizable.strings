@@ -1237,3 +1237,11 @@
 "importReplace" = "Kurallarımı Değiştir";
 "toastImportReport" = "%1$ld eklendi, %2$ld değiştirildi, %3$ld kaldırıldı";
 "toastImportSkippedOnly" = "%ld çevrilemedi";
+"bulkEditMenu" = "%ld Kuralı Düzenle…";
+"bulkUnchanged" = "Değişmesin";
+"bulkOn" = "Açık";
+"bulkOff" = "Kapalı";
+"bulkEnabled" = "Etkin";
+"bulkAppendNote" = "Notlara ekle";
+"bulkCount" = "%ld kural seçili";
+"bulkApplied" = "%ld kural değiştirildi";

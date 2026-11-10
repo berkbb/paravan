@@ -291,6 +291,46 @@ enum AppInfo {
     static var teamIdentifier: String? { CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier }
 }
 
+/// Çoklu kural düzenlemede istenen değişiklikler (nil: olduğu gibi kalır).
+struct BulkRuleChange: Equatable {
+    enum ProfileChoice: Hashable { case all, profile(UUID) }
+    var action: RuleAction?
+    var direction: ConnectionDirection?
+    var lifetime: RuleLifetime?
+    var profile: ProfileChoice?
+    var identityLevel: IdentityLevel?
+    var enabled: Bool?
+    var priority: Bool?
+    var notifies: Bool?
+    var sound: Bool?
+    var appendNote = ""
+
+    var isEmpty: Bool { self == BulkRuleChange() }
+
+    /// Değişiklikleri bir kurala uygular (fabrika kuralları değişmez; çağıran süzer).
+    func apply(to rule: inout Rule, now: Date = Date()) {
+        if let action { rule.action = action }
+        if let direction { rule.direction = direction }
+        if let lifetime, lifetime != rule.lifetime {
+            rule.lifetime = lifetime
+            rule.expiresAt = lifetime.expiry(from: now)
+        }
+        switch profile {
+        case .all: rule.profileID = nil
+        case .profile(let id): rule.profileID = id
+        case nil: break
+        }
+        if let identityLevel { rule.identityLevel = identityLevel }
+        if let enabled { rule.isEnabled = enabled }
+        if let priority { rule.isPriority = priority }
+        if let notifies { rule.notifiesOnMatch = notifies }
+        if let sound { rule.playsSoundOnMatch = sound }
+        let note = appendNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { rule.notes = rule.notes.isEmpty ? note : rule.notes + "\n" + note }
+        rule.modifiedAt = PreciseDate.rounded(now)
+    }
+}
+
 /// İçe aktarılmayı bekleyen kurallar (birleştirme yolu sorulurken).
 struct PendingImport: Equatable {
     var rules: [Rule]

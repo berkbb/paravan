@@ -1237,3 +1237,11 @@
 "importReplace" = "Replace My Rules";
 "toastImportReport" = "%1$ld added, %2$ld replaced, %3$ld removed";
 "toastImportSkippedOnly" = "%ld not converted";
+"bulkEditMenu" = "Edit %ld Rules…";
+"bulkUnchanged" = "Unchanged";
+"bulkOn" = "On";
+"bulkOff" = "Off";
+"bulkEnabled" = "Enabled";
+"bulkAppendNote" = "Add to notes";
+"bulkCount" = "%ld rules selected";
+"bulkApplied" = "%ld rules changed";
