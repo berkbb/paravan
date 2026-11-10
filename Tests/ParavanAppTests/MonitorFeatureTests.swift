@@ -1070,6 +1070,31 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.mapFilterKeys.isEmpty)
     }
 
+    @Test func ownBinariesAreExemptFromIdentityChecks() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.settings.operationMode = .silentAllow
+        let path = "/Applications/Paravan.app/Contents/MacOS/Paravan"
+        let first = ProcessIdentity(path: path, bundleIdentifier: ParavanIPC.appBundleIdentifier, signingIdentifier: ParavanIPC.appBundleIdentifier, displayName: "Paravan")
+        var second = first
+        second.codeHash = "abcd"
+        second.teamIdentifier = "OTHER"
+        model.observeSignature(of: first)
+        model.observeSignature(of: second)
+        #expect(!model.rules.contains { $0.origin == .identityCheck })
+        // Başka bir program için aynı akış ret kuralı üretir (sessiz kipte önlem olarak).
+        let other = ProcessIdentity(path: "/Applications/Other.app/Contents/MacOS/Other", bundleIdentifier: "com.example.other", signingIdentifier: "com.example.other", teamIdentifier: "T1", displayName: "Other")
+        var otherChanged = other
+        otherChanged.teamIdentifier = "T2"
+        model.observeSignature(of: other)
+        model.observeSignature(of: otherChanged)
+        #expect(model.rules.contains { $0.origin == .identityCheck })
+        #expect(AppModel.isOwnProcess(ProcessIdentity(path: "/x/Paravan.app/Contents/MacOS/paravan-cli")))
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

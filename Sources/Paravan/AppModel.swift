@@ -318,6 +318,12 @@ final class AppModel {
         // Uzantı yeniden başlamış olabilir: oturum kuralları baştan.
         let before = rules
         rules = RuleOperations.pruneSessionRules(RuleOperations.pruneExpired(rules))
+        // Eski sürümlerin Paravan'ın kendisi için ürettiği kimlik denetimi ret kuralları kaldırılır.
+        let selfDenials = rules.filter { $0.origin == .identityCheck && Self.isOwnProcess($0.process) }
+        if !selfDenials.isEmpty {
+            rules.removeAll { rule in selfDenials.contains { $0.id == rule.id } }
+            log.info(.rules, "Removed \(selfDenials.count) identity-check rule(s) that targeted Paravan itself")
+        }
         retireTemporaryRules(before)
         FactoryRules.ensure(in: &rules)
         if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }

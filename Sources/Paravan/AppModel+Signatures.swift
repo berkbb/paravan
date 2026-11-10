@@ -9,6 +9,9 @@ extension AppModel {
     /// Ağa bağlanan sürecin imzası kaydedilir; aynı yoldaki programın imzası değiştiyse bildirilir ve ayara göre
     /// kullanıcıya sorulur (varsayılan), onaylanmamış öncelikli bir reddetme kuralı oluşturulur ya da yalnızca listelenir.
     func observeSignature(of process: ProcessIdentity, at date: Date = Date()) {
+        // Paravan'ın kendi ikilileri (uygulama, komut satırı aracı, uzantı) denetlenmez: her derlemede imzaları değişir
+        // ve kendine ret kuralı üretmek anlamsızdır.
+        guard !Self.isOwnProcess(process) else { return }
         checkRevocation(of: process)
         guard let change = signatureTracker.observe(process, at: date) else {
             scheduleSignatureSave(delay: 60)
@@ -32,6 +35,13 @@ extension AppModel {
         case .report:
             break
         }
+    }
+
+    /// Süreç Paravan'ın kendisi mi (paket kimliği ya da uygulama paketinin içindeki bir yol)?
+    static func isOwnProcess(_ process: ProcessIdentity) -> Bool {
+        if let bundle = process.bundleIdentifier, bundle == ParavanIPC.appBundleIdentifier || bundle.hasPrefix(ParavanIPC.appBundleIdentifier + ".") { return true }
+        if let signing = process.signingIdentifier, signing == ParavanIPC.appBundleIdentifier || signing.hasPrefix(ParavanIPC.appBundleIdentifier + ".") { return true }
+        return process.path.contains("/Paravan.app/")
     }
 
     /// "Sor" çalışma kipini izler: Uyarı kipinde sorulur; sessiz kiplerde soru gösterilemez, bu yüzden önlem amaçlı
