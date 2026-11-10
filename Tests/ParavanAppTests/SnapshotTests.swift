@@ -133,6 +133,11 @@ import Testing
         Self.save(env(AnyView(ProfileEditorSheet(profile: model.profiles[0], networks: ["wifi:Home"], isNew: false))), size: NSSize(width: 460, height: 480), name: "12-profile-editor", to: out)
         Self.save(env(AnyView(RestoreChooserSheet())), size: NSSize(width: 460, height: 420), name: "13-restore", to: out)
         Self.save(env(AnyView(SettingsView())), size: NSSize(width: 940, height: 660), name: "14-settings", to: out)
+        Self.save(env(AnyView(HStack(spacing: 16) {
+            ProgressRing()
+            ProgressRing(fraction: 0.35, size: 20)
+            ProgressRing(fraction: 0.8, size: 28, lineWidth: 3)
+        }.padding(20).scaleEffect(4).frame(width: 520, height: 200))), size: NSSize(width: 520, height: 200), name: "18-progress-ring", to: out)
         var editing = multi
         editing.action = .ask
         Self.save(env(AnyView(RuleEditorSheet(rule: editing))), size: NSSize(width: 560, height: 900), name: "15-rule-editor", to: out)
