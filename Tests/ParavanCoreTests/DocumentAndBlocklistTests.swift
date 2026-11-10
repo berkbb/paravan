@@ -61,6 +61,11 @@ import Testing
         #expect(RuleOperations.pruneSessionRules([quit, a], bootTime: quit.createdAt.addingTimeInterval(-1)) == [quit, a])
         #expect(RuleOperations.pruneSessionRules([quit, a], bootTime: nil) == [a])
         #expect(RuleOperations.pruneAtLogout([quit, a]) == [a])
+        // Oturum kapanınca "oturum kapanana dek" gider, "yeniden başlatılana dek" kalır; açılışta ikisi de gider.
+        let logout = Rule(process: identity("Y"), action: .allow, lifetime: .untilLogout)
+        let restart = Rule(process: identity("Z"), action: .allow, lifetime: .untilRestart)
+        #expect(RuleOperations.pruneAtLogout([logout, restart]) == [restart])
+        #expect(RuleOperations.pruneSessionRules([logout, restart], bootTime: nil).isEmpty)
         // Süzgeç kipinde çalışan süreçler yolla verilir.
         #expect(RuleOperations.pruneExpired([quit], runningPaths: []).isEmpty)
         #expect(RuleOperations.pruneExpired([quit], runningPaths: [quit.process.path]).count == 1)

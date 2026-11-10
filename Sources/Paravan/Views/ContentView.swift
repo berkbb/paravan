@@ -8,6 +8,14 @@ struct ContentView: View {
     @Environment(AppSettings.self) private var settings
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var selectionFolderName = ""
+    /// Yeni ağ uyarısından "Yeni Profil…": profil adı sorulan ağ.
+    @State private var profileForNetwork: NetworkChoice?
+    @State private var networkProfileName = ""
+
+    struct NetworkChoice: Identifiable {
+        let id: String
+        let name: String
+    }
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -109,9 +117,25 @@ struct ContentView: View {
                 Button(settings.t(.networkActivateProfile, profile.name)) { model.assignNetwork(decision.id, name: decision.name, to: profile.id) }
             }
             Button(settings.t(.networkNoProfile)) { model.assignNetwork(decision.id, name: decision.name, to: nil) }
+            Button(settings.t(.networkNewProfile)) {
+                profileForNetwork = NetworkChoice(id: decision.id, name: decision.name)
+                model.pendingNetworkDecision = nil
+            }
             Button(settings.t(.networkDecideLater), role: .cancel) { model.pendingNetworkDecision = nil }
         } message: { decision in
             Text(settings.t(.networkNewMessage, decision.name))
+        }
+        .alert(settings.t(.profileNew), isPresented: Binding(get: { profileForNetwork != nil }, set: { if !$0 { profileForNetwork = nil } }), presenting: profileForNetwork) { choice in
+            TextField(settings.t(.profileNameField), text: $networkProfileName)
+            Button(settings.t(.buttonAdd)) {
+                model.createProfile(named: networkProfileName, forNetwork: choice.id, networkName: choice.name)
+                networkProfileName = ""
+                profileForNetwork = nil
+            }
+            .disabled(networkProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(settings.t(.buttonCancel), role: .cancel) { networkProfileName = "" }
+        } message: { choice in
+            Text(settings.t(.networkNewProfileMessage, choice.name))
         }
     }
 

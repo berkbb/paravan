@@ -170,6 +170,12 @@ public struct RuleEngine: Sendable {
             return IPAddress.isLocal(flow.remoteAddress, extra: extraLocalRanges)
         case .broadcastMulticast:
             return IPAddress.isBroadcastOrMulticast(flow.remoteAddress)
+        case .broadcast:
+            return IPAddress.isBroadcast(flow.remoteAddress)
+        case .multicast:
+            return IPAddress.isMulticast(flow.remoteAddress)
+        case .bonjour:
+            return IPAddress.isBonjour(flow.remoteAddress)
         case .domain(let domain):
             guard let host = flow.remoteHost else { return false }
             return DomainName.host(host, isUnder: domain)
@@ -212,6 +218,12 @@ public struct RuleEngine: Sendable {
             kind = 4
             narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
         case .broadcastMulticast: kind = 3
+        case .broadcast, .multicast:
+            kind = 3
+            narrowness = 1
+        case .bonjour:
+            kind = 3
+            narrowness = 2
         case .localNetwork: kind = 2
         case .any: kind = 0
         }

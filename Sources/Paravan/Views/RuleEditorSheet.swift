@@ -19,7 +19,7 @@ struct RuleEditorSheet: View {
     @State private var validationKey: LKey?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
-        case any, domain, host, address, addressRange, localNetwork, broadcastMulticast
+        case any, domain, host, address, addressRange, localNetwork, broadcastMulticast, broadcast, multicast, bonjour
 
         var id: String { rawValue }
 
@@ -32,6 +32,9 @@ struct RuleEditorSheet: View {
             case .addressRange: .remoteKindAddressRange
             case .localNetwork: .remoteLocalNetwork
             case .broadcastMulticast: .remoteBroadcastMulticast
+            case .broadcast: .remoteBroadcast
+            case .multicast: .remoteMulticast
+            case .bonjour: .remoteBonjour
             }
         }
 
@@ -46,6 +49,9 @@ struct RuleEditorSheet: View {
             case .addressRange: self = .addressRange
             case .localNetwork: self = .localNetwork
             case .broadcastMulticast: self = .broadcastMulticast
+            case .broadcast: self = .broadcast
+            case .multicast: self = .multicast
+            case .bonjour: self = .bonjour
             }
         }
     }
@@ -269,6 +275,9 @@ struct RuleEditorSheet: View {
         case .any: remote = .any
         case .localNetwork: remote = .localNetwork
         case .broadcastMulticast: remote = .broadcastMulticast
+        case .broadcast: remote = .broadcast
+        case .multicast: remote = .multicast
+        case .bonjour: remote = .bonjour
         case .domain, .host, .address, .addressRange:
             // Virgül, boşluk ya da satırla ayrılmış birden çok değer: hepsi aynı türde olmalı.
             let values = remoteText.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init)

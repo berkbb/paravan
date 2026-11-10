@@ -125,7 +125,9 @@ public enum RuleGroupFile {
             switch (entry["remote"] as? String ?? "any").lowercased() {
             case "any": remotes = [.any]
             case "local-net": remotes = [.localNetwork]
-            case "multicast", "broadcast", "bonjour": remotes = [.broadcastMulticast]
+            case "multicast": remotes = [.multicast]
+            case "broadcast": remotes = [.broadcast]
+            case "bonjour": remotes = [.bonjour]
             default: return [] // bpf ve bilinmeyenler
             }
         }

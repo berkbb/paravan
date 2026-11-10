@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Süresiz";
 "lifetimeUntilQuit" = "Süreç Kapanana Dek";
-"lifetimeUntilRestart" = "Oturum Kapanana ya da Yeniden Başlatılana Dek";
+"lifetimeUntilRestart" = "Yeniden Başlatılana Dek";
 "lifetimeOneMinute" = "1 Dakika";
 "lifetimeTenMinutes" = "10 Dakika";
 "lifetimeFifteenMinutes" = "15 Dakika";
@@ -1276,3 +1276,14 @@
 "scopeFolderDescription" = "Bu gruba koyduğunuz kurallar. Gruplama kuralların nasıl uyduğunu değiştirmez; onay kutusu gruptaki bütün kuralları açar ya da kapatır.";
 "ruleAsk" = "Sor";
 "editorAskNote" = "Uyan bağlantılar hiç kural yokmuş gibi ele alınır: uyarı kipinde size sorulur, sessiz kiplerde kip karar verir. Daha geniş bir izin ya da ret kuralını daha dar bir hedef için geçersiz kılmak üzere kullanın.";
+"lifetimeUntilLogout" = "Oturum Kapanana Dek";
+"ccRulesAndProfiles" = "Kurallar ve Profiller";
+"networkNewProfile" = "Yeni Profil…";
+"networkNewProfileMessage" = "Yeni profil “%@” ağına her katıldığınızda etkinleşir.";
+"monitorDeleteRule" = "Kuralı Sil";
+"monitorFocusOn" = "Odaklan";
+"widgetRateMeters" = "Hız Göstergeleri";
+"problemLibraryPaths" = "Yüklenen imzasız ya da geçersiz kütüphaneler:\n%@";
+"remoteBroadcast" = "Yayın (broadcast)";
+"remoteMulticast" = "Çoğa gönderim (multicast)";
+"remoteBonjour" = "Bonjour (mDNS)";

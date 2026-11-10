@@ -246,11 +246,23 @@ struct MonitorView: View {
                     Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }
                     Button(settings.t(.monitorNewRule)) { model.beginNewRule(for: record.process) }
                     Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
+                    if let ruleID = model.rowRuleState(record).ruleID, let rule = model.rules.first(where: { $0.id == ruleID }), !rule.isLocked {
+                        Button(settings.t(.monitorDeleteRule), role: .destructive) { model.requestDelete([ruleID]) }
+                    }
+                    Menu(settings.t(.monitorFocusOn)) {
+                        if !record.domain.isEmpty { Button(settings.t(.remoteDomain, record.domain)) { model.monitorSearchText = "host:" + record.domain } }
+                        if let host = record.remoteHost, host != record.domain { Button(settings.t(.remoteHost, host)) { model.monitorSearchText = "host:" + host } }
+                        Button(settings.t(.remoteAddress, record.remoteAddress)) { model.monitorSearchText = "ip:" + record.remoteAddress }
+                        if let country = model.countryCode(for: record.remoteAddress) {
+                            Button(model.countryName(country)) { model.monitorSearchText = "country:" + country }
+                        }
+                    }
                     Divider()
                     Button(settings.t(.monitorCopyEndpoint)) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(record.remoteDisplay + (record.remotePort.map { ":\($0)" } ?? ""), forType: .string)
                     }
+                    Button(settings.t(.ccCopyAddress)) { model.copyToPasteboard(record.remoteAddress) }
                     Button(settings.t(.monitorCopyName)) { model.copyToPasteboard(model.processName(record.process)) }
                     if !record.process.path.isEmpty {
                         Button(settings.t(.monitorCopyPath)) { model.copyToPasteboard(record.process.path) }
@@ -296,6 +308,7 @@ struct MonitorView: View {
         Button(settings.t(.remoteAny)) { model.createRule(from: record, action: action, scope: .any) }
         Divider()
         Button(settings.t(.lifetimeUntilQuit)) { model.createRule(from: record, action: action, scope: .domain, lifetime: .untilQuit) }
+        Button(settings.t(.lifetimeUntilLogout)) { model.createRule(from: record, action: action, scope: .domain, lifetime: .untilLogout) }
     }
 }
 
@@ -438,6 +451,9 @@ struct MonitorSummaryView: View {
                 if let problem = model.signatureProblem(of: record.process) {
                     Text(model.problemText(problem)).font(.caption).foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if record.isOpen, let libraries = model.invalidatingLibraries(pid: record.pid, process: record.process) {
+                        Text(libraries).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost, address: record.remoteAddress).enumerated()), id: \.offset) { _, warning in
                     Text(model.warningText(warning)).font(.caption).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)

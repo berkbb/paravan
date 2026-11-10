@@ -912,6 +912,32 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(!model.rules.contains { $0.id == first.id || $0.id == second.id })
     }
 
+    @Test func unknownNetworksCanActivateAProfileAndMetersScale() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.addProfile(named: "Cafe")
+        let cafe = try #require(model.profiles.first)
+        model.setProfileSwitchingEnabled(true)
+        model.setUnknownNetworkPolicy(.activateProfile, profileID: cafe.id)
+        model.networkChanged(id: "net-1", name: "Guest")
+        #expect(model.activeProfileID == cafe.id && model.pendingNetworkDecision == nil)
+        // Profil silinince politika "sor"a döner.
+        model.removeProfile(cafe.id)
+        #expect(model.profileSwitching.unknownNetworkPolicy == .ask && model.profileSwitching.unknownNetworkProfileID == nil)
+        // Yeni ağ uyarısından profil oluşturma: ağa atanır.
+        model.createProfile(named: "Home", forNetwork: "net-2", networkName: "Home Wi-Fi")
+        let home = try #require(model.profiles.first { $0.name == "Home" })
+        #expect(model.profileSwitching.assignments.contains { $0.id == "net-2" && $0.profileID == home.id })
+        #expect(AppModel.meterFraction(500) == 0 && AppModel.meterFraction(100_000_000) == 1)
+        #expect(AppModel.meterFraction(1_000_000) > 0.5 && AppModel.meterFraction(1_000_000) < 0.7)
+        #expect(LoadedLibraries.isCandidate("/Applications/X.app/Contents/Frameworks/Y.framework/Y", executable: "/Applications/X.app/Contents/MacOS/X"))
+        #expect(!LoadedLibraries.isCandidate("/usr/lib/libSystem.B.dylib", executable: "/x"))
+        #expect(!LoadedLibraries.mappedPaths(pid: getpid()).isEmpty)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

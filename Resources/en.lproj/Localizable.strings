@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Forever";
 "lifetimeUntilQuit" = "Until Quit";
-"lifetimeUntilRestart" = "Until Logout or Restart";
+"lifetimeUntilRestart" = "Until Restart";
 "lifetimeOneMinute" = "For 1 Minute";
 "lifetimeTenMinutes" = "For 10 Minutes";
 "lifetimeFifteenMinutes" = "For 15 Minutes";
@@ -1276,3 +1276,14 @@
 "scopeFolderDescription" = "Rules you placed in this group. Grouping does not change how rules match; the checkbox turns every rule in the group on or off.";
 "ruleAsk" = "Ask";
 "editorAskNote" = "Matching connections are treated as if no rule applied: in alert mode you are asked, in silent modes the mode decides. Use it to override a broader allow or deny rule for a narrower target.";
+"lifetimeUntilLogout" = "Until Logout";
+"ccRulesAndProfiles" = "Rules and Profiles";
+"networkNewProfile" = "New Profile…";
+"networkNewProfileMessage" = "The new profile is activated whenever you join “%@”.";
+"monitorDeleteRule" = "Delete Rule";
+"monitorFocusOn" = "Focus On";
+"widgetRateMeters" = "Rate Meters";
+"problemLibraryPaths" = "Unsigned or invalid libraries loaded:\n%@";
+"remoteBroadcast" = "Broadcast";
+"remoteMulticast" = "Multicast";
+"remoteBonjour" = "Bonjour (mDNS)";

@@ -543,10 +543,26 @@ private struct ProfileSwitchingSettingsView: View {
                 Section {
                     Toggle(settings.t(.settingsAPSEnable), isOn: Binding(get: { model.profileSwitching.isEnabled }, set: { model.setProfileSwitchingEnabled($0) }))
                     Text(settings.t(.settingsAPSNote)).font(.footnote).foregroundStyle(.secondary)
-                    Picker(settings.t(.settingsAPSUnknown), selection: Binding(get: { model.profileSwitching.unknownNetworkPolicy }, set: { model.setUnknownNetworkPolicy($0) })) {
-                        Text(settings.t(.unknownNetworkAsk)).tag(UnknownNetworkPolicy.ask)
-                        Text(settings.t(.unknownNetworkKeep)).tag(UnknownNetworkPolicy.keepCurrent)
-                        Text(settings.t(.unknownNetworkDeactivate)).tag(UnknownNetworkPolicy.deactivateProfile)
+                    Picker(settings.t(.settingsAPSUnknown), selection: Binding(
+                        get: {
+                            let switching = model.profileSwitching
+                            return switching.unknownNetworkPolicy == .activateProfile ? "profile:" + (switching.unknownNetworkProfileID?.uuidString ?? "") : switching.unknownNetworkPolicy.rawValue
+                        },
+                        set: { tag in
+                            if tag.hasPrefix("profile:") {
+                                model.setUnknownNetworkPolicy(.activateProfile, profileID: UUID(uuidString: String(tag.dropFirst(8))))
+                            } else if let policy = UnknownNetworkPolicy(rawValue: tag) {
+                                model.setUnknownNetworkPolicy(policy)
+                            }
+                        }
+                    )) {
+                        Text(settings.t(.unknownNetworkAsk)).tag(UnknownNetworkPolicy.ask.rawValue)
+                        Text(settings.t(.unknownNetworkKeep)).tag(UnknownNetworkPolicy.keepCurrent.rawValue)
+                        Text(settings.t(.unknownNetworkDeactivate)).tag(UnknownNetworkPolicy.deactivateProfile.rawValue)
+                        if !model.profiles.isEmpty { Divider() }
+                        ForEach(model.profiles) { profile in
+                            Text(settings.t(.networkActivateProfile, profile.name)).tag("profile:" + profile.id.uuidString)
+                        }
                     }
                     .disabled(!model.profileSwitching.isEnabled)
                 }

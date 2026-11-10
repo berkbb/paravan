@@ -340,7 +340,8 @@ struct RuleRow: View {
         switch rule.remote {
         case .any: "globe"
         case .localNetwork: "house"
-        case .broadcastMulticast: "dot.radiowaves.left.and.right"
+        case .broadcastMulticast, .broadcast, .multicast: "dot.radiowaves.left.and.right"
+        case .bonjour: "bonjour"
         case .domain, .host: "network"
         case .address, .addressRange: "number.square"
         }

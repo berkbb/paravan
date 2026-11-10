@@ -76,6 +76,16 @@ struct ControlCenterWidgets: View {
                 .frame(maxWidth: .infinity)
                 .padding(8)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            } else if widget == .rateMeters {
+                let rates = model.currentRates
+                VStack(alignment: .leading, spacing: 5) {
+                    meter(rates.inbound, symbol: "arrow.down", tint: Theme.inbound)
+                    meter(rates.outbound, symbol: "arrow.up", tint: Theme.outbound)
+                    Text(model.widgetTitle(widget)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             } else {
                 StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
             }
@@ -88,6 +98,22 @@ struct ControlCenterWidgets: View {
             Divider()
             Button(settings.t(.ccRemoveWidget), role: .destructive) { model.toggleWidget(widget) }
         }
+    }
+
+    /// Tek yön için yatay hız göstergesi ve değeri.
+    private func meter(_ rate: Double, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.caption2.weight(.bold)).foregroundStyle(tint)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(tint).frame(width: proxy.size.width * AppModel.meterFraction(rate))
+                }
+            }
+            .frame(height: 6)
+            Text(settings.rate(rate)).font(.caption2.monospacedDigit()).frame(minWidth: 52, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func tint(_ widget: ControlCenterWidget) -> Color {

@@ -216,6 +216,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case remoteBroadcast, remoteMulticast, remoteBonjour
+    case problemLibraryPaths
+    case widgetRateMeters
+    case monitorDeleteRule, monitorFocusOn
+    case networkNewProfile, networkNewProfileMessage
+    case ccRulesAndProfiles
+    case lifetimeUntilLogout
     case ruleAsk, editorAskNote
     case sidebarFolders, sidebarNoFolders, folderNew, folderNewMessage, folderRename, folderDelete, folderDeleteTitle, folderDeleteMessage, folderDeleteKeepRules, folderDeleteWithRules, folderEnableHelp, ruleFolderMenu, folderNone, folderNewWithSelection, scopeFolderDescription
     case editorRemoteListNote

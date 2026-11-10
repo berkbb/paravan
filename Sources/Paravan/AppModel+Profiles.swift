@@ -29,6 +29,10 @@ extension AppModel {
     func removeProfile(_ id: UUID) {
         guard requireEditing() else { return }
         profiles.removeAll { $0.id == id }
+        if profileSwitching.unknownNetworkProfileID == id {
+            profileSwitching.unknownNetworkPolicy = .ask
+            profileSwitching.unknownNetworkProfileID = nil
+        }
         for index in rules.indices where rules[index].profileID == id {
             rules[index].profileID = nil
             rules[index].isEnabled = false
@@ -119,10 +123,21 @@ extension AppModel {
         if enabled, let id = currentNetworkID, let name = currentNetworkName { networkChanged(id: id, name: name) }
     }
 
-    func setUnknownNetworkPolicy(_ policy: UnknownNetworkPolicy) {
+    func setUnknownNetworkPolicy(_ policy: UnknownNetworkPolicy, profileID: UUID? = nil) {
         guard requireEditing() else { return }
         profileSwitching.unknownNetworkPolicy = policy
+        profileSwitching.unknownNetworkProfileID = policy == .activateProfile ? profileID : nil
         documentChanged()
+    }
+
+    /// Yeni ağ uyarısından: profil oluşturulur ve ağa atanır.
+    func createProfile(named name: String, forNetwork id: String, networkName: String) {
+        guard requireEditing() else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        let profile = Profile(name: trimmed)
+        profiles.append(profile)
+        assignNetwork(id, name: networkName, to: profile.id)
     }
 }
 

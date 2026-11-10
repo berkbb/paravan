@@ -325,6 +325,12 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
     case addressRange(String)
     /// Yayın (broadcast) ve çoğa gönderim (multicast) adresleri.
     case broadcastMulticast
+    /// Yalnızca yayın adresleri.
+    case broadcast
+    /// Yalnızca çoğa gönderim adresleri.
+    case multicast
+    /// Bonjour (mDNS) grup adresleri.
+    case bonjour
 
     /// Metin kutusundan okur: boş/any → `any`; CIDR → aralık; sayısal IP → adres; "*.alan" ya da alan → `domain`;
     /// "=host" → tam ana makine. `local` → yerel ağ.
@@ -333,7 +339,10 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
         let lowered = trimmed.lowercased()
         if lowered.isEmpty || lowered == "any" || lowered == "*" { return .any }
         if lowered == "local" || lowered == "local network" { return .localNetwork }
-        if lowered == "broadcast" || lowered == "multicast" { return .broadcastMulticast }
+        if lowered == "broadcast" { return .broadcast }
+        if lowered == "multicast" { return .multicast }
+        if lowered == "bonjour" || lowered == "mdns" { return .bonjour }
+        if lowered == "broadcast/multicast" { return .broadcastMulticast }
         if lowered.contains("/"), IPAddress.parseCIDR(lowered) != nil { return .addressRange(lowered) }
         if IPAddress.parse(lowered) != nil { return .address(lowered) }
         if lowered.hasPrefix("=") {
@@ -349,7 +358,7 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
     /// (onların adı yerelleştirilir).
     public var valueText: String? {
         switch self {
-        case .any, .localNetwork, .broadcastMulticast: nil
+        case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour: nil
         case .domain(let value), .host(let value), .address(let value), .addressRange(let value): value
         }
     }
@@ -362,6 +371,8 @@ public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
     case untilQuit
     /// Oturum kapanana ya da Mac yeniden başlayana dek (uzantı yeniden başlayınca silinir).
     case untilRestart
+    /// Oturum kapanana dek (oturum kapanınca ya da Mac yeniden başlayınca silinir).
+    case untilLogout
     case oneMinute
     case fiveMinutes
     case tenMinutes
@@ -375,10 +386,13 @@ public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
 
     public var isTemporary: Bool { self != .forever }
 
-    /// Süreli yaşamların uzunluğu (saniye); `forever`, `untilQuit` ve `untilRestart` için nil.
+    /// Mac açık kaldıkça geçerli olan oturum yaşamları (açılıştan önce oluşturulanlar silinir).
+    public var isSession: Bool { self == .untilRestart || self == .untilLogout || self == .untilQuit }
+
+    /// Süreli yaşamların uzunluğu (saniye); `forever`, `untilQuit`, `untilRestart` ve `untilLogout` için nil.
     public var duration: TimeInterval? {
         switch self {
-        case .forever, .untilQuit, .untilRestart: nil
+        case .forever, .untilQuit, .untilRestart, .untilLogout: nil
         case .oneMinute: 60
         case .fiveMinutes: 5 * 60
         case .tenMinutes: 10 * 60

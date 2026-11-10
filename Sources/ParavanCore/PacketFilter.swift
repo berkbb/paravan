@@ -38,7 +38,7 @@ public enum PacketFilter {
         return rule.remotes.allSatisfy { remote in
             switch remote {
             case .address, .addressRange, .domain, .host: true
-            case .any, .localNetwork, .broadcastMulticast: false
+            case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour: false
             }
         }
     }
@@ -96,7 +96,7 @@ public enum PacketFilter {
                 if result.count == addressesPerName { break }
             }
             return result.sorted()
-        case .any, .localNetwork, .broadcastMulticast:
+        case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour:
             return []
         }
     }

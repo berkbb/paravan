@@ -101,7 +101,12 @@ public enum RuleAnalysis {
         case (.addressRange(let a), .addressRange(let b)):
             guard let outerRange = IPAddress.parseCIDR(a), let innerRange = IPAddress.parseCIDR(b) else { return false }
             return innerRange.prefix >= outerRange.prefix && outerRange.contains(innerRange.network)
-        case (.localNetwork, .localNetwork), (.broadcastMulticast, .broadcastMulticast): return true
+        case (.localNetwork, .localNetwork), (.broadcastMulticast, .broadcastMulticast), (.broadcast, .broadcast), (.multicast, .multicast), (.bonjour, .bonjour): return true
+        case (.broadcastMulticast, .broadcast), (.broadcastMulticast, .multicast), (.broadcastMulticast, .bonjour), (.multicast, .bonjour): return true
+        case (.broadcastMulticast, .address(let address)): return IPAddress.isBroadcastOrMulticast(address)
+        case (.broadcast, .address(let address)): return IPAddress.isBroadcast(address)
+        case (.multicast, .address(let address)): return IPAddress.isMulticast(address)
+        case (.bonjour, .address(let address)): return IPAddress.isBonjour(address)
         case (.localNetwork, .address(let address)): return IPAddress.isLocal(address, extra: engine.extraLocalRanges)
         case (.localNetwork, .addressRange(let cidr)):
             guard let range = IPAddress.parseCIDR(cidr) else { return false }
@@ -167,6 +172,10 @@ public enum RuleAnalysis {
         case (.address(let x), .localNetwork), (.localNetwork, .address(let x)): return IPAddress.isLocal(x, extra: engine.extraLocalRanges)
         case (.broadcastMulticast, .broadcastMulticast), (.localNetwork, .localNetwork): return true
         case (.address(let x), .broadcastMulticast), (.broadcastMulticast, .address(let x)): return IPAddress.isBroadcastOrMulticast(x)
+        case (.address(let x), .broadcast), (.broadcast, .address(let x)): return IPAddress.isBroadcast(x)
+        case (.address(let x), .multicast), (.multicast, .address(let x)): return IPAddress.isMulticast(x)
+        case (.address(let x), .bonjour), (.bonjour, .address(let x)): return IPAddress.isBonjour(x)
+        case (.broadcast, .multicast), (.multicast, .broadcast), (.broadcast, .bonjour), (.bonjour, .broadcast): return false
         // Alan adı ↔ adres: hangi adrese çözüleceği bilinmez.
         default: return true
         }

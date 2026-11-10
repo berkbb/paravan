@@ -55,6 +55,8 @@ public enum UnknownNetworkPolicy: String, Codable, CaseIterable, Sendable {
     case ask
     case keepCurrent
     case deactivateProfile
+    /// Bilinmeyen ağda `ProfileSwitching.unknownNetworkProfileID` profili etkinleştirilir.
+    case activateProfile
 }
 
 /// Otomatik profil değişimi ayarları ve bilinen ağlar.
@@ -62,6 +64,8 @@ public struct ProfileSwitching: Codable, Hashable, Sendable {
     public var isEnabled: Bool
     public var unknownNetworkPolicy: UnknownNetworkPolicy
     public var assignments: [NetworkAssignment]
+    /// `activateProfile` politikasının profili (eski belgelerde yok).
+    public var unknownNetworkProfileID: UUID?
 
     public init(isEnabled: Bool = false, unknownNetworkPolicy: UnknownNetworkPolicy = .ask, assignments: [NetworkAssignment] = []) {
         self.isEnabled = isEnabled
@@ -79,6 +83,7 @@ public struct ProfileSwitching: Codable, Hashable, Sendable {
         case .ask: return nil
         case .keepCurrent: return .some(current)
         case .deactivateProfile: return .some(nil)
+        case .activateProfile: return .some(unknownNetworkProfileID)
         }
     }
 }

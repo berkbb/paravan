@@ -139,15 +139,16 @@ public enum RuleOperations {
     /// başlaması bu kuralları silmez.
     public static func pruneSessionRules(_ rules: [Rule], bootTime: Date? = SystemClock.bootTime()) -> [Rule] {
         rules.filter { rule in
-            guard rule.lifetime == .untilRestart || rule.lifetime == .untilQuit else { return true }
+            guard rule.lifetime.isSession else { return true }
             guard let bootTime else { return false }
             return rule.createdAt >= bootTime
         }
     }
 
-    /// Oturum kapanıyor: "yeniden başlatılana (ya da oturum kapanana) dek" ve "süreç kapanınca" kuralları gider.
+    /// Oturum kapanıyor: "oturum kapanana dek" ve "süreç kapanınca" kuralları gider; "yeniden başlatılana dek"
+    /// kuralları Mac yeniden başlayana dek kalır.
     public static func pruneAtLogout(_ rules: [Rule]) -> [Rule] {
-        rules.filter { $0.lifetime != .untilRestart && $0.lifetime != .untilQuit }
+        rules.filter { $0.lifetime != .untilLogout && $0.lifetime != .untilQuit }
     }
 
     /// Aynı şeyi söyleyen kuralların ikincileri (kural eşitliği denetimi).

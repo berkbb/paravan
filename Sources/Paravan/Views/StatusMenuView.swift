@@ -73,9 +73,25 @@ struct StatusMenuView: View {
             // Son reddedilenler: sürece göre gruplu, karşı uç başına bir satır.
             let denied = model.recentlyDeniedGroups()
             if !denied.isEmpty {
-                Text(settings.t(.ccRecentlyDenied)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(denied) { group in
-                    ControlCenterDeniedGroup(group: group)
+                // Başlık bütün listeyi katlar; durum ayarlarda kalır.
+                Button {
+                    settings.ccDeniedCollapsed.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: settings.ccDeniedCollapsed ? "chevron.right" : "chevron.down").font(.caption2.weight(.bold))
+                        Text(settings.t(.ccRecentlyDenied)).font(.caption.weight(.semibold))
+                        if settings.ccDeniedCollapsed { Text(String(denied.reduce(0) { $0 + $1.records.count })).font(.caption.monospacedDigit()) }
+                        Spacer()
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(settings.t(settings.ccDeniedCollapsed ? .monitorExpandAll : .monitorCollapseAll))
+                if !settings.ccDeniedCollapsed {
+                    ForEach(denied) { group in
+                        ControlCenterDeniedGroup(group: group)
+                    }
                 }
             }
 
@@ -88,6 +104,9 @@ struct StatusMenuView: View {
                 Button { model.openWindow(WindowID.monitor) } label: { Image(systemName: "waveform.path.ecg") }
                     .help(settings.t(.menuShowMonitor))
                     .accessibilityLabel(settings.t(.menuShowMonitor))
+                Button { model.presentMainWindow(section: .allRules) } label: { Image(systemName: "list.bullet.rectangle") }
+                    .help(settings.t(.ccRulesAndProfiles))
+                    .accessibilityLabel(settings.t(.ccRulesAndProfiles))
                 Spacer()
                 if !detached {
                     Button {
@@ -419,7 +438,11 @@ struct ControlCenterDeniedGroup: View {
                         TemporaryRuleBadge(rule: rule)
                     }
                     Menu {
-                        Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
+                        if let timer = model.temporaryRule(for: record.process, action: .allow, remote: record.remoteHost.map { .host($0) } ?? .address(record.remoteAddress)) {
+                            Button(settings.t(.ccCancelTimer)) { model.cancelTimer(timer.id) }
+                        } else {
+                            Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
+                        }
                         Divider()
                         Button(settings.t(.ccShowInMonitor)) { model.showDeniedInMonitor(record.process) }
                         if model.blocklistRule(for: record) != nil {

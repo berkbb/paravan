@@ -222,6 +222,13 @@ extension AppModel {
         return process.signingIdentifier == nil && !process.path.isEmpty ? .unsigned : nil
     }
 
+    /// Kütüphane yüzünden geçersiz imzada sorumlu kütüphaneler (çalışan süreçten okunur; yoksa nil).
+    func invalidatingLibraries(pid: Int32, process: ProcessIdentity) -> String? {
+        guard signatureProblem(of: process) == .libraryInvalidated else { return nil }
+        let found = LoadedLibraries.unsignedLibraries(pid: pid, executable: process.path)
+        return found.isEmpty ? nil : t(.problemLibraryPaths, found.joined(separator: "\n"))
+    }
+
     func problemText(_ problem: SignatureProblem) -> String {
         switch problem {
         case .unsigned: t(.problemUnsigned)

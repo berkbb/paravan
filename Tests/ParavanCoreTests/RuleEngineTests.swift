@@ -249,6 +249,20 @@ import Testing
         #expect(try JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(ask)).action == .ask)
     }
 
+    @Test func broadcastMulticastAndBonjourAreSeparate() {
+        let bonjour = Rule(process: .anyProcess, action: .allow, direction: .any, remote: .bonjour)
+        let broadcast = Rule(process: .anyProcess, action: .deny, remote: .broadcast)
+        let multicast = Rule(process: .anyProcess, action: .deny, remote: .multicast)
+        #expect(engine.matches(bonjour, flow(host: nil, address: "224.0.0.251")) && engine.matches(bonjour, flow(host: nil, address: "ff02::fb")))
+        #expect(!engine.matches(bonjour, flow(host: nil, address: "224.0.0.252")))
+        #expect(engine.matches(broadcast, flow(host: nil, address: "255.255.255.255")) && !engine.matches(broadcast, flow(host: nil, address: "224.0.0.251")))
+        #expect(engine.matches(multicast, flow(host: nil, address: "239.1.2.3")) && !engine.matches(multicast, flow(host: nil, address: "192.168.1.255")))
+        // Bonjour çoğa gönderimden daha özgül: ikisi uyunca Bonjour kuralı kazanır.
+        #expect(engine.evaluate(flow(host: nil, address: "224.0.0.251"), rules: [multicast, bonjour]) == .allow(ruleID: bonjour.id))
+        #expect(RemoteSpec.parse("bonjour") == .bonjour && RemoteSpec.parse("broadcast") == .broadcast)
+        #expect(RuleAnalysis.covers(multicast, Rule(process: .anyProcess, action: .deny, remote: .bonjour), engine: engine))
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

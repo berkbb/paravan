@@ -485,3 +485,13 @@ extension AppModel {
         return order.compactMap { branches[$0] }.sorted { $0.bytes > $1.bytes }
     }
 }
+
+extension RowRuleState {
+    /// Satırın kararını veren kural (varsa).
+    var ruleID: UUID? {
+        switch self {
+        case .allowed(let id), .denied(let id): id
+        default: nil
+        }
+    }
+}

@@ -123,6 +123,9 @@ public struct CommandLineTool {
         switch remote {
         case .localNetwork: t(.remoteLocalNetwork)
         case .broadcastMulticast: t(.remoteBroadcastMulticast)
+        case .broadcast: t(.remoteBroadcast)
+        case .multicast: t(.remoteMulticast)
+        case .bonjour: t(.remoteBonjour)
         default: t(.remoteAny)
         }
     }

@@ -24,7 +24,7 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
     /// Korunan kurallar: kalıcı ve süreli kurallar. Kilitliyken uyarıların oluşturabildiği oturum kuralları (program ya da
     /// oturum kapanana dek), engel listesi girdileri ve kimlik denetimi retleri hariç.
     public static func isProtected(_ rule: Rule) -> Bool {
-        rule.lifetime != .untilQuit && rule.lifetime != .untilRestart && rule.origin != .blocklist && rule.origin != .identityCheck
+        !rule.lifetime.isSession && rule.origin != .blocklist && rule.origin != .identityCheck
     }
 
     /// Kilitliyken kendiliğinden değişen alanlar karşılaştırma dışıdır.

@@ -157,6 +157,7 @@ extension AppModel {
         case .trafficRatio:
             let total = traffic(since: cutoff)
             return settings.percent(total.sent + total.received > 0 ? Double(total.sent) / Double(total.sent + total.received) : 0)
+        case .rateMeters: return settings.rate(currentRates.inbound + currentRates.outbound)
         }
     }
 
@@ -172,6 +173,7 @@ extension AppModel {
         case .suggestions: t(.tileSuggestions)
         case .unapprovedRules: t(.widgetUnapproved)
         case .trafficRatio: t(.widgetRatio)
+        case .rateMeters: t(.widgetRateMeters)
         }
     }
 
@@ -187,6 +189,7 @@ extension AppModel {
         case .suggestions: "lightbulb"
         case .unapprovedRules: "circle.inset.filled"
         case .trafficRatio: "chart.pie"
+        case .rateMeters: "gauge.with.dots.needle.33percent"
         }
     }
 
@@ -195,14 +198,14 @@ extension AppModel {
         switch widget {
         case .suggestions: presentMainWindow(section: .suggestions)
         case .unapprovedRules: presentMainWindow(section: .unapproved)
-        case .openConnections, .denied24h, .blocked24h, .traffic24h, .sent24h, .received24h, .trafficRate, .trafficRatio:
+        case .openConnections, .denied24h, .blocked24h, .traffic24h, .sent24h, .received24h, .trafficRate, .trafficRatio, .rateMeters:
             resetMonitorFilters()
             switch widget {
             case .openConnections: monitorFilters = [.active]
             case .denied24h, .blocked24h: monitorFilters = [monitorMode == .sampling ? .shadowDenied : .denied]
             default: break
             }
-            if widget != .openConnections, widget != .trafficRate {
+            if widget != .openConnections, widget != .trafficRate, widget != .rateMeters {
                 monitorChartRange = now.addingTimeInterval(-Self.widgetWindow)...now
             }
             openWindow(WindowID.monitor)
@@ -281,5 +284,13 @@ extension AppModel {
         resetMonitorFilters()
         monitorChartRange = interval
         openWindow(WindowID.monitor)
+    }
+}
+
+extension AppModel {
+    /// Hız göstergesi doluluğu: logaritmik ölçek, 1 KB/s altı boş, 100 MB/s ve üstü dolu.
+    static func meterFraction(_ bytesPerSecond: Double) -> Double {
+        guard bytesPerSecond > 1_000 else { return 0 }
+        return min(1, log10(bytesPerSecond / 1_000) / 5)
     }
 }

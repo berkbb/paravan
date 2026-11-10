@@ -86,7 +86,7 @@ struct ConnectionAlertView: View {
             shortcut("0") { lifetime = .oneMinute }
             shortcut("q") { lifetime = .untilQuit }
             shortcut("r") { lifetime = .untilRestart }
-            shortcut("l") { lifetime = .untilRestart }
+            shortcut("l") { lifetime = .untilLogout }
             shortcut("n") { cycleNameScope() }
             // ⌥Return ve ⌘. de reddeder (Esc ile birlikte).
             Button("") { deny() }.keyboardShortcut(.return, modifiers: .option)
@@ -291,6 +291,9 @@ struct ConnectionAlertView: View {
                             .font(.caption)
                             .foregroundStyle(problem.isIssue ? Theme.caution : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let libraries = model.invalidatingLibraries(pid: flow.pid, process: flow.process) {
+                            Text(libraries).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost, address: flow.remoteAddress).enumerated()), id: \.offset) { _, warning in
                         Label(model.warningText(warning), systemImage: "exclamationmark.bubble")

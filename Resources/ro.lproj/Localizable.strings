@@ -107,7 +107,7 @@
 
 "lifetimeForever" = "Permanent";
 "lifetimeUntilQuit" = "Până la închiderea procesului";
-"lifetimeUntilRestart" = "Până la deconectare sau repornire";
+"lifetimeUntilRestart" = "Până la repornire";
 "lifetimeOneMinute" = "Timp de 1 minut";
 "lifetimeTenMinutes" = "Timp de 10 minute";
 "lifetimeFifteenMinutes" = "Timp de 15 minute";
@@ -1276,3 +1276,14 @@
 "scopeFolderDescription" = "Regulile pe care le-ați pus în acest grup. Gruparea nu schimbă modul în care se potrivesc regulile; caseta activează sau dezactivează toate regulile din grup.";
 "ruleAsk" = "Întreabă";
 "editorAskNote" = "Conexiunile potrivite sunt tratate ca și cum nicio regulă nu s-ar aplica: în modul de alertă sunteți întrebat, în modurile silențioase decide modul. Folosiți-o pentru a anula o regulă mai largă de permitere sau refuz pentru o țintă mai restrânsă.";
+"lifetimeUntilLogout" = "Până la deconectare";
+"ccRulesAndProfiles" = "Reguli și profiluri";
+"networkNewProfile" = "Profil nou…";
+"networkNewProfileMessage" = "Profilul nou se activează de fiecare dată când vă conectați la „%@”.";
+"monitorDeleteRule" = "Șterge regula";
+"monitorFocusOn" = "Concentrează-te pe";
+"widgetRateMeters" = "Indicatoare de viteză";
+"problemLibraryPaths" = "Biblioteci nesemnate sau nevalide încărcate:\n%@";
+"remoteBroadcast" = "Difuzare (broadcast)";
+"remoteMulticast" = "Multicast";
+"remoteBonjour" = "Bonjour (mDNS)";

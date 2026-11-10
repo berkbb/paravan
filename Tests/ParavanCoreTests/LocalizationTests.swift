@@ -49,7 +49,7 @@ private func specifiers(_ text: String) -> [String] {
             "inspectorRemote", "optionOn", "buttonAdd", "settingsMonitor", "editorProcessSection", "inspectorProcessSection",
             "languageSystem", "appearanceSystem", "inspectorNotes", "dnsCustomURL", "dnsExceptionDomain", "profileAll",
             // Romencede İngilizceyle aynı yazılan sözcükler.
-            "scopeActive", "blocklistFormat", "dnsTransport", "dnsTestSection", "listeningPIDs", "signatureAdHocFormat", "mapRouteRepeat", "chartRangeSelected", "thresholdMegabytes", "thresholdMegabytesPerSecond", "interfaceVPN", "categoryWeb", "categoryChat", "categoryMedia", "categoryMiddleware", "categoryIndustrial", "addressKindMulticast", "latencyMilliseconds", "packetsSentReceived", "ccVersionLine", "chipSimulator", "parentProcessFormat",
+            "scopeActive", "blocklistFormat", "dnsTransport", "dnsTestSection", "listeningPIDs", "signatureAdHocFormat", "mapRouteRepeat", "chartRangeSelected", "thresholdMegabytes", "thresholdMegabytesPerSecond", "interfaceVPN", "categoryWeb", "categoryChat", "categoryMedia", "categoryMiddleware", "categoryIndustrial", "addressKindMulticast", "latencyMilliseconds", "packetsSentReceived", "ccVersionLine", "chipSimulator", "parentProcessFormat", "remoteMulticast", "remoteBonjour",
         ]
         let identical = LKey.allCases.map(\.rawValue).filter { key in
             guard let value = other[key], value == english[key], !sameEverywhere.contains(key) else { return false }

@@ -87,6 +87,25 @@ public enum IPAddress {
         return value.bytes[0] == 0xFF
     }
 
+    /// Yayın adresi: 255.255.255.255 ya da yerel bir alt ağın .255 adresi (yalnızca IPv4).
+    public static func isBroadcast(_ text: String) -> Bool {
+        guard let value = parse(text), value.isIPv4 else { return false }
+        return value.bytes == [255, 255, 255, 255] || (value.bytes[3] == 255 && localRanges.contains { $0.contains(value) })
+    }
+
+    /// Çoğa gönderim adresi: 224.0.0.0/4 ya da ff00::/8.
+    public static func isMulticast(_ text: String) -> Bool {
+        guard let value = parse(text) else { return false }
+        return value.isIPv4 ? (value.bytes[0] >= 224 && value.bytes[0] <= 239) : value.bytes[0] == 0xFF
+    }
+
+    /// Bonjour (mDNS) grup adresi: 224.0.0.251 ya da ff0X::fb.
+    public static func isBonjour(_ text: String) -> Bool {
+        guard let value = parse(text) else { return false }
+        if value.isIPv4 { return value.bytes == [224, 0, 0, 251] }
+        return value.bytes[0] == 0xFF && value.bytes[1] & 0x0F == 0x02 && value.bytes[2..<15].allSatisfy { $0 == 0 } && value.bytes[15] == 0xFB
+    }
+
     /// Kullanıcının yazdığı çok satırlı/virgüllü aralık listesini okur; geçersizler atlanır.
     public static func parseRangeList(_ text: String) -> [Range] {
         text.split(whereSeparator: { $0 == "\n" || $0 == "," || $0 == ";" })
