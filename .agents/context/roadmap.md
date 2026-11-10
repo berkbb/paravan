@@ -26,67 +26,57 @@
 
 Gaps found by a line-by-line comparison of the reference product's help pages (offline copy on the Desktop; never name the product in the repository). Groups: **A** works in observation mode and is worth doing, **B** needs the signed network extension, **C** targets multi-user Macs (low value), **D** deliberately different or low value (implement only on request).
 
-### Agreed short plan (2026-11-09, about 8 hours)
+### Agreed short plan (2026-11-09)
 
-Do first, in this order: the high-value subset of A1–A6 (alert: helper and owner, note, Until Logout, Shift/Control modifiers, disable identity check; rules: export selected, show in monitor, show disabled, modified date, notification scope and sound; monitor: row menu, ⌘I, log selection, allowed chip, protocol scope, clickable inspector; Control Center profile selector, denied filter, network "Do Nothing"; update check details, `paravan-cli --version` / `profile` / `rulegroup`; uninstall). Everything else in A–D waits.
+Delivered on 2026-11-10, together with the larger A items (Ask action, several remotes, local rule groups, domain tree, chart paging, row rule button, blocklist catalogue, import merge, multi-rule edit). Only "Until Logout" is still open (A1).
 
-### A. Observation-mode features (planned in six batches)
+### A. Observation-mode features (remaining after the 2026-11-10 pass)
+
+Delivered and removed: alert helper/owner, note, modifiers and shortcuts, Turn Off Identity Check; Ask action; several remotes per rule; local rule groups; import merge choice and export selected; show in monitor, modified date, show disabled; notification and sound scope; multi-rule edit; blocklist catalogue and Ad Blocker page; row rule button; row menu; ⌘I and clickable inspector; domain tree in the monitor; chart paging, zoom, page sizes and Now; allowed chip and `proto:` scope; log selection; Control Center profile picker; Do Nothing per network; update details; `paravan-cli --version` / `profile` / `rulegroup` / `restore`; uninstall.
 
 **A1. Connection alert**
-- [ ] Show the helper process ("App via helper") and the process owner in the alert description and details.
-- [ ] Note field in the alert that is stored with the created rule.
-- [ ] Reverse DNS name in the alert details; path of the unsigned library for library-invalidated signatures.
+- [ ] Path of the unsigned library for library-invalidated signatures.
 - [ ] Lifetime "Until Logout" (separate from "Until Restart"); `L` selects it.
-- [ ] Modifier keys: hold Shift for "Once", hold Control for "Forever" (or "Until Quit" when Forever is the default); `N` cycles the domain/host name options; ⌥Return and ⌘. deny.
-- [ ] Sections that open one at a time (Warnings, IAP, Details, Notes) with buttons and shortcuts (`H`/`?`, `I`, `W`, `C`, ⌘←/⌘→, ⌘↑/⌘↓); the full IAP is always reachable.
-- [ ] "Disable Identity Check" option in the process-modification warning (switches the rule to path-only identity).
-- [ ] Minimized alert placed in a screen corner (draggable between corners) with a context menu (pending list, keep minimized for the session, show Network Monitor); blinking rule button for the waiting row in the monitor.
+- [ ] Sections that open one at a time (Warnings, IAP, Details, Notes) with buttons and shortcuts (`H`/`?`, `I`, `W`, `C`, ⌘←/⌘→, ⌘↑/⌘↓).
+- [ ] Minimized alert placed in a screen corner (draggable between corners) with a context menu (pending list, keep minimized for the session, show Network Monitor).
 
 **A2. Rules, rule groups and blocklists**
-- [ ] "Ask" rule action (hold the connection and show the alert even when a broader rule would decide).
-- [ ] Several domains, hosts or addresses in one rule (comma/space list).
 - [ ] Separate Broadcast, Multicast and Bonjour destinations.
-- [ ] Local rule groups: create, name and describe, enable together, move rules in by drag (Option-drag copies), delete with "Keep Rules" / "Delete Rules".
-- [ ] Import options: target rule group, merge strategy (Replace / Prefer Imported / Prefer Existing), report added and removed rules; File › Export Selected Rules…
-- [ ] Rule context menu "Show in Network Monitor"; rule "Modified" date; View › Show Disabled Rules; row icons for covering rule, invalid rule (missing executable) and unchecked process.
+- [ ] Rule group description; Option-drag copies rules into a group.
+- [ ] Import into a chosen rule group.
+- [ ] Row icons for covering rule, invalid rule (missing executable) and unchecked process.
 - [ ] More rule filters: process type (app, background, web app, macOS), process owner, server kind, blocklists, IAP, active/inactive, factory; a scope menu for the search field.
-- [ ] Notification/sound scope per rule (allowed, denied, both) and sound choice; global switch for sound rules.
-- [ ] Multi-rule edit sheet (Edit Rules…).
-- [ ] Blocklist catalogue with categories, descriptions and entry estimates; an "All Blocklists" view with enable/disable all; blocklist inspector with description, disabled, unapproved and used counts; "Used Entries" filter and entry menu (copy, show in monitor).
+- [ ] Blocklist inspector with disabled, unapproved and used counts; "Used Entries" filter and entry menu (copy, show in monitor).
 - [ ] Remote group options: add new rules disabled, never allow new allow rules.
 - [ ] Maintenance sections "No Identity Check" and "Identity Mismatch"; "Include covering rules" toggle in the redundancy view.
 - [ ] Restore chooser listing daily, pre-restore and other found backups with Browse…
 - [ ] Suggestions grouped by process or domain.
 
 **A3. Network Monitor**
-- [ ] Per-row rule button with states (partial, conflict, mixed, unconfirmed, waiting alert, identity failure) covering exactly that row's connections.
-- [ ] Row context menu: Copy Path / Copy Name (⌥ copies the IP), focus on domain/host/IP/country, Remove from List, Delete Rule, Reset Unconfirmed, New Rule…, Show Rules (inspector / rule list / recently used); Allow/Deny with "5 Minutes" and "Until Logout".
-- [ ] Multi-selection inspector ("multiple processes selected"), Connects / Last Allowed / Last Denied, "summary over" interval, click a host/IP/port/protocol/location to filter, ⌥ for absolute dates, ⌘I and View › Show Inspector; clickable summary totals and top lists.
-- [ ] Hierarchical list (app group › parent › process › direction › local net › domain › host) with expand shortcuts (⌥, ⌘, ⌥⌘) and alternative hierarchies (e.g. country › process › domain › host).
-- [ ] Traffic chart of the selected connections; zoom, backward/forward paging (⌘-click to the ends), page size (1 minute to 1 year), Now button, "Focus on interval"; ⌥ shows rates; sent/received totals for hovered or selected bars; denied counts per bar when the denied filter is on; history up to one year.
+- [ ] Row rule button states partial, conflict and mixed.
+- [ ] Row menu: focus on domain/host/IP/country, Delete Rule, Reset Unconfirmed, "Until Logout"; ⌥ copies the IP.
+- [ ] Multi-selection inspector, Connects / Last Allowed / Last Denied, "summary over" interval, ⌥ for absolute dates; clickable summary totals and top lists.
+- [ ] Deeper hierarchies (app group › parent › process › direction › local net › domain › host; country › process › domain) with expand shortcuts.
+- [ ] Chart: ⌘-click paging to the ends, "Focus on interval", ⌥ shows rates, totals for hovered or selected bars, denied counts per bar, history up to one year.
 - [ ] Automatic sort switching (traffic volume during a selection, deny count with the denied filter) and restore of the previous sort.
-- [ ] Search tokens with a per-token scope menu, protocol and location scopes; "Allowed" chip in the filter bar; a "From Now" shortcut that does not collide with ⌘K.
-- [ ] Traffic meter styles in rows (current rate, 5-minute rate history, total / sent / received); IAP badge, app-extension badge and red flash for denied rows; "Show in Blocklist" from the row.
+- [ ] Per-token scope menu and location scopes in the search; a "From Now" shortcut that does not collide with ⌘K.
+- [ ] Traffic meter styles in rows (current rate, 5-minute history, total / sent / received); IAP and app-extension badges; red flash for denied rows; "Show in Blocklist".
 - [ ] Rule-based "Hide" action with an aggregated "Hidden Connections" row.
-- [ ] Connection log: selection drives the inspector, descriptive header, "Copy" of the whole line, day headings with newest at the bottom and older lines loaded on scroll.
-- [ ] Map: multi-select places to filter the list, line colours for active/inactive/denied, "Set My Location Here" in the map menu.
+- [ ] Connection log: descriptive header, copy of the whole line, day headings with newest at the bottom and older lines loaded on scroll.
+- [ ] Map: multi-select places to filter the list, line colours for active/inactive/denied, "Set My Location Here".
 
 **A4. Control Center, networks and profiles**
-- [ ] Profile selector in the Control Center; "Rules and Profiles" button; collapse the whole Recently Denied list; "Show in Network Monitor" for a denied entry turns on the denied filter; Cancel Timer in the entry menu.
-- [ ] Traffic totals of the last five minutes (or the focus interval) inside the chart; optional focus button instead of always-on hover; "Show traffic rates above chart" setting.
-- [ ] DNS-free widget styles: traffic volume ring and two rate meters.
-- [ ] Per-network action "Do Nothing" (keep the current profile, never ask) besides Deactivate; "New Profile…" in the new-network alert; default action "activate profile X" for unknown networks.
-- [ ] Networks view filters (Wi-Fi, VPN, Ethernet; by action), search, inspector and multi-select delete; optional network geolocation and map; profile editor sheet (File › New Profile…).
+- [ ] "Rules and Profiles" button; collapse the whole Recently Denied list; Cancel Timer in the entry menu.
+- [ ] Traffic totals of the last five minutes (or the focus interval) inside the chart; optional focus button instead of always-on hover; "Show traffic rates above chart".
+- [ ] Rate meter widget style.
+- [ ] "New Profile…" in the new-network alert; default action "activate profile X" for unknown networks.
+- [ ] Networks view filters, search, inspector and multi-select delete; optional network geolocation and map; profile editor sheet.
 
 **A5. Settings and command-line tool**
-- [ ] Updates: show pre-release versions, "last checked" time, daily automatic check.
 - [ ] Separate locks: profile switching while locked, settings editing apart from rule editing; gate for command-line write access.
-- [ ] `paravan-cli`: `--version`; `profile` (list, activate, deactivate all); `rulegroup` (list, enable, disable); `update-rule-groups`; `list-preferences` / `read-preference` / `write-preference`; `restore`; `log-traffic` (CSV from the encrypted history, date range, stream).
-- [ ] Managed configuration: document a key to skip the setup wizard and allow forcing more settings.
-- [ ] Code identity of unsigned programs by SHA-256 of the executable (today matched by path); user-visible Code ID string (TEAM/identifier).
-
-**A6. Uninstall**
-- [ ] Help › Uninstall… that deactivates the extension, removes pf rules, login item and lock marker, optionally deletes rules, settings, history and keychain key, reports what was kept and moves the app to the Trash; documented manual clean-up.
+- [ ] `paravan-cli`: `update-rule-groups`; `list-preferences` / `read-preference` / `write-preference`; `log-traffic` (CSV from the encrypted history).
+- [ ] Managed configuration: a key to skip the setup wizard and more forced settings.
+- [ ] Code identity of unsigned programs by SHA-256 of the executable; user-visible Code ID string (TEAM/identifier).
 
 ### B. Needs the signed network extension (blocked: no Apple Developer signing identity or provisioning profile)
 
