@@ -243,6 +243,18 @@ public enum RuleOperations {
         })
     }
 
+    /// Kural grubu seçenekleri: `rejectAllow` izin kurallarını atar; `newDisabled` daha önce grupta olmayan (imzası
+    /// yeni) kuralları kapalı ekler.
+    public static func applyGroupPolicy(_ fresh: [Rule], previous: [Rule], newDisabled: Bool, rejectAllow: Bool) -> [Rule] {
+        let known = Set(previous.map(\.signature))
+        return fresh.compactMap { rule in
+            if rejectAllow, rule.action == .allow { return nil }
+            var rule = rule
+            if newDisabled, !previous.isEmpty, !known.contains(rule.signature) { rule.isEnabled = false }
+            return rule
+        }
+    }
+
     /// Kullanım bilgisini günceller.
     public static func recordUse(of ruleID: UUID, in rules: inout [Rule], at date: Date = Date()) {
         guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
@@ -345,20 +357,24 @@ public enum PreciseDate {
 public struct RuleFolder: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
+    /// Kullanıcının açıklaması (eski belgelerde yok: boş).
+    public var notes: String
     public var createdAt: Date
 
-    public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), name: String, notes: String = "", createdAt: Date = Date()) {
         self.id = id
         self.name = name
+        self.notes = notes
         self.createdAt = PreciseDate.rounded(createdAt)
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, createdAt }
+    private enum CodingKeys: String, CodingKey { case id, name, notes, createdAt }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 }

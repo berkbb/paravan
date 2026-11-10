@@ -45,6 +45,23 @@ public struct SearchQuery: Equatable, Sendable {
 
     public var isEmpty: Bool { terms.isEmpty }
 
+    /// Kapsam menüsü: son terimin kapsamını `scope` yapar (varsa eskisinin yerine); metin boşsa ya da boşlukla
+    /// bitiyorsa yeni bir `scope:` terimi başlatır. `scope` nil ise son terimin kapsamı kaldırılır.
+    public static func applyingScope(_ scope: String?, to text: String) -> String {
+        let prefix = scope.map { $0 + ":" } ?? ""
+        if text.isEmpty || text.hasSuffix(" ") { return text + prefix }
+        var head = ""
+        var last = text
+        if let space = text.lastIndex(of: " ") {
+            head = String(text[...space])
+            last = String(text[text.index(after: space)...])
+        }
+        if let colon = last.firstIndex(of: ":"), scopes.contains(String(last[..<colon]).lowercased()) {
+            last = String(last[last.index(after: colon)...])
+        }
+        return head + prefix + last
+    }
+
     /// Alanlara göre eşleşme: her terim, kapsamındaki (kapsamsızsa herhangi bir) alanda bulunmalı.
     public func matches(_ fields: [String: [String]]) -> Bool {
         terms.allSatisfy { term in

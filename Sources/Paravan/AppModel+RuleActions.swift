@@ -107,3 +107,35 @@ extension AppModel {
         return names.isEmpty ? ["Basso", "Glass", "Hero", "Ping", "Pop", "Purr", "Submarine", "Tink"] : names.sorted()
     }
 }
+
+extension AppModel {
+    /// Kuralın programı diskte yok mu (belirli bir yolu olan, herhangi bir süreç olmayan kurallar)?
+    func isMissingExecutable(_ rule: Rule) -> Bool {
+        let path = rule.process.path
+        guard !path.isEmpty, path.hasPrefix("/"), !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess else { return false }
+        return !FileManager.default.fileExists(atPath: path)
+    }
+}
+
+extension AppModel {
+    /// Diskteki programı kuralın kimliğine uymayan (ya da diskte olmayan) kurallar; kural sürümüne göre önbellekli.
+    var identityMismatchIDs: Set<UUID> {
+        _ = rules.count
+        if let cache = identityMismatchCache, cache.revision == rulesRevision { return cache.ids }
+        var onDisk: [String: ProcessIdentity] = [:]
+        var ids: Set<UUID> = []
+        for rule in rules where rule.origin != .factory && rule.origin != .blocklist && !rule.process.isAnyProcess && !rule.process.isAnyAppleProcess {
+            let path = rule.process.path
+            guard !path.isEmpty, path.hasPrefix("/") else { continue }
+            if isMissingExecutable(rule) {
+                ids.insert(rule.id)
+                continue
+            }
+            let identity = onDisk[path] ?? CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
+            onDisk[path] = identity
+            if !rule.process.matches(identity, level: rule.identityLevel) { ids.insert(rule.id) }
+        }
+        identityMismatchCache = (rulesRevision, ids)
+        return ids
+    }
+}

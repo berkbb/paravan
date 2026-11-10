@@ -918,6 +918,7 @@ struct MonitorFilterBar: View {
                 .help(settings.t(.filterSinceNow))
             }
             Spacer(minLength: 8)
+            SearchScopeMenu(text: Binding(get: { model.monitorSearchText }, set: { model.monitorSearchText = $0 }), scopes: SearchScopeMenu.monitorScopes)
             if model.hasMonitorFilters {
                 Button {
                     model.resetMonitorFilters()

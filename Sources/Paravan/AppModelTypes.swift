@@ -6,6 +6,8 @@ import ParavanCore
 enum SidebarSection: Hashable, Identifiable {
     case overview
     case allRules, active, deny, recentChanges, recentlyUsed, temporary, unapproved, redundant, unused, factory
+    /// Bakım: kimliği denetlenmeyen (yalnızca yol) kurallar ve diskteki programla kimliği uyuşmayanlar.
+    case noIdentityCheck, identityMismatch
     case suggestions
     case networks
     /// Reklam engelleyici: engel listelerinin toplu sayfası.
@@ -28,6 +30,8 @@ enum SidebarSection: Hashable, Identifiable {
         case .unapproved: "unapproved"
         case .redundant: "redundant"
         case .unused: "unused"
+        case .noIdentityCheck: "noIdentityCheck"
+        case .identityMismatch: "identityMismatch"
         case .factory: "factory"
         case .suggestions: "suggestions"
         case .networks: "networks"
@@ -51,6 +55,8 @@ enum SidebarSection: Hashable, Identifiable {
         case "unapproved": self = .unapproved
         case "redundant": self = .redundant
         case "unused": self = .unused
+        case "noIdentityCheck": self = .noIdentityCheck
+        case "identityMismatch": self = .identityMismatch
         case "factory": self = .factory
         case "suggestions": self = .suggestions
         case "networks": self = .networks
@@ -64,7 +70,7 @@ enum SidebarSection: Hashable, Identifiable {
     }
 
     /// Sabit (kimliksiz) bölümler, kenar çubuğu sırasıyla.
-    static let ruleScopes: [SidebarSection] = [.allRules, .active, .deny, .recentChanges, .recentlyUsed, .temporary, .unapproved, .redundant, .unused, .factory]
+    static let ruleScopes: [SidebarSection] = [.allRules, .active, .deny, .recentChanges, .recentlyUsed, .temporary, .unapproved, .redundant, .unused, .noIdentityCheck, .identityMismatch, .factory]
 
     var titleKey: LKey {
         switch self {
@@ -78,6 +84,8 @@ enum SidebarSection: Hashable, Identifiable {
         case .unapproved: .scopeUnapproved
         case .redundant: .scopeRedundant
         case .unused: .scopeUnused
+        case .noIdentityCheck: .scopeNoIdentityCheck
+        case .identityMismatch: .scopeIdentityMismatch
         case .factory: .scopeFactory
         case .suggestions: .scopeSuggestions
         case .networks: .navNetworks
@@ -101,6 +109,8 @@ enum SidebarSection: Hashable, Identifiable {
         case .unapproved: "circle.inset.filled"
         case .redundant: "square.on.square.dashed"
         case .unused: "moon.zzz"
+        case .noIdentityCheck: "shield.slash"
+        case .identityMismatch: "person.crop.circle.badge.exclamationmark"
         case .factory: "lock.fill"
         case .suggestions: "lightbulb.fill"
         case .networks: "wifi"
@@ -122,7 +132,8 @@ enum SidebarSection: Hashable, Identifiable {
 
 /// Kurallar penceresi süzgeçleri; seçilenlerin hepsi uygulanır (yön ve karar çiftleri birbirini dışlar).
 enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
-    case incoming, outgoing, allow, deny, unapproved, temporary, priority, disabled, protected
+    case incoming, outgoing, allow, deny, ask, unapproved, temporary, priority, disabled, protected
+    case active, macOSProcess, anyProcess, withOwner, nameDestination, addressDestination, localDestination, used
 
     var id: String { rawValue }
 
@@ -137,6 +148,15 @@ enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
         case .priority: rule.isPriority
         case .disabled: !rule.isEnabled
         case .protected: rule.isLocked
+        case .ask: rule.action == .ask
+        case .active: rule.isEnabled && !rule.isExpired()
+        case .used: rule.useCount > 0
+        case .macOSProcess: rule.process.isAnyAppleProcess || (rule.process.isAppleSystem && !rule.process.isAnyProcess)
+        case .anyProcess: rule.process.isAnyProcess
+        case .withOwner: rule.user != nil
+        case .nameDestination: rule.remotes.contains { if case .domain = $0 { true } else if case .host = $0 { true } else { false } }
+        case .addressDestination: rule.remotes.contains { if case .address = $0 { true } else if case .addressRange = $0 { true } else { false } }
+        case .localDestination: rule.remotes.contains { $0 == .localNetwork || $0 == .broadcastMulticast || $0 == .broadcast || $0 == .multicast || $0 == .bonjour }
         }
     }
 
@@ -146,6 +166,8 @@ enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
         case .outgoing: .incoming
         case .allow: .deny
         case .deny: .allow
+        case .active: .disabled
+        case .disabled: .active
         default: nil
         }
     }
@@ -161,6 +183,15 @@ enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
         case .priority: .ruleMakePriority
         case .disabled: .ruleDisabledFilter
         case .protected: .scopeFactory
+        case .ask: .ruleAsk
+        case .active: .scopeActive
+        case .used: .filterUsed
+        case .macOSProcess: .filterMacOSProcess
+        case .anyProcess: .filterAnyProcess
+        case .withOwner: .filterWithOwner
+        case .nameDestination: .filterNameDestination
+        case .addressDestination: .filterAddressDestination
+        case .localDestination: .filterLocalDestination
         }
     }
 }
@@ -342,6 +373,8 @@ struct PendingImport: Equatable {
     var profiles: [Profile]
     var folders: [RuleFolder] = []
     var skipped: Int
+    /// İçe aktarma sırasında seçili olan yerel grup: içe aktarılan kurallar oraya konur.
+    var targetFolderID: UUID?
 }
 
 /// Control Center'daki sayaç kutuları; kullanıcı seçer ve sıralar.

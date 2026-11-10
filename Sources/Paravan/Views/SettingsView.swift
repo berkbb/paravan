@@ -704,6 +704,7 @@ private struct SecuritySettingsView: View {
                     HStack {
                         Button(settings.t(.menuExportBackup)) { model.exportBackup() }
                         Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
+                        Button(settings.t(.menuRestoreBackup)) { model.presentMainWindow(section: model.selectedSection); model.presentRestoreChooser = true }
                         Button(settings.t(.factoryResetAction), role: .destructive) { model.requestFactoryReset() }
                         Button(settings.t(.backupsShow)) { model.revealBackups() }
                     }

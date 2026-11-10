@@ -387,6 +387,24 @@ extension AppModel {
     }
 
     /// Öneri kartından kural: sürecin tümü ya da yalnızca görülen alan adları.
+    /// Alan adına göre öneri: o alan adı için her sürece bir kural.
+    func applyDomainSuggestion(_ domain: String, suggestions: [Insights.Suggestion], action: RuleAction) {
+        guard requireEditing() else { return }
+        var created = 0
+        for suggestion in suggestions {
+            let rule = Rule(process: suggestion.process, action: action, direction: .outgoing, remote: .domain(domain), isApproved: !settings.markNewRulesUnapproved, origin: .monitor)
+            if !rules.contains(where: { $0.signature == rule.signature }) {
+                rules.append(rule)
+                created += 1
+            }
+        }
+        if created > 0 {
+            documentChanged()
+            refreshShadowOutcomes()
+        }
+        showToast(created > 0 ? t(.toastSuggestionApplied, created) : t(.toastRuleExists), systemImage: created > 0 ? "checkmark.circle.fill" : "info.circle")
+    }
+
     func applySuggestion(_ suggestion: Insights.Suggestion, action: RuleAction, domainsOnly: Bool) {
         guard requireEditing() else { return }
         var created = 0

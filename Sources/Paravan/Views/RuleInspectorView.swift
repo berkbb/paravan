@@ -159,6 +159,9 @@ struct RuleInspectorView: View {
         if case .profile(let id) = model.selectedSection, let profile = model.profiles.first(where: { $0.id == id }) {
             ProfileDetails(profile: profile)
         }
+        if case .folder(let id) = model.selectedSection, let folder = model.folders.first(where: { $0.id == id }) {
+            FolderDetails(folder: folder)
+        }
         Divider()
         WelcomeCard()
     }
@@ -174,6 +177,8 @@ struct RuleInspectorView: View {
         case .unapproved: .scopeUnapprovedDescription
         case .redundant: .scopeRedundantDescription
         case .unused: .scopeUnusedDescription
+        case .noIdentityCheck: .scopeNoIdentityCheckDescription
+        case .identityMismatch: .scopeIdentityMismatchDescription
         case .factory: .scopeFactoryDescription
         case .monitor: .navMonitor
         case .suggestions: .scopeSuggestionsDescription
@@ -204,6 +209,14 @@ struct BlocklistDetails: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(blocklist.url.absoluteString).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
                 LabeledContent(settings.t(.blocklistEntries), value: settings.integer(blocklist.entryCount))
+                let counts = model.blocklistCounts(blocklist.id)
+                LabeledContent(settings.t(.blocklistDisabledCount), value: settings.integer(counts.disabled))
+                LabeledContent(settings.t(.blocklistUnapprovedCount), value: settings.integer(counts.unapproved))
+                LabeledContent(settings.t(.blocklistUsedCount), value: settings.integer(counts.used))
+                if blocklist.isRuleGroup {
+                    Toggle(settings.t(.groupNewRulesDisabled), isOn: Binding(get: { blocklist.addsNewRulesDisabled }, set: { model.setGroupOptions(blocklist.id, newDisabled: $0) }))
+                    Toggle(settings.t(.groupRejectAllow), isOn: Binding(get: { blocklist.rejectsAllowRules }, set: { model.setGroupOptions(blocklist.id, rejectAllow: $0) }))
+                }
                 LabeledContent(settings.t(.blocklistLastUpdated), value: blocklist.lastUpdated.map { settings.date($0) } ?? settings.t(.blocklistNeverUpdated))
                 if let error = blocklist.lastError {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
@@ -300,5 +313,29 @@ extension Blocklist.UpdateInterval {
         case .monthly: .intervalMonthly
         case .never: .intervalNever
         }
+    }
+}
+
+/// Yerel grubun açıklaması ve sayıları.
+struct FolderDetails: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let folder: RuleFolder
+    @State private var notes = ""
+
+    var body: some View {
+        let members = model.rules.filter { $0.folderID == folder.id }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(folder.name).font(.headline)
+            Text(settings.t(.folderCounts, members.count, members.filter(\.isEnabled).count)).font(.caption).foregroundStyle(.secondary)
+            TextField(settings.t(.folderNotes), text: $notes, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(2...6)
+                .onSubmit { model.setFolderNotes(folder.id, notes) }
+                .onChange(of: notes) { _, value in model.setFolderNotes(folder.id, value) }
+            Text(settings.t(.folderCopyHint)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { notes = folder.notes }
+        .onChange(of: folder.id) { _, _ in notes = folder.notes }
     }
 }

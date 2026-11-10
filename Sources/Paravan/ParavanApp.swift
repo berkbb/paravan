@@ -182,6 +182,7 @@ struct AppCommands: Commands {
             }
             Divider()
             Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
+            Button(settings.t(.menuRestoreBackup)) { model.presentRestoreChooser = true }
             Button(settings.t(.menuExportRules)) { model.exportRules() }
             Button(settings.t(.menuExportSelectedRules)) { model.exportRules(model.selectedRules) }
                 .disabled(model.selectedRules.isEmpty)

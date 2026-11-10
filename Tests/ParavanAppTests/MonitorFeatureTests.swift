@@ -938,6 +938,29 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(!LoadedLibraries.mappedPaths(pid: getpid()).isEmpty)
     }
 
+    @Test func ruleFiltersMaintenanceScopesAndFolderCopies() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let missing = Rule(process: ProcessIdentity(path: "/nonexistent/Gone.app/Contents/MacOS/Gone", displayName: "Gone"), action: .allow, identityLevel: .path)
+        let ask = Rule(process: .anyProcess, action: .ask, remote: .bonjour)
+        model.rules += [missing, ask]
+        #expect(model.isMissingExecutable(missing) && !model.isMissingExecutable(ask))
+        #expect(RuleFilter.ask.matches(ask) && RuleFilter.localDestination.matches(ask) && !RuleFilter.nameDestination.matches(ask))
+        model.selectedSection = .noIdentityCheck
+        #expect(model.visibleRules.map(\.id) == [missing.id])
+        model.selectedSection = .identityMismatch
+        #expect(model.visibleRules.map(\.id) == [missing.id])
+        model.addFolder(named: "G")
+        let group = try #require(model.folders.first)
+        model.copyRules([missing.id], toFolder: group.id)
+        #expect(model.rules.filter { $0.folderID == group.id }.count == 1 && model.rules.contains { $0.id == missing.id && $0.folderID == nil })
+        model.setFolderNotes(group.id, "Work apps")
+        #expect(model.folders.first?.notes == "Work apps")
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

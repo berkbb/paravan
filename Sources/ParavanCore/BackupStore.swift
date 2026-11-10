@@ -19,6 +19,22 @@ public struct BackupStore: Sendable {
             .sorted { modified($0) > modified($1) }
     }
 
+    /// Yedeğin türü, dosya adının önekinden.
+    public enum Kind: String, Sendable {
+        case daily, beforeRestore, beforeImport, commandLine, other
+    }
+
+    public static func kind(of url: URL) -> Kind {
+        let name = url.lastPathComponent
+        if name.hasPrefix("daily-") { return .daily }
+        if name.hasPrefix("before-restore-") { return .beforeRestore }
+        if name.hasPrefix("before-import-") { return .beforeImport }
+        if name.hasPrefix("cli-") { return .commandLine }
+        return .other
+    }
+
+    public func modifiedDate(_ url: URL) -> Date { modified(url) }
+
     private func modified(_ url: URL) -> Date {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
     }

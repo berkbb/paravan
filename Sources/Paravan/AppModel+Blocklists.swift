@@ -167,8 +167,12 @@ extension AppModel {
             } else {
                 fresh = BlocklistParser.rules(for: result, blocklist: blocklist, approved: approved)
             }
-            let previousCount = rules.filter { $0.groupID == id }.count
-            RuleOperations.replaceGroup(id, with: fresh, in: &rules)
+            let previousRules = rules.filter { $0.groupID == id }
+            let previousCount = previousRules.count
+            let applied = blocklist.isRuleGroup || result.format == .paravanRules
+                ? RuleOperations.applyGroupPolicy(fresh, previous: previousRules, newDisabled: blocklist.addsNewRulesDisabled, rejectAllow: blocklist.rejectsAllowRules)
+                : fresh
+            RuleOperations.replaceGroup(id, with: applied, in: &rules)
             if let index = blocklists.firstIndex(where: { $0.id == id }) {
                 blocklists[index].lastUpdated = Date()
                 blocklists[index].lastError = nil
@@ -236,5 +240,30 @@ extension AppModel {
         }
         let entries: [(domain: String, count: Int, list: String)] = table.map { (domain: $0.key, count: $0.value.count, list: $0.value.list) }
         return Array(entries.sorted { $0.count > $1.count }.prefix(limit))
+    }
+}
+
+extension AppModel {
+    /// Kural grubu seçeneklerini değiştirir (bir sonraki güncellemede uygulanır; izin kuralları hemen kaldırılır).
+    func setGroupOptions(_ id: UUID, newDisabled: Bool? = nil, rejectAllow: Bool? = nil) {
+        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+        if let newDisabled { blocklists[index].addsNewRulesDisabled = newDisabled }
+        if let rejectAllow {
+            blocklists[index].rejectsAllowRules = rejectAllow
+            if rejectAllow { rules.removeAll { $0.groupID == id && $0.action == .allow } }
+        }
+        documentChanged()
+    }
+
+    /// Bir listenin kural sayıları: toplam, kapalı, onaysız ve en az bir kez kullanılmış.
+    func blocklistCounts(_ id: UUID) -> (total: Int, disabled: Int, unapproved: Int, used: Int) {
+        var counts = (total: 0, disabled: 0, unapproved: 0, used: 0)
+        for rule in rules where rule.groupID == id {
+            counts.total += 1
+            if !rule.isEnabled { counts.disabled += 1 }
+            if !rule.isApproved { counts.unapproved += 1 }
+            if rule.useCount > 0 { counts.used += 1 }
+        }
+        return counts
     }
 }

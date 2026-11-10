@@ -25,7 +25,17 @@ extension AppModel {
         case .unused: scoped = unusedRules
         case .redundant:
             let findings = redundancyFindings
-            scoped = rules.filter { findings[$0.id] != nil }
+            var ids = Set(findings.keys)
+            // İstenirse kapsayan kurallar da listelenir (ne silineceği yanındakiyle görülsün).
+            if redundancyIncludesCovering {
+                for list in findings.values { for finding in list { if case .coveredBy(let cover) = finding { ids.insert(cover) } } }
+            }
+            scoped = rules.filter { ids.contains($0.id) }
+        case .noIdentityCheck:
+            scoped = own.filter { $0.identityLevel == .path && !$0.process.isAnyProcess && !$0.process.isAnyAppleProcess }
+        case .identityMismatch:
+            let mismatched = identityMismatchIDs
+            scoped = own.filter { mismatched.contains($0.id) }
         case .factory: scoped = rules.filter { $0.origin == .factory }
         case .profile(let id): scoped = rules.filter { $0.profileID == id }
         case .blocklist(let id): scoped = rules.filter { $0.groupID == id }
@@ -443,7 +453,7 @@ extension AppModel {
                 CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
             }) {
                 // Birleştirme yolu sorulur (mevcutları koru / içe aktarılanı yeğle / değiştir).
-                pendingImport = PendingImport(rules: group.rules, profiles: [], skipped: group.skipped)
+                pendingImport = PendingImport(rules: group.rules, profiles: [], skipped: group.skipped, targetFolderID: selectedFolderID)
                 return
             }
             let imported = try RuleDocument.decode(data)
@@ -453,7 +463,7 @@ extension AppModel {
                     actionTitle: t(.restoreBackupAction), action: { [weak self] in self?.restore(imported) }, isDestructive: true
                 )
             } else {
-                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, folders: imported.folders, skipped: 0)
+                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, folders: imported.folders, skipped: 0, targetFolderID: selectedFolderID)
             }
         } catch {
             showError(t(.errorImportFailed), detail: error.localizedDescription)
@@ -492,7 +502,11 @@ extension AppModel {
         pendingImport = nil
         if strategy == .replace { _ = try? backupStore.write(document, prefix: "before-import") }
         var merged = rules
-        let report = RuleOperations.merge(pending.rules, into: &merged, approved: !settings.markNewRulesUnapproved, strategy: strategy)
+        var incoming = pending.rules
+        if let target = pending.targetFolderID, folders.contains(where: { $0.id == target }) {
+            for index in incoming.indices where incoming[index].origin != .factory { incoming[index].folderID = target }
+        }
+        let report = RuleOperations.merge(incoming, into: &merged, approved: !settings.markNewRulesUnapproved, strategy: strategy)
         rules = merged
         for profile in pending.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
         for folder in pending.folders where !folders.contains(where: { $0.id == folder.id }) { folders.append(folder) }

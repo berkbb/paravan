@@ -55,6 +55,18 @@ public enum Insights {
         public let lastSeen: Date
     }
 
+    /// Önerileri alan adına göre toplar: her alan adı ve ona bağlanan süreçlerin önerileri (çok süreçli önce, sonra ada göre).
+    public static func groupByDomain(_ suggestions: [Suggestion]) -> [(domain: String, suggestions: [Suggestion])] {
+        var groups: [String: [Suggestion]] = [:]
+        for suggestion in suggestions {
+            for domain in suggestion.domains where DomainName.isValid(domain) && IPAddress.parse(domain) == nil {
+                groups[domain, default: []].append(suggestion)
+            }
+        }
+        return groups.map { (domain: $0.key, suggestions: $0.value) }
+            .sorted { $0.suggestions.count != $1.suggestions.count ? $0.suggestions.count > $1.suggestions.count : $0.domain < $1.domain }
+    }
+
     /// İzleyicide görülen ama hiçbir kuralın (fabrika kuralları dışında) kapsamadığı süreçler.
     public static func suggestions(records: [ConnectionRecord], rules: [Rule], limitDomains: Int = 5, extraLocalRanges: [IPAddress.Range] = []) -> [Suggestion] {
         let covered = Set(rules.filter { $0.origin != .factory && !$0.process.isAnyProcess && !$0.process.isAnyAppleProcess }.map(\.process.matchKey))

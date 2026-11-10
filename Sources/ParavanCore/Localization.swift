@@ -216,6 +216,13 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case suggestionsGroupBy, suggestionsByProcess, suggestionsByDomain, suggestionsProcessCount
+    case menuRestoreBackup, restoreChooserTitle, restoreChooserMessage, restoreChooserEmpty, restoreChooserBrowse, backupKindDaily, backupKindBeforeRestore, backupKindBeforeImport, backupKindCommandLine, backupKindOther
+    case scopeNoIdentityCheck, scopeIdentityMismatch, scopeNoIdentityCheckDescription, scopeIdentityMismatchDescription, redundancyIncludeCovering
+    case blocklistDisabledCount, blocklistUnapprovedCount, blocklistUsedCount, groupNewRulesDisabled, groupRejectAllow, filterUsed, ruleCopyDestination
+    case ruleCoveredHelp, ruleMissingProgramHelp, ruleUncheckedHelp
+    case importIntoFolder, folderCounts, folderNotes, folderCopyHint
+    case filterMacOSProcess, filterAnyProcess, filterWithOwner, filterNameDestination, filterAddressDestination, filterLocalDestination, searchScopeMenu, searchScopeNone, searchScopeApp, searchScopeHost, searchScopeIP, searchScopePort, searchScopePath, searchScopeBundle, searchScopeNotes, searchScopeVia, searchScopeUser, searchScopeCountry, searchScopeProto, searchScopeCategory, searchScopeService, searchScopeOrg, searchScopeIface
     case remoteBroadcast, remoteMulticast, remoteBonjour
     case problemLibraryPaths
     case widgetRateMeters

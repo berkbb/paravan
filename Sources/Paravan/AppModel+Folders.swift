@@ -45,6 +45,29 @@ extension AppModel {
         documentChanged()
     }
 
+    func setFolderNotes(_ id: UUID, _ notes: String) {
+        guard requireEditing(), let index = folders.firstIndex(where: { $0.id == id }), folders[index].notes != notes else { return }
+        folders[index].notes = notes
+        documentChanged()
+    }
+
+    /// ⌥ ile bırakılınca: kuralların kopyaları gruba eklenir (özgünler yerinde kalır).
+    func copyRules(_ ids: Set<UUID>, toFolder folderID: UUID) {
+        guard requireEditing() else { return }
+        let copies = rules.filter { ids.contains($0.id) && !$0.isLocked && $0.origin != .blocklist }.map { rule -> Rule in
+            var copy = rule
+            copy.id = UUID()
+            copy.folderID = folderID
+            copy.useCount = 0
+            copy.lastUsedAt = nil
+            copy.modifiedAt = Date()
+            return copy
+        }
+        guard !copies.isEmpty else { return }
+        rules += copies
+        documentChanged()
+    }
+
     func folderRuleIDs(_ id: UUID) -> Set<UUID> { Set(rules.filter { $0.folderID == id }.map(\.id)) }
 
     /// Grubun durumu: hepsi açık true, hepsi kapalı false, karışık ya da boşsa nil.
@@ -59,5 +82,13 @@ extension AppModel {
     /// Gruptaki bütün kuralları birlikte açar ya da kapatır.
     func setFolderEnabled(_ enabled: Bool, _ id: UUID) {
         setEnabled(enabled, for: folderRuleIDs(id))
+    }
+}
+
+extension AppModel {
+    /// Kenar çubuğunda seçili yerel grup (yoksa nil).
+    var selectedFolderID: UUID? {
+        if case .folder(let id) = selectedSection { return id }
+        return nil
     }
 }

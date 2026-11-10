@@ -52,6 +52,10 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     public var isWatchlist: Bool
     /// Listenin kuralları süzgece katılıyor mu?
     public var blocks: Bool { isEnabled && !isWatchlist }
+    /// Kural grubu seçeneği: güncellemeyle gelen yeni kurallar kapalı eklenir (kullanıcı inceleyip açar).
+    public var addsNewRulesDisabled: Bool
+    /// Kural grubu seçeneği: gruptan gelen izin kuralları hiç eklenmez (yalnızca ret kuralları).
+    public var rejectsAllowRules: Bool
 
     public init(
         id: UUID = UUID(), name: String, url: URL, format: Format = .automatic, updateInterval: UpdateInterval = .weekly,
@@ -60,6 +64,8 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     ) {
         self.isWatchlist = isWatchlist
         self.isManaged = isManaged
+        addsNewRulesDisabled = false
+        rejectsAllowRules = false
         self.id = id
         self.name = name
         self.url = url
@@ -76,6 +82,7 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, url, format, updateInterval, isEnabled, lastUpdated, lastError, entryCount, isRuleGroup, isBuiltin, disabledEntries, isManaged, isWatchlist
+        case addsNewRulesDisabled, rejectsAllowRules
     }
 
     /// Eski belgelerde bulunmayan alanlar varsayılanlarını alır.
@@ -95,6 +102,8 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
         disabledEntries = try container.decodeIfPresent([String].self, forKey: .disabledEntries) ?? []
         isManaged = try container.decodeIfPresent(Bool.self, forKey: .isManaged) ?? false
         isWatchlist = try container.decodeIfPresent(Bool.self, forKey: .isWatchlist) ?? false
+        addsNewRulesDisabled = try container.decodeIfPresent(Bool.self, forKey: .addsNewRulesDisabled) ?? false
+        rejectsAllowRules = try container.decodeIfPresent(Bool.self, forKey: .rejectsAllowRules) ?? false
     }
 
     /// Engel listesi kuralının girdisi (kapatma listesindeki anahtar): alan adı, ana makine ya da adres.

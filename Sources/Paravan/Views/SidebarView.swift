@@ -151,7 +151,12 @@ struct SidebarView: View {
                     .dropDestination(for: String.self) { items, _ in
                         let ids = Set(items.flatMap { $0.split(separator: ",") }.compactMap { UUID(uuidString: String($0)) })
                         guard !ids.isEmpty else { return false }
-                        model.setFolder(folder.id, for: ids)
+                        // ⌥ basılıysa kopyalanır, değilse taşınır.
+                        if NSEvent.modifierFlags.contains(.option) {
+                            model.copyRules(ids, toFolder: folder.id)
+                        } else {
+                            model.setFolder(folder.id, for: ids)
+                        }
                         return true
                     }
                     .contextMenu {

@@ -263,6 +263,25 @@ import Testing
         #expect(RuleAnalysis.covers(multicast, Rule(process: .anyProcess, action: .deny, remote: .bonjour), engine: engine))
     }
 
+    @Test func searchScopesGroupPolicyAndBackupKinds() {
+        #expect(SearchQuery.applyingScope("host", to: "") == "host:")
+        #expect(SearchQuery.applyingScope("host", to: "safari apple") == "safari host:apple")
+        #expect(SearchQuery.applyingScope("ip", to: "host:apple") == "ip:apple")
+        #expect(SearchQuery.applyingScope(nil, to: "x port:443") == "x 443")
+        #expect(SearchQuery.applyingScope("app", to: "a ") == "a app:")
+        let old = Rule(process: .anyProcess, action: .deny, remote: .domain("old.example"))
+        let fresh = [old, Rule(process: .anyProcess, action: .deny, remote: .domain("new.example")), Rule(process: .anyProcess, action: .allow, remote: .domain("ok.example"))]
+        let applied = RuleOperations.applyGroupPolicy(fresh, previous: [old], newDisabled: true, rejectAllow: true)
+        #expect(applied.count == 2 && applied[0].isEnabled && !applied[1].isEnabled)
+        // İlk indirmede (önceki kural yok) yeni kurallar kapatılmaz.
+        #expect(RuleOperations.applyGroupPolicy(fresh, previous: [], newDisabled: true, rejectAllow: false).allSatisfy { $0.isEnabled })
+        #expect(BackupStore.kind(of: URL(fileURLWithPath: "/b/daily-2026.paravanbackup")) == .daily)
+        #expect(BackupStore.kind(of: URL(fileURLWithPath: "/b/before-import-1.paravanbackup")) == .beforeImport)
+        let a = Insights.Suggestion(process: identity("A"), connectionCount: 1, bytes: 1, domains: ["x.com", "y.com"], lastSeen: Date())
+        let b = Insights.Suggestion(process: identity("B"), connectionCount: 1, bytes: 1, domains: ["y.com", "1.2.3.4"], lastSeen: Date())
+        #expect(Insights.groupByDomain([a, b]).map(\.domain) == ["y.com", "x.com"])
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

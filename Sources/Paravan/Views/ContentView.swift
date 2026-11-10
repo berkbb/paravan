@@ -69,6 +69,7 @@ struct ContentView: View {
         .animation(.spring(duration: 0.35), value: model.toast)
         .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
+        .sheet(isPresented: $model.presentRestoreChooser) { RestoreChooserSheet() }
         .alert(settings.t(.folderNew), isPresented: Binding(get: { model.newFolderRuleIDs != nil }, set: { if !$0 { model.newFolderRuleIDs = nil } })) {
             TextField(settings.t(.profileNameField), text: $selectionFolderName)
             Button(settings.t(.buttonAdd)) {
@@ -96,7 +97,11 @@ struct ContentView: View {
             Button(settings.t(.importReplace), role: .destructive) { model.applyImport(.replace) }
             Button(settings.t(.buttonCancel), role: .cancel) { model.pendingImport = nil }
         } message: {
-            Text(settings.t(.importStrategyMessage))
+            if let target = model.pendingImport?.targetFolderID, let folder = model.folders.first(where: { $0.id == target }) {
+                Text(settings.t(.importStrategyMessage) + "\n\n" + settings.t(.importIntoFolder, folder.name))
+            } else {
+                Text(settings.t(.importStrategyMessage))
+            }
         }
         .alert(
             model.alert?.title ?? "",

@@ -63,10 +63,14 @@ struct RulesListView: View {
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 .fixedSize()
+                SearchScopeMenu(text: $model.searchText, scopes: SearchScopeMenu.ruleScopes)
                 ForEach(Array(model.ruleFilters).sorted { $0.rawValue < $1.rawValue }) { filter in
                     Chip(text: settings.t(filter.titleKey).capitalized(with: settings.locale), tint: Theme.outbound)
                 }
                 Spacer()
+                if model.selectedSection == .redundant {
+                    Toggle(settings.t(.redundancyIncludeCovering), isOn: $model.redundancyIncludesCovering).toggleStyle(.checkbox).font(.caption)
+                }
                 Toggle(settings.t(.rulesSortPrecedence), isOn: $model.rulesSortByPrecedence).toggleStyle(.checkbox).font(.caption)
             }
         }
@@ -234,6 +238,9 @@ struct RulesListView: View {
         if !rule.process.path.isEmpty {
             Button(settings.t(.buttonShowInFinder)) { model.revealProcess(rule.process) }
         }
+        if let value = rule.remote.valueText {
+            Button(settings.t(.ruleCopyDestination, value)) { model.copyToPasteboard(value) }
+        }
         Button(settings.t(.ruleCopySummary)) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(model.processName(rule.process) + ": " + model.ruleSummary(rule), forType: .string)
@@ -325,6 +332,15 @@ struct RuleRow: View {
             if let blocklist = model.blocklists.first(where: { $0.id == rule.groupID }) {
                 Chip(text: blocklist.name, systemImage: "shield.lefthalf.filled")
             }
+            if model.redundancyFindings[rule.id]?.contains(where: { if case .coveredBy = $0 { true } else { false } }) == true {
+                statusIcon("square.on.square.dashed", .ruleCoveredHelp, tint: .secondary)
+            }
+            if model.isMissingExecutable(rule) {
+                statusIcon("exclamationmark.triangle.fill", .ruleMissingProgramHelp, tint: Theme.caution)
+            }
+            if rule.identityLevel == .path, !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
+                statusIcon("shield.slash", .ruleUncheckedHelp, tint: Theme.caution)
+            }
             if rule.isLocked {
                 Image(systemName: "lock.fill")
                     .foregroundStyle(.tertiary)
@@ -334,6 +350,13 @@ struct RuleRow: View {
         }
         .padding(.vertical, 3)
         .opacity(rule.isEnabled ? 1 : 0.7)
+    }
+
+    private func statusIcon(_ symbol: String, _ key: LKey, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .foregroundStyle(tint)
+            .help(settings.t(key))
+            .accessibilityLabel(settings.t(key))
     }
 
     private var remoteSymbol: String {
@@ -386,6 +409,7 @@ struct ProcessIcon: View {
 struct SuggestionsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var byDomain = false
 
     var body: some View {
         let suggestions = model.suggestions
@@ -395,8 +419,22 @@ struct SuggestionsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(suggestions) { suggestion in
-                    SuggestionCard(suggestion: suggestion)
+                if !suggestions.isEmpty {
+                    Picker(settings.t(.suggestionsGroupBy), selection: $byDomain) {
+                        Text(settings.t(.suggestionsByProcess)).tag(false)
+                        Text(settings.t(.suggestionsByDomain)).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+                if byDomain {
+                    ForEach(Insights.groupByDomain(suggestions), id: \.domain) { group in
+                        DomainSuggestionCard(domain: group.domain, suggestions: group.suggestions)
+                    }
+                } else {
+                    ForEach(suggestions) { suggestion in
+                        SuggestionCard(suggestion: suggestion)
+                    }
                 }
                 // Süresi dolan geçici kurallar: kalıcı yapılabilir.
                 if !model.expiredRules.isEmpty {
@@ -430,6 +468,40 @@ struct SuggestionsView: View {
             }
         }
         .accessibilityIdentifier("paravan.suggestions")
+    }
+}
+
+/// Alan adına göre öneri kartı: o alan adına bağlanan süreçler ve hepsi için izin / ret.
+struct DomainSuggestionCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+    let domain: String
+    let suggestions: [Insights.Suggestion]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "globe").foregroundStyle(.secondary)
+                Text(domain).font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text(settings.t(.suggestionsProcessCount, suggestions.count)).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                ForEach(suggestions.prefix(8)) { suggestion in
+                    ProcessIcon(process: suggestion.process, size: 20).help(suggestion.process.displayName)
+                }
+            }
+            HStack(spacing: 8) {
+                Button(settings.t(.ruleAllow), systemImage: "checkmark.circle") { model.applyDomainSuggestion(domain, suggestions: suggestions, action: .allow) }
+                Button(settings.t(.ruleDeny), systemImage: "xmark.circle.fill") { model.applyDomainSuggestion(domain, suggestions: suggestions, action: .deny) }
+                    .tint(.red)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
