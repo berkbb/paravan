@@ -1403,3 +1403,8 @@
 "mapMultiSelectHint" = "Yalnızca bağlantılarını görmek için yerlere ⌘ ile tıklayın.";
 "mapSetMyLocationHere" = "Konumumu Buraya Ayarla";
 "mapResetMyLocation" = "Konumumu sıfırla";
+"settingsGraphShape" = "Grafik biçimi";
+"graphShapeArea" = "Eğri";
+"graphShapeBars" = "Çubuklar";
+"ccMuteNotifications" = "Bildirimleri sustur";
+"ccUnmuteNotifications" = "Bildirimleri aç";

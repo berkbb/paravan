@@ -140,6 +140,20 @@ enum MonitorSorting: String, CaseIterable, Identifiable {
     }
 }
 
+/// Trafik grafiğinin biçimi: yumuşak alan eğrisi ya da aynalı dikey çubuklar.
+enum TrafficGraphShape: String, CaseIterable, Identifiable {
+    case area, bars
+
+    var id: String { rawValue }
+
+    var titleKey: LKey {
+        switch self {
+        case .area: .graphShapeArea
+        case .bars: .graphShapeBars
+        }
+    }
+}
+
 /// İzleyici satırlarında trafiğin gösterimi.
 enum RowMeterStyle: String, CaseIterable, Identifiable {
     /// Gönderilen ve alınan ayrı.
@@ -397,6 +411,8 @@ final class AppSettings {
         static let monitorRowMeter = "monitorRowMeter"
         static let logNewestAtBottom = "logNewestAtBottom"
         static let mapManualLocation = "mapManualLocation"
+        static let trafficGraphShape = "trafficGraphShape"
+        static let notificationsMuted = "notificationsMuted"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -437,7 +453,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation, trafficGraphShape, notificationsMuted,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -579,6 +595,9 @@ final class AppSettings {
     var logNewestAtBottom: Bool { didSet { defaults.set(logNewestAtBottom, forKey: Key.logNewestAtBottom) } }
     /// Haritada elle seçilen konum [enlem, boylam]; boşsa Konum Servisleri ya da bölge.
     var mapManualLocation: [Double] { didSet { defaults.set(mapManualLocation, forKey: Key.mapManualLocation) } }
+    var trafficGraphShape: TrafficGraphShape { didSet { defaults.set(trafficGraphShape.rawValue, forKey: Key.trafficGraphShape) } }
+    /// Bildirimler susturulmuş mu (geçmişe yine yazılır, sistem bildirimi gösterilmez)?
+    var notificationsMuted: Bool { didSet { defaults.set(notificationsMuted, forKey: Key.notificationsMuted) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -713,6 +732,8 @@ final class AppSettings {
         monitorRowMeter = RowMeterStyle(rawValue: defaults.string(forKey: Key.monitorRowMeter) ?? "") ?? .sentReceived
         logNewestAtBottom = defaults.object(forKey: Key.logNewestAtBottom) as? Bool ?? false
         mapManualLocation = (defaults.array(forKey: Key.mapManualLocation) as? [Double]).flatMap { $0.count == 2 ? $0 : nil } ?? []
+        trafficGraphShape = TrafficGraphShape(rawValue: defaults.string(forKey: Key.trafficGraphShape) ?? "") ?? .bars
+        notificationsMuted = defaults.object(forKey: Key.notificationsMuted) as? Bool ?? false
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -827,6 +848,8 @@ final class AppSettings {
         monitorRowMeter = .sentReceived
         logNewestAtBottom = false
         mapManualLocation = []
+        trafficGraphShape = .bars
+        notificationsMuted = false
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

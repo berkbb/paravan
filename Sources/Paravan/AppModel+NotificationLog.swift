@@ -21,7 +21,7 @@ extension AppModel {
         notificationLog.append(entry)
         if notificationLog.count > NotificationLogStore.limit { notificationLog.removeFirst(notificationLog.count - NotificationLogStore.limit) }
         scheduleNotificationLogSave()
-        Notifications.post(title: title, body: body)
+        if !settings.notificationsMuted { Notifications.post(title: title, body: body) }
         sendWebhook(entry, now: now)
     }
 

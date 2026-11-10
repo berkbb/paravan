@@ -1403,3 +1403,8 @@
 "mapMultiSelectHint" = "Faceți ⌘-clic pe locuri pentru a vedea doar conexiunile lor.";
 "mapSetMyLocationHere" = "Setează locația mea aici";
 "mapResetMyLocation" = "Resetează locația mea";
+"settingsGraphShape" = "Forma graficului";
+"graphShapeArea" = "Curbă";
+"graphShapeBars" = "Bare";
+"ccMuteNotifications" = "Dezactivează sunetul notificărilor";
+"ccUnmuteNotifications" = "Reactivează notificările";

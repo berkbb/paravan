@@ -29,20 +29,10 @@ struct TrafficGraphView: View {
         let peak = max(1, samples.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
         return VStack(alignment: .leading, spacing: 4) {
             GeometryReader { proxy in
-                let half = proxy.size.height / 2
-                let width = proxy.size.width
-                let upper = Self.area(values: samples.map { Double($0.bytesOut) / Double(peak) }, width: width, baseline: half, amplitude: -(half - 2))
-                let lower = Self.area(values: samples.map { Double($0.bytesIn) / Double(peak) }, width: width, baseline: half, amplitude: half - 2)
-                ZStack {
-                    upper.fill(LinearGradient(colors: [(colored ? Self.outboundColor : Color.secondary).opacity(0.75), (colored ? Self.outboundColor : Color.secondary).opacity(0.15)], startPoint: .top, endPoint: .bottom))
-                    upper.stroke(colored ? Self.outboundColor : Color.secondary, lineWidth: 1.5)
-                    lower.fill(LinearGradient(colors: [(colored ? Self.inboundColor : Color.secondary).opacity(0.15), (colored ? Self.inboundColor : Color.secondary).opacity(0.75)], startPoint: .top, endPoint: .bottom))
-                    lower.stroke(colored ? Self.inboundColor : Color.secondary.opacity(0.7), lineWidth: 1.5)
-                    Path { path in
-                        path.move(to: CGPoint(x: 0, y: half))
-                        path.addLine(to: CGPoint(x: width, y: half))
-                    }
-                    .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                if settings.trafficGraphShape == .bars {
+                    bars(samples: samples, peak: peak, size: proxy.size)
+                } else {
+                    curves(samples: samples, peak: peak, size: proxy.size)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -69,6 +59,58 @@ struct TrafficGraphView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Aynalı dikey çubuklar: her kova bir çubuk, gönderilen eksenin üstünde, alınan altında; arkada kova başına
+    /// koyu bir yuva. Hepsi tek `Canvas` çizimidir (150 çubuk, saniyede bir).
+    private func bars(samples: [TrafficSample], peak: Int64, size: CGSize) -> some View {
+        let outColor = colored ? Self.outboundColor : Color.secondary
+        let inColor = colored ? Self.inboundColor : Color.secondary.opacity(0.7)
+        return Canvas { context, _ in
+            let half = size.height / 2
+            let count = max(1, samples.count)
+            let step = size.width / CGFloat(count)
+            let barWidth = max(1.5, step * 0.62)
+            let amplitude = half - 3
+            for (index, sample) in samples.enumerated() {
+                let x = CGFloat(index) * step + (step - barWidth) / 2
+                // Yuva: arka plandaki koyu şerit.
+                context.fill(Path(roundedRect: CGRect(x: x, y: 0, width: barWidth, height: size.height), cornerRadius: 1), with: .color(Color.primary.opacity(0.06)))
+                let up = CGFloat(Double(sample.bytesOut) / Double(peak)) * amplitude
+                let down = CGFloat(Double(sample.bytesIn) / Double(peak)) * amplitude
+                // En küçük trafik de bir piksellik iz bırakır.
+                if sample.bytesOut > 0 {
+                    context.fill(Path(roundedRect: CGRect(x: x, y: half - max(1.5, up), width: barWidth, height: max(1.5, up)), cornerRadius: 1), with: .color(outColor))
+                }
+                if sample.bytesIn > 0 {
+                    context.fill(Path(roundedRect: CGRect(x: x, y: half, width: barWidth, height: max(1.5, down)), cornerRadius: 1), with: .color(inColor))
+                }
+            }
+            var axis = Path()
+            axis.move(to: CGPoint(x: 0, y: half))
+            axis.addLine(to: CGPoint(x: size.width, y: half))
+            context.stroke(axis, with: .color(Color.secondary.opacity(0.35)), lineWidth: 1)
+        }
+    }
+
+    private func curves(samples: [TrafficSample], peak: Int64, size: CGSize) -> some View {
+        let half = size.height / 2
+        let width = size.width
+        let upper = Self.area(values: samples.map { Double($0.bytesOut) / Double(peak) }, width: width, baseline: half, amplitude: -(half - 2))
+        let lower = Self.area(values: samples.map { Double($0.bytesIn) / Double(peak) }, width: width, baseline: half, amplitude: half - 2)
+        let outColor = colored ? Self.outboundColor : Color.secondary
+        let inColor = colored ? Self.inboundColor : Color.secondary
+        return ZStack {
+            upper.fill(LinearGradient(colors: [outColor.opacity(0.75), outColor.opacity(0.15)], startPoint: .top, endPoint: .bottom))
+            upper.stroke(outColor, lineWidth: 1.5)
+            lower.fill(LinearGradient(colors: [inColor.opacity(0.15), inColor.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+            lower.stroke(colored ? Self.inboundColor : Color.secondary.opacity(0.7), lineWidth: 1.5)
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: half))
+                path.addLine(to: CGPoint(x: width, y: half))
+            }
+            .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
     }
 

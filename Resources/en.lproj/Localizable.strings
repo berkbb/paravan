@@ -1403,3 +1403,8 @@
 "mapMultiSelectHint" = "⌘-click places to show only their connections.";
 "mapSetMyLocationHere" = "Set My Location Here";
 "mapResetMyLocation" = "Reset my location";
+"settingsGraphShape" = "Graph shape";
+"graphShapeArea" = "Curve";
+"graphShapeBars" = "Bars";
+"ccMuteNotifications" = "Mute notifications";
+"ccUnmuteNotifications" = "Unmute notifications";

@@ -27,6 +27,16 @@ struct StatusMenuView: View {
                     Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                // Bildirimleri sustur: geçmişe yazılmaya devam eder, sistem bildirimi gösterilmez.
+                Button {
+                    settings.notificationsMuted.toggle()
+                } label: {
+                    Image(systemName: settings.notificationsMuted ? "bell.slash.fill" : "bell")
+                        .foregroundStyle(settings.notificationsMuted ? Theme.caution : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(settings.t(settings.notificationsMuted ? .ccUnmuteNotifications : .ccMuteNotifications))
+                .accessibilityLabel(settings.t(settings.notificationsMuted ? .ccUnmuteNotifications : .ccMuteNotifications))
                 Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) { EmptyView() }
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -52,7 +62,7 @@ struct StatusMenuView: View {
                     RatePill(rate: model.currentRates.inbound, outbound: false)
                 }
                 FocusableTrafficGraph(focus: $focus)
-                    .frame(height: 84)
+                    .frame(height: 110)
             }
             .padding(10)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -397,7 +407,9 @@ struct ControlCenterProcessRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ProcessIcon(process: process, size: 16)
-            Text(model.processName(process)).font(.caption).lineLimit(1)
+            // Yardımcı süreçle açılan bağlantılar: "Zed via claude".
+            let via = model.monitoredRecords.last { $0.process.matchKey == process.matchKey && $0.via != nil }?.via
+            Text(model.processName(process) + (via.map { " " + settings.t(.ruleVia, model.processName($0)) } ?? "")).font(.caption).lineLimit(1)
             Spacer(minLength: 4)
             if let rule = model.temporaryRule(for: process, action: .deny) { TemporaryRuleBadge(rule: rule) }
             Text(settings.bytes(bytes)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)

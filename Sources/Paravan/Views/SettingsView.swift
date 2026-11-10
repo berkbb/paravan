@@ -329,6 +329,10 @@ private struct MonitorSettingsView: View {
                         Text(settings.t(.graphColored)).tag(true)
                     }
                     .pickerStyle(.segmented)
+                    Picker(settings.t(.settingsGraphShape), selection: $settings.trafficGraphShape) {
+                        ForEach(TrafficGraphShape.allCases) { shape in Text(settings.t(shape.titleKey)).tag(shape) }
+                    }
+                    .pickerStyle(.segmented)
                     Toggle(settings.t(.settingsIncludeLocal), isOn: $settings.monitorIncludeLocal)
                         .onChange(of: settings.monitorIncludeLocal) { model.pushConfiguration() }
                     LabeledContent(settings.t(.settingsCapacity)) {
