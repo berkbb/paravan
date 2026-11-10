@@ -376,6 +376,13 @@ struct MonitorSummaryView: View {
                 if let category = model.serviceCategory(for: record) { row(settings.t(.inspectorCategory), model.categoryTitle(category)) }
                 if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
                 if !IPAddress.isBroadcastOrMulticast(record.remoteAddress) { latencyRow(record.remoteAddress) }
+                HStack {
+                    Spacer()
+                    Button(settings.t(.captureAction), systemImage: "record.circle") { model.captureTraffic(for: record) }
+                        .controlSize(.small)
+                        .disabled(model.captureRunning || PacketCapture.filter(address: record.remoteAddress, port: record.remotePort) == nil)
+                        .help(settings.t(.captureHelp))
+                }
                 row(settings.t(.columnProtocol), record.ipProtocol.shortName)
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
@@ -385,6 +392,7 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorStarted), settings.date(record.startedAt))
                 if let ended = record.endedAt { row(settings.t(.inspectorEnded), settings.date(ended)) }
                 row(settings.t(.inspectorPID), String(record.pid))
+                if record.isOpen, let parent = model.parentProcessText(pid: record.pid) { row(settings.t(.inspectorParent), parent) }
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
                 if let problem = model.signatureProblem(of: record.process) {

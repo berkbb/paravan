@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AppKit
 import Foundation
 import ParavanCore
 
@@ -132,4 +133,37 @@ enum LatencyState: Equatable {
     case measuring
     case measured(Double)
     case failed
+}
+
+extension AppModel {
+    // MARK: - Üst süreç ve trafik yakalama
+
+    /// Bağlantıyı açan sürecin üst süreci ("Terminal (pid 123)"); süreç bittiyse nil.
+    func parentProcessText(pid: Int32) -> String? {
+        guard let parent = ProcessTree.parent(of: pid) else { return nil }
+        return t(.parentProcessFormat, parent.name, Int(parent.pid))
+    }
+
+    /// Seçili bağlantının trafiğini 30 saniye yakalar (yönetici parolası sorulur) ve İndirilenler'de gösterir.
+    func captureTraffic(for record: ConnectionRecord, seconds: Int = 30) {
+        guard !captureRunning, let filter = PacketCapture.filter(address: record.remoteAddress, port: record.remotePort) else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.homeDirectoryForCurrentUser
+        let file = downloads.appendingPathComponent("Paravan-" + formatter.string(from: Date()) + ".pcap")
+        guard let command = PacketCapture.command(filter: filter, file: file.path, seconds: seconds, owner: getuid()) else { return }
+        captureRunning = true
+        showToast(t(.captureStarted, seconds), systemImage: "record.circle")
+        Task {
+            defer { captureRunning = false }
+            guard await runAsAdministrator(command, failure: .captureFailed) != nil else { return }
+            if FileManager.default.fileExists(atPath: file.path) {
+                log.info(.monitor, "Traffic captured", detail: file.lastPathComponent)
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            } else {
+                showError(t(.captureFailed))
+            }
+        }
+    }
 }

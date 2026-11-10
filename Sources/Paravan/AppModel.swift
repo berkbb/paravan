@@ -172,6 +172,7 @@ final class AppModel {
     /// Kaldırmada veriler silindi: kapanışta hiçbir şey yeniden yazılmaz.
     @ObservationIgnored var uninstallDeletedData = false
     @ObservationIgnored var updateTask: Task<Void, Never>?
+    var captureRunning = false
     var presentUninstall = false
     @ObservationIgnored var flowCollector: FlowCollector?
     /// Yönlendiricilerden gelen akışlar (toplanmış) ve göndericilerin son görülme anı.

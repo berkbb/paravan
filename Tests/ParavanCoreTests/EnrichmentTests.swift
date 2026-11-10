@@ -260,3 +260,21 @@ import Testing
         #expect(try AppUpdateChecker.parseList(Data(json.utf8), repository: "o/r", allowPrerelease: false).version == "1.9")
     }
 }
+
+@Suite struct ProcessTreeAndCaptureTests {
+    @Test func parentOfThisProcessIsKnown() {
+        let parent = ProcessTree.parentPID(of: getpid())
+        #expect(parent == getppid())
+        #expect(ProcessTree.parentPID(of: -1) == nil)
+    }
+
+    @Test func captureCommandIsSafe() {
+        #expect(PacketCapture.filter(address: "93.184.216.34", port: 443) == "host 93.184.216.34 and port 443")
+        #expect(PacketCapture.filter(address: "2001:db8::1", port: nil) == "ip6 host 2001:db8::1")
+        #expect(PacketCapture.filter(address: "1.2.3.4; rm -rf /", port: nil) == nil)
+        let command = PacketCapture.command(filter: "host 1.2.3.4", file: "/Users/x/Downloads/Paravan-1.pcap", seconds: 30, owner: 501)
+        #expect(command == "/usr/sbin/tcpdump -i any -n -G 30 -W 1 -w '/Users/x/Downloads/Paravan-1.pcap' host 1.2.3.4 2>/dev/null ; /usr/sbin/chown 501 '/Users/x/Downloads/Paravan-1.pcap'")
+        #expect(PacketCapture.command(filter: "host 1.2.3.4", file: "/tmp/a'b.pcap", seconds: 30, owner: 501) == nil)
+        #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", file: "/tmp/a.pcap", seconds: 30, owner: 501) == nil)
+    }
+}

@@ -1192,3 +1192,9 @@
 "alertNotePrompt" = "Yeni kural için not (isteğe bağlı)";
 "alertDisableIdentityCheck" = "Kimlik Denetimini Kapat";
 "alertDisableIdentityCheckHelp" = "Yeni imzayı kabul eder ve bundan sonra bu programın kurallarını yalnızca yola göre eşler; yeniden imzalanan derlemeler kurallarını korur.";
+"inspectorParent" = "Üst süreç";
+"parentProcessFormat" = "%1$@ (pid %2$ld)";
+"captureAction" = "Trafiği Yakala (30 sn)";
+"captureHelp" = "Bu bağlantının paketlerini 30 saniye boyunca İndirilenler'deki bir .pcap dosyasına kaydeder (Wireshark ile açılır); yönetici parolası gerekir.";
+"captureStarted" = "%ld saniye yakalanıyor…";
+"captureFailed" = "Trafik yakalanamadı.";

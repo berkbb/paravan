@@ -443,6 +443,7 @@ struct ConnectionAlertView: View {
                 if let bundle = flow.process.bundleIdentifier { row(settings.t(.inspectorBundleID), bundle) }
                 if let signing = flow.process.signingIdentifier { row(settings.t(.inspectorCodeID), signing) }
                 row(settings.t(.inspectorPID), String(flow.pid))
+                if let parent = model.parentProcessText(pid: flow.pid) { row(settings.t(.inspectorParent), parent) }
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
                 if let kind = model.addressKindText(for: flow.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }
