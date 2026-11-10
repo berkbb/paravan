@@ -430,6 +430,12 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var via: ProcessIdentity?
     /// Süreç kimliğinin denetlenme düzeyi.
     public var identityLevel: IdentityLevel
+    /// Son değiştirilme anı (kullanıcı düzenleyince; eski kurallarda yok).
+    public var modifiedAt: Date?
+    /// Bildirim ve ses hangi kararda: nil ikisinde de, `.allow` yalnızca izinde, `.deny` yalnızca retteki.
+    public var notifyOn: RuleAction?
+    /// Kural eşleşince çalınacak sistem sesi; nil ise karara göre varsayılan (Pop / Basso).
+    public var soundName: String?
     /// Kullanıcı koşulu: kural yalnızca süreç bu kullanıcıyla çalışırken uyar (nil: her kullanıcı).
     public var user: String?
 
@@ -528,7 +534,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
-        case via, user, identityLevel
+        case via, user, identityLevel, modifiedAt, notifyOn, soundName
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -559,6 +565,9 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
         user = try container.decodeIfPresent(String.self, forKey: .user)
         identityLevel = try container.decodeIfPresent(IdentityLevel.self, forKey: .identityLevel) ?? .signature
+        modifiedAt = try container.decodeIfPresent(Date.self, forKey: .modifiedAt)
+        notifyOn = try container.decodeIfPresent(RuleAction.self, forKey: .notifyOn)
+        soundName = try container.decodeIfPresent(String.self, forKey: .soundName)
     }
 }
 

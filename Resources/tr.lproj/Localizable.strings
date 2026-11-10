@@ -1198,3 +1198,15 @@
 "captureHelp" = "Bu bağlantının paketlerini 30 saniye boyunca İndirilenler'deki bir .pcap dosyasına kaydeder (Wireshark ile açılır); yönetici parolası gerekir.";
 "captureStarted" = "%ld saniye yakalanıyor…";
 "captureFailed" = "Trafik yakalanamadı.";
+"menuExportSelectedRules" = "Seçili Kuralları Dışa Aktar…";
+"menuShowDisabledRules" = "Kapalı Kuralları Göster";
+"inspectorModified" = "Değiştirilme";
+"ruleNotifyScope" = "Ne zaman";
+"ruleNotifyBoth" = "İzin verilince ya da reddedilince";
+"ruleNotifyAllowed" = "Yalnızca izin verilince";
+"ruleNotifyDenied" = "Yalnızca reddedilince";
+"ruleSound" = "Ses";
+"ruleSoundDefault" = "Varsayılan";
+"ruleSoundPreview" = "Sesi çal";
+"soundRulesOption" = "Kuralların seslerini çal";
+"soundRulesOptionNote" = "Ses çalan tüm kuralların seslerini tek seferde açar ya da kapatır.";

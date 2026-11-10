@@ -800,6 +800,7 @@ private struct NotificationSettingsView: View {
                     row(settings.t(.notifySilentOption), settings.t(.notifySilentOptionNote), $settings.notifySilentModeConnections)
                     row(settings.t(.notifyTimeoutOption), settings.t(.notifyTimeoutOptionNote), $settings.notifyAlertTimeout)
                     row(settings.t(.notifyRuleOption), settings.t(.notifyRuleOptionNote), $settings.notifyRuleMatches)
+                    row(settings.t(.soundRulesOption), settings.t(.soundRulesOptionNote), $settings.soundRulesEnabled)
                     row(settings.t(.notifySignatureOption), settings.t(.notifySignatureOptionNote), $settings.notifySignatureChanges)
                 }
                 Section(settings.t(.settingsNotificationsTraffic)) {

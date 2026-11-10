@@ -362,6 +362,8 @@ final class AppSettings {
         static let securityBlockSimulatedInput = "securityBlockSimulatedInput"
         static let appUpdateLastChecked = "appUpdateLastChecked"
         static let updateIncludePrereleases = "updateIncludePrereleases"
+        static let rulesShowDisabled = "rulesShowDisabled"
+        static let soundRulesEnabled = "soundRulesEnabled"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -402,7 +404,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -519,6 +521,10 @@ final class AppSettings {
     var appUpdateLastChecked: Date? { didSet { defaults.set(appUpdateLastChecked, forKey: Key.appUpdateLastChecked) } }
     /// Ön sürümler (beta) de önerilir.
     var updateIncludePrereleases: Bool { didSet { defaults.set(updateIncludePrereleases, forKey: Key.updateIncludePrereleases) } }
+    /// Kural listelerinde kapalı kurallar da gösterilir.
+    var rulesShowDisabled: Bool { didSet { defaults.set(rulesShowDisabled, forKey: Key.rulesShowDisabled) } }
+    /// Ses çalan kurallar için genel anahtar.
+    var soundRulesEnabled: Bool { didSet { defaults.set(soundRulesEnabled, forKey: Key.soundRulesEnabled) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -640,6 +646,8 @@ final class AppSettings {
         securityBlockSimulatedInput = defaults.object(forKey: Key.securityBlockSimulatedInput) as? Bool ?? true
         appUpdateLastChecked = defaults.object(forKey: Key.appUpdateLastChecked) as? Date
         updateIncludePrereleases = defaults.object(forKey: Key.updateIncludePrereleases) as? Bool ?? false
+        rulesShowDisabled = defaults.object(forKey: Key.rulesShowDisabled) as? Bool ?? true
+        soundRulesEnabled = defaults.object(forKey: Key.soundRulesEnabled) as? Bool ?? true
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -741,6 +749,8 @@ final class AppSettings {
         securityBlockSimulatedInput = true
         appUpdateLastChecked = nil
         updateIncludePrereleases = false
+        rulesShowDisabled = true
+        soundRulesEnabled = true
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

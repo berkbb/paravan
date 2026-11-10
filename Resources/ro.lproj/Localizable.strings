@@ -1198,3 +1198,15 @@
 "captureHelp" = "Înregistrează pachetele acestei conexiuni timp de 30 de secunde într-un fișier .pcap din Descărcări (se deschide în Wireshark); necesită parola unui administrator.";
 "captureStarted" = "Se capturează timp de %ld secunde…";
 "captureFailed" = "Traficul nu a putut fi capturat.";
+"menuExportSelectedRules" = "Exportă regulile selectate…";
+"menuShowDisabledRules" = "Afișează regulile dezactivate";
+"inspectorModified" = "Modificată";
+"ruleNotifyScope" = "Când";
+"ruleNotifyBoth" = "Permisă sau refuzată";
+"ruleNotifyAllowed" = "Doar când este permisă";
+"ruleNotifyDenied" = "Doar când este refuzată";
+"ruleSound" = "Sunet";
+"ruleSoundDefault" = "Implicit";
+"ruleSoundPreview" = "Redă sunetul";
+"soundRulesOption" = "Redă sunetele regulilor";
+"soundRulesOptionNote" = "Activează sau dezactivează dintr-odată sunetele tuturor regulilor care redau unul.";

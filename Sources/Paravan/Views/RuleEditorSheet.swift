@@ -164,6 +164,27 @@ struct RuleEditorSheet: View {
                 Section {
                     Toggle(settings.t(.ruleNotifyOnMatch), isOn: $rule.notifiesOnMatch)
                     Toggle(settings.t(.rulePlaySoundOnMatch), isOn: $rule.playsSoundOnMatch)
+                    if rule.notifiesOnMatch || rule.playsSoundOnMatch {
+                        Picker(settings.t(.ruleNotifyScope), selection: $rule.notifyOn) {
+                            Text(settings.t(.ruleNotifyBoth)).tag(RuleAction?.none)
+                            Text(settings.t(.ruleNotifyAllowed)).tag(RuleAction?.some(.allow))
+                            Text(settings.t(.ruleNotifyDenied)).tag(RuleAction?.some(.deny))
+                        }
+                    }
+                    if rule.playsSoundOnMatch {
+                        HStack {
+                            Picker(settings.t(.ruleSound), selection: $rule.soundName) {
+                                Text(settings.t(.ruleSoundDefault)).tag(String?.none)
+                                ForEach(AppModel.systemSounds, id: \.self) { name in Text(name).tag(String?.some(name)) }
+                            }
+                            Button { NSSound(named: NSSound.Name(rule.soundName ?? (rule.action == .allow ? "Pop" : "Basso")))?.play() } label: {
+                                Image(systemName: "speaker.wave.2")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(settings.t(.ruleSoundPreview))
+                            .accessibilityLabel(settings.t(.ruleSoundPreview))
+                        }
+                    }
                 } header: {
                     Text(settings.t(.editorOnMatchSection))
                 } footer: {

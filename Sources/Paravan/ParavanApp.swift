@@ -183,7 +183,13 @@ struct AppCommands: Commands {
             Divider()
             Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
             Button(settings.t(.menuExportRules)) { model.exportRules() }
+            Button(settings.t(.menuExportSelectedRules)) { model.exportRules(model.selectedRules) }
+                .disabled(model.selectedRules.isEmpty)
             Button(settings.t(.menuExportBackup)) { model.exportBackup() }
+        }
+
+        CommandGroup(after: .toolbar) {
+            Toggle(settings.t(.menuShowDisabledRules), isOn: Binding(get: { settings.rulesShowDisabled }, set: { settings.rulesShowDisabled = $0 }))
         }
 
         CommandMenu(settings.t(.menuFilter)) {

@@ -9,11 +9,13 @@ extension AppModel {
     /// kural ve alan başına dakikada en çok bir kez haber verilir.
     func ruleMatched(_ ruleID: UUID, record: ConnectionRecord, allowed: Bool, observed: Bool, now: Date = Date()) {
         guard let rule = rules.first(where: { $0.id == ruleID }), rule.notifiesOnMatch || rule.playsSoundOnMatch else { return }
+        // Bildirim yalnızca seçilen kararda (izin ya da ret) verilir.
+        if let only = rule.notifyOn, only != (allowed ? .allow : .deny) { return }
         let key = ruleID.uuidString + "|" + record.domain
         if let last = ruleNotifiedAt[key], now.timeIntervalSince(last) < 60 { return }
         ruleNotifiedAt[key] = now
         if ruleNotifiedAt.count > 2_000 { ruleNotifiedAt = ruleNotifiedAt.filter { now.timeIntervalSince($0.value) < 60 } }
-        if rule.playsSoundOnMatch { Notifications.playSound(named: allowed ? "Pop" : "Basso") }
+        if rule.playsSoundOnMatch, settings.soundRulesEnabled { Notifications.playSound(named: rule.soundName ?? (allowed ? "Pop" : "Basso")) }
         if rule.notifiesOnMatch, settings.notifyRuleMatches {
             let title = observed ? t(.notifyRuleObservedTitle) : t(allowed ? .notifyRuleAllowedTitle : .notifyRuleDeniedTitle)
             notify(title: title, body: t(.notifyRuleBody, processName(record.process), record.remoteDisplay, ruleSummary(rule)))
@@ -94,5 +96,14 @@ extension AppModel {
         pendingFlows.insert(flow, at: 0)
         showAlertQueue = false
         showNextAlertIfNeeded()
+    }
+}
+
+extension AppModel {
+    /// macOS'un sistem sesleri (kural sesi seçimi için).
+    static var systemSounds: [String] {
+        let folder = URL(fileURLWithPath: "/System/Library/Sounds")
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { ($0 as NSString).deletingPathExtension }
+        return names.isEmpty ? ["Basso", "Glass", "Hero", "Ping", "Pop", "Purr", "Submarine", "Tink"] : names.sorted()
     }
 }

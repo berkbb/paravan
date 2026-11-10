@@ -765,6 +765,34 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.rules.last?.notes == "needed for sync")
     }
 
+    @Test func ruleExtrasDisabledFilterMonitorAndModified() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let app = sampleRecord("Ruled", signing: "test.ruled").process
+        var off = Rule(process: app, action: .deny, remote: .domain("ads.example"))
+        off.isEnabled = false
+        model.rules.append(off)
+        model.selectedSection = .allRules
+        #expect(model.visibleRules.contains { $0.id == off.id })
+        model.settings.rulesShowDisabled = false
+        #expect(!model.visibleRules.contains { $0.id == off.id })
+        model.updateNotes("why", for: off.id)
+        #expect(model.rules.first { $0.id == off.id }?.modifiedAt != nil)
+        model.showRuleInMonitor(off)
+        #expect(model.monitorSearchText == "host:ads.example")
+        // Yalnızca retteki bildirim: izin verilen eşleşmede tetiklenmez (hız sınırı anahtarı yazılmaz).
+        var notifying = Rule(process: app, action: .allow, notifiesOnMatch: true)
+        notifying.notifyOn = .deny
+        model.rules.append(notifying)
+        model.ruleMatched(notifying.id, record: sampleRecord("Ruled", signing: "test.ruled"), allowed: true, observed: true)
+        #expect(model.ruleNotifiedAt.isEmpty)
+        let decoded = try RuleDocument.decoder().decode(Rule.self, from: RuleDocument.encoder().encode(notifying))
+        #expect(decoded.notifyOn == .deny)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

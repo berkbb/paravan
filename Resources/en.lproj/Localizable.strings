@@ -1198,3 +1198,15 @@
 "captureHelp" = "Records this connection's packets for 30 seconds into a .pcap file in Downloads (opens in Wireshark); needs an administrator password.";
 "captureStarted" = "Capturing for %ld seconds…";
 "captureFailed" = "The traffic could not be captured.";
+"menuExportSelectedRules" = "Export Selected Rules…";
+"menuShowDisabledRules" = "Show Disabled Rules";
+"inspectorModified" = "Modified";
+"ruleNotifyScope" = "When";
+"ruleNotifyBoth" = "Allowed or denied";
+"ruleNotifyAllowed" = "Only when allowed";
+"ruleNotifyDenied" = "Only when denied";
+"ruleSound" = "Sound";
+"ruleSoundDefault" = "Default";
+"ruleSoundPreview" = "Play the sound";
+"soundRulesOption" = "Play sounds of rules";
+"soundRulesOptionNote" = "Turns the sounds of all rules that play one on or off at once.";

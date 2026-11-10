@@ -32,7 +32,8 @@ extension AppModel {
         case .adBlocker: scoped = rules.filter { $0.origin == .blocklist }
         case .monitor, .suggestions, .overview, .networks: scoped = []
         }
-        var scopedRules = scoped
+        // Görünüm › Kapalı Kuralları Göster kapalıysa kapalı kurallar gizlenir.
+        var scopedRules = settings.rulesShowDisabled ? scoped : scoped.filter(\.isEnabled)
         if let focus = focusProcess {
             scopedRules = scopedRules.filter { rule in
                 guard rule.process.matches(focus) else { return false }
@@ -219,6 +220,7 @@ extension AppModel {
     /// Düzenleyiciden gelen kuralı kaydeder; aynı imzalı başka bir kural varsa birleştirmeyi önerir.
     func commitEditing(_ rule: Rule) {
         var rule = rule
+        if !isNewRule { rule.modifiedAt = PreciseDate.rounded(Date()) }
         // Süre yeni kuralda ya da süre değiştirildiğinde şimdiden sayılır (eski bir kural "1 saat" yapılınca hemen dolmasın).
         let previousLifetime = rules.first { $0.id == rule.id }?.lifetime
         rule.expiresAt = rule.lifetime.expiry(from: isNewRule || previousLifetime != rule.lifetime ? Date() : rule.createdAt)
@@ -329,9 +331,22 @@ extension AppModel {
         documentChanged()
     }
 
+    /// Kuralın bağlantılarını izleyicide gösterir: süreç seçilir, karşı uç aramaya yazılır.
+    func showRuleInMonitor(_ rule: Rule) {
+        resetMonitorFilters()
+        if let value = rule.remote.valueText {
+            monitorSearchText = (rule.remote == .domain(value) || rule.remote == .host(value) ? "host:" : "ip:") + value
+        } else {
+            monitorSearchText = ""
+        }
+        if !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess { selectProcess(rule.process) }
+        openWindow(WindowID.monitor)
+    }
+
     func updateNotes(_ notes: String, for id: UUID) {
         guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].notes != notes else { return }
         rules[index].notes = notes
+        rules[index].modifiedAt = PreciseDate.rounded(Date())
         documentChanged()
     }
 

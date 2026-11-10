@@ -82,6 +82,7 @@ struct RuleInspectorView: View {
                     detailRow(settings.t(.inspectorOnMatch), [rule.notifiesOnMatch ? settings.t(.onMatchNotification) : nil, rule.playsSoundOnMatch ? settings.t(.onMatchSound) : nil].compactMap { $0 }.joined(separator: ", "))
                 }
                 detailRow(settings.t(.inspectorCreated), settings.date(rule.createdAt))
+                if let modified = rule.modifiedAt { detailRow(settings.t(.inspectorModified), settings.date(modified)) }
                 detailRow(settings.t(.inspectorLastUsed), rule.lastUsedAt.map { settings.date($0) } ?? settings.t(.inspectorNeverUsed))
                 detailRow(settings.t(.inspectorUseCount), settings.integer(rule.useCount))
             }
