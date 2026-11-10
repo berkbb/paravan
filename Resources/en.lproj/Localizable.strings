@@ -1258,3 +1258,4 @@
 "monitorTreeView" = "Group Connections by Domain";
 "monitorExpandAll" = "Expand All";
 "monitorCollapseAll" = "Collapse All";
+"editorRemoteListNote" = "Separate several values of the same kind with commas; the rule matches any of them.";

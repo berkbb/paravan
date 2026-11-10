@@ -67,7 +67,7 @@ struct RuleInspectorView: View {
             VStack(alignment: .leading, spacing: 6) {
                 detailRow(settings.t(.inspectorAction), settings.t(rule.action == .allow ? .ruleAllow : .ruleDeny))
                 detailRow(settings.t(.inspectorDirection), settings.t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny))
-                detailRow(settings.t(.inspectorRemote), model.remoteDescription(rule.remote))
+                detailRow(settings.t(.inspectorRemote), rule.remotes.map(model.remoteDescription).joined(separator: ", "))
                 detailRow(settings.t(.inspectorPorts), rule.ports == .any ? settings.t(.portAny) : rule.ports.text)
                 if rule.localPorts != .any { detailRow(settings.t(.inspectorLocalPorts), rule.localPorts.text) }
                 if let via = rule.via { detailRow(settings.t(.inspectorVia), model.processName(via)) }

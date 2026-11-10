@@ -1258,3 +1258,4 @@
 "monitorTreeView" = "Grupează conexiunile după domeniu";
 "monitorExpandAll" = "Extinde tot";
 "monitorCollapseAll" = "Restrânge tot";
+"editorRemoteListNote" = "Separați mai multe valori de același tip prin virgule; regula se potrivește cu oricare dintre ele.";

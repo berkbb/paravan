@@ -214,6 +214,26 @@ import Testing
         #expect(engine.evaluate(flow(safari), rules: [priorityAllow, deny]) == .deny(ruleID: deny.id))
     }
 
+    @Test func ruleWithSeveralRemotesMatchesAnyOfThem() throws {
+        var rule = Rule(process: .anyProcess, action: .deny)
+        rule.setRemotes([.domain("a.com"), .domain("b.com"), .domain("a.com")])
+        #expect(rule.remote == .domain("a.com") && rule.extraRemotes == [.domain("b.com")])
+        #expect(engine.matches(rule, flow(host: "x.b.com")) && engine.matches(rule, flow(host: "a.com")))
+        #expect(!engine.matches(rule, flow(host: "c.com")))
+        // Dizinli değerlendirme doğrusal taramayla aynı sonucu verir.
+        let index = RuleIndex([rule])
+        #expect(engine.evaluate(flow(host: "www.b.com"), index: index) == .deny(ruleID: rule.id))
+        // Belge gidiş-dönüşü; eski belge (ek alan yok) nil okunur.
+        let data = try JSONEncoder().encode(rule)
+        #expect(try JSONDecoder().decode(Rule.self, from: data) == rule)
+        var single = rule
+        single.setRemotes([.domain("a.com")])
+        #expect(single.extraRemotes == nil && single.signature != rule.signature)
+        // Kapsama: tek "a.com" kuralı iki adresli kuralı kapsamaz; tersi kapsar.
+        #expect(!RuleAnalysis.covers(single, rule, engine: engine))
+        #expect(RuleAnalysis.covers(rule, single, engine: engine))
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

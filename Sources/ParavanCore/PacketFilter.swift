@@ -35,9 +35,11 @@ public enum PacketFilter {
     public static func isEligible(_ rule: Rule, activeProfile: UUID?, now: Date = Date()) -> Bool {
         guard rule.action == .deny, rule.isActive(at: now, profileID: activeProfile), rule.process.isAnyProcess,
               rule.origin != .factory, rule.origin != .blocklist else { return false }
-        switch rule.remote {
-        case .address, .addressRange, .domain, .host: return true
-        case .any, .localNetwork, .broadcastMulticast: return false
+        return rule.remotes.allSatisfy { remote in
+            switch remote {
+            case .address, .addressRange, .domain, .host: true
+            case .any, .localNetwork, .broadcastMulticast: false
+            }
         }
     }
 
@@ -55,11 +57,13 @@ public enum PacketFilter {
                 continue
             }
             guard isEligible(rule, activeProfile: activeProfile, now: now) else { continue }
-            let addresses = self.addresses(for: rule.remote, resolve: resolve)
-            if addresses.isEmpty {
-                if let name = rule.remote.valueText { unresolved.append(name) }
-                continue
+            var addresses: [String] = []
+            for remote in rule.remotes {
+                let found = self.addresses(for: remote, resolve: resolve)
+                if found.isEmpty, let name = remote.valueText { unresolved.append(name) }
+                addresses += found.filter { !addresses.contains($0) }
             }
+            if addresses.isEmpty { continue }
             let ruleLines = self.lines(for: rule, addresses: addresses)
             guard !ruleLines.isEmpty else { continue }
             lines.append("# rule " + rule.id.uuidString)

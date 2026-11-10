@@ -173,7 +173,7 @@ public enum RuleOperations {
     static func conflictKey(_ rule: Rule) -> String {
         let s = rule.signature
         return [s.processKey, s.direction.rawValue, String(s.ipProtocol.rawValue), s.ports.text, s.localPorts.text, String(describing: s.remote),
-                s.profileID?.uuidString ?? "", s.codeHash ?? "", s.viaKey ?? "", s.user ?? ""].joined(separator: "|")
+                s.extraRemotes.map { String(describing: $0) }.joined(separator: ","), s.profileID?.uuidString ?? "", s.codeHash ?? "", s.viaKey ?? "", s.user ?? ""].joined(separator: "|")
     }
 
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool, strategy: MergeStrategy) -> MergeReport {

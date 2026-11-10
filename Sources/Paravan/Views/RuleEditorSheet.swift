@@ -53,7 +53,7 @@ struct RuleEditorSheet: View {
     init(rule: Rule) {
         _rule = State(initialValue: rule)
         _remoteKind = State(initialValue: RemoteKind(rule.remote))
-        _remoteText = State(initialValue: rule.remote.valueText ?? "")
+        _remoteText = State(initialValue: rule.remotes.compactMap(\.valueText).joined(separator: ", "))
         _portText = State(initialValue: rule.ports == .any ? "" : rule.ports.text)
         _localPortText = State(initialValue: rule.localPorts == .any ? "" : rule.localPorts.text)
         _userText = State(initialValue: rule.user ?? "")
@@ -141,9 +141,12 @@ struct RuleEditorSheet: View {
                         ForEach(RemoteKind.allCases) { kind in Text(settings.t(kind.titleKey)).tag(kind) }
                     }
                     if remoteKind.needsValue {
-                        TextField(settings.t(.editorRemoteValue), text: $remoteText, prompt: Text(remotePrompt))
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
+                        VStack(alignment: .leading, spacing: 3) {
+                            TextField(settings.t(.editorRemoteValue), text: $remoteText, prompt: Text(remotePrompt))
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                            Text(settings.t(.editorRemoteListNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     TextField(settings.t(.inspectorPorts), text: $portText, prompt: Text(settings.t(.editorPortPrompt)))
                         .textFieldStyle(.roundedBorder)
@@ -263,17 +266,26 @@ struct RuleEditorSheet: View {
         case .localNetwork: remote = .localNetwork
         case .broadcastMulticast: remote = .broadcastMulticast
         case .domain, .host, .address, .addressRange:
-            let text = remoteText.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { return nil }
-            switch remoteKind {
-            case .domain: remote = DomainName.isValid(text) ? .domain(text.lowercased()) : nil
-            case .host: remote = DomainName.isValid(text) ? .host(text.lowercased()) : nil
-            case .address: remote = IPAddress.parse(text) != nil ? .address(text) : nil
-            default: remote = IPAddress.parseCIDR(text) != nil ? .addressRange(text) : nil
+            // Virgül, boşluk ya da satırla ayrılmış birden çok değer: hepsi aynı türde olmalı.
+            let values = remoteText.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init)
+            guard !values.isEmpty else { return nil }
+            var list: [RemoteSpec] = []
+            for text in values {
+                let item: RemoteSpec?
+                switch remoteKind {
+                case .domain: item = DomainName.isValid(text) ? .domain(text.lowercased()) : nil
+                case .host: item = DomainName.isValid(text) ? .host(text.lowercased()) : nil
+                case .address: item = IPAddress.parse(text) != nil ? .address(text) : nil
+                default: item = IPAddress.parseCIDR(text) != nil ? .addressRange(text) : nil
+                }
+                guard let item else { return nil }
+                list.append(item)
             }
+            draft.setRemotes(list)
+            remote = draft.remote
         }
         guard let remote else { return nil }
-        draft.remote = remote
+        if !remoteKind.needsValue { draft.setRemotes([remote]) }
         guard let ports = PortSpec.parse(portText), let localPorts = PortSpec.parse(localPortText) else { return nil }
         draft.ports = ports
         draft.localPorts = localPorts

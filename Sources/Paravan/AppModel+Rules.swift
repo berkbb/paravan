@@ -51,8 +51,8 @@ extension AppModel {
     func searchFields(for rule: Rule) -> [String: [String]] {
         [
             "app": [processName(rule.process), rule.process.signingIdentifier ?? ""],
-            "host": [rule.remote.valueText ?? "", ruleSummary(rule)],
-            "ip": [rule.remote.valueText ?? ""],
+            "host": rule.remotes.compactMap(\.valueText) + [ruleSummary(rule)],
+            "ip": rule.remotes.compactMap(\.valueText),
             "port": [rule.ports.text, rule.localPorts.text],
             "path": [rule.process.path],
             "bundle": [rule.process.bundleIdentifier ?? ""],
@@ -140,7 +140,7 @@ extension AppModel {
         case .incoming: parts.append(t(.ruleIncoming))
         case .any: parts.append(t(.ruleAnyDirection))
         }
-        parts.append(remoteDescription(rule.remote))
+        parts.append(rule.remotes.map(remoteDescription).joined(separator: ", "))
         var qualifiers: [String] = []
         if rule.ports != .any { qualifiers.append(t(.rulePort, rule.ports.text)) }
         if rule.localPorts != .any { qualifiers.append(t(.ruleLocalPort, rule.localPorts.text)) }

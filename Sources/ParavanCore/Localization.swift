@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case editorRemoteListNote
     case monitorTreeView, monitorExpandAll, monitorCollapseAll
     case rowRuleAllowed, rowRuleDenied, rowRuleNone, rowRuleIdentity
     case chartBack, chartForward, chartZoomIn, chartZoomOut, chartPageFromRange, chartNow

@@ -70,7 +70,7 @@ public enum RuleAnalysis {
             && (outer.direction == .any || outer.direction == inner.direction)
             && (outer.ipProtocol == .any || outer.ipProtocol == inner.ipProtocol)
             && covers(outer.ports, inner.ports) && covers(outer.localPorts, inner.localPorts)
-            && covers(outer.remote, inner.remote, engine: engine)
+            && inner.remotes.allSatisfy { innerRemote in outer.remotes.contains { covers($0, innerRemote, engine: engine) } }
     }
 
     static func covers(_ outer: ProcessIdentity, _ inner: ProcessIdentity) -> Bool {
@@ -134,7 +134,7 @@ public enum RuleAnalysis {
         guard a.direction == .any || b.direction == .any || a.direction == b.direction else { return false }
         guard a.ipProtocol == .any || b.ipProtocol == .any || a.ipProtocol == b.ipProtocol else { return false }
         guard portsMayOverlap(a.ports, b.ports), portsMayOverlap(a.localPorts, b.localPorts) else { return false }
-        return remotesMayOverlap(a.remote, b.remote, engine: engine)
+        return a.remotes.contains { x in b.remotes.contains { y in remotesMayOverlap(x, y, engine: engine) } }
     }
 
     /// Farklı kimlik biçimleri (ör. biri imzalı, öteki yalnızca yol) aynı süreci gösterebilir.

@@ -1258,3 +1258,4 @@
 "monitorTreeView" = "Bağlantıları Alan Adına Göre Grupla";
 "monitorExpandAll" = "Tümünü Aç";
 "monitorCollapseAll" = "Tümünü Kapat";
+"editorRemoteListNote" = "Aynı türden birden çok değeri virgülle ayırın; kural bunlardan herhangi birine uyar.";

@@ -405,6 +405,8 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     /// Yerel bağlantı noktası (gelen bağlantılarda dinlenen bağlantı noktası, ör. 22 ya da 8000-8080).
     public var localPorts: PortSpec
     public var remote: RemoteSpec
+    /// Aynı türden ek karşı uçlar ("a.com, b.com"); kural bunlardan herhangi birine uyar. Eski kurallarda yok (nil).
+    public var extraRemotes: [RemoteSpec]?
     public var lifetime: RuleLifetime
     /// Süreli kuralın bitişi; `RuleLifetime.expiry` ile hesaplanır.
     public var expiresAt: Date?
@@ -491,6 +493,17 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     /// Fabrika kuralları değiştirilemez ve silinemez.
     public var isLocked: Bool { origin == .factory }
 
+    /// Kuralın bütün karşı uçları: önce ana karşı uç, sonra ekler.
+    public var remotes: [RemoteSpec] { [remote] + (extraRemotes ?? []) }
+
+    /// Karşı uçları bir listeden ayarlar: ilki ana karşı uç, kalanlar ek (yinelenenler atılır; boşsa "her yer").
+    public mutating func setRemotes(_ list: [RemoteSpec]) {
+        var unique: [RemoteSpec] = []
+        for item in list where !unique.contains(item) { unique.append(item) }
+        remote = unique.first ?? .any
+        extraRemotes = unique.count > 1 ? Array(unique.dropFirst()) : nil
+    }
+
     /// Süreli kuralın süresi dolmuş mu?
     public func isExpired(at date: Date = Date()) -> Bool {
         guard let expiresAt else { return false }
@@ -513,6 +526,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let ports: PortSpec
         public let localPorts: PortSpec
         public let remote: RemoteSpec
+        public let extraRemotes: [RemoteSpec]
         public let profileID: UUID?
         /// Ad-hoc kurallarda derleme (CDHash); aynı tanımlayıcının farklı derlemeleri ayrı kuraldır.
         public let codeHash: String?
@@ -524,7 +538,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
-            localPorts: localPorts, remote: remote, profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user,
+            localPorts: localPorts, remote: remote, extraRemotes: extraRemotes ?? [], profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user,
             identityLevel: identityLevel
         )
     }
@@ -534,7 +548,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
-        case via, user, identityLevel, modifiedAt, notifyOn, soundName
+        case via, user, identityLevel, modifiedAt, notifyOn, soundName, extraRemotes
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -568,6 +582,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: .modifiedAt)
         notifyOn = try container.decodeIfPresent(RuleAction.self, forKey: .notifyOn)
         soundName = try container.decodeIfPresent(String.self, forKey: .soundName)
+        extraRemotes = try container.decodeIfPresent([RemoteSpec].self, forKey: .extraRemotes).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

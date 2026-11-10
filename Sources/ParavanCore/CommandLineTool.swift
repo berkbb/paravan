@@ -112,7 +112,7 @@ public struct CommandLineTool {
         let direction = t(rule.direction == .outgoing ? .directionOutgoing : rule.direction == .incoming ? .directionIncoming : .directionAny)
         var fields = [
             String(rule.id.uuidString.prefix(8)), t(rule.action == .allow ? .ruleAllow : .ruleDeny), process, direction,
-            rule.remote.valueText ?? remoteTitle(rule.remote), rule.ports == .any ? t(.portAny) : rule.ports.text,
+            rule.remotes.map { $0.valueText ?? remoteTitle($0) }.joined(separator: ", "), rule.ports == .any ? t(.portAny) : rule.ports.text,
         ]
         if !rule.isEnabled { fields.append(t(.cliDisabled)) }
         if let profile = profiles.first(where: { $0.id == rule.profileID }) { fields.append(profile.name) }

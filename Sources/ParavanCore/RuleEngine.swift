@@ -155,7 +155,7 @@ public struct RuleEngine: Sendable {
             guard let actual = flow.via, via.matches(actual) else { return false }
         }
         if let user = rule.user, !UserScope.matches(user, flowUser: flow.user) { return false }
-        return matches(rule.remote, flow: flow)
+        return rule.remotes.contains { matches($0, flow: flow) }
     }
 
     public func matches(_ remote: RemoteSpec, flow: FlowDescriptor) -> Bool {
@@ -273,6 +273,11 @@ public struct RuleIndex: Sendable {
         var domains: [String: [(Int, Rule)]] = [:]
         var hosts: [String: [(Int, Rule)]] = [:]
         for (offset, rule) in rules.enumerated() {
+            // Birden çok karşı uçlu kurallar genel listede kalır (her akışta denenir).
+            if rule.extraRemotes?.isEmpty == false {
+                general.append((offset, rule))
+                continue
+            }
             switch rule.remote {
             case .domain(let name): domains[name.lowercased(), default: []].append((offset, rule))
             case .host(let name): hosts[name.lowercased(), default: []].append((offset, rule))
