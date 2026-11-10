@@ -436,13 +436,15 @@ struct ConnectionAlertView: View {
 
             HStack(spacing: 10) {
                 // Bölüm düğmeleri: Açıklama (I), Ayrıntılar (D), Not (C); ⌘← / ⌘→ bölümler arasında gezer.
-                ControlGroup {
+                HStack(spacing: 6) {
                     if model.accessPolicy(for: flow.process) != nil {
                         sectionButton(.policy, title: settings.t(.iapTitle), symbol: "text.bubble", key: "i")
                     }
                     sectionButton(.details, title: settings.t(.alertDetails), symbol: "info.circle", key: "d")
                     sectionButton(.note, title: settings.t(.alertNoteSection), symbol: "note.text", key: "c")
                 }
+                .buttonStyle(.glass)
+                .controlSize(.regular)
                 .fixedSize()
                 Spacer()
                 Button {

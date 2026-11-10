@@ -151,7 +151,7 @@ extension AppModel {
         case .incoming: parts.append(t(.ruleIncoming))
         case .any: parts.append(t(.ruleAnyDirection))
         }
-        parts.append(rule.remotes.map(remoteDescription).joined(separator: ", "))
+        parts.append(remotesDescription(rule))
         var qualifiers: [String] = []
         if rule.ports != .any { qualifiers.append(t(.rulePort, rule.ports.text)) }
         if rule.localPorts != .any { qualifiers.append(t(.ruleLocalPort, rule.localPorts.text)) }
@@ -160,6 +160,21 @@ extension AppModel {
         if let user = rule.user { qualifiers.append(user == UserScope.systemToken ? t(.ownerSystem) : t(.ruleUser, user)) }
         if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
         return parts.joined(separator: " ")
+    }
+
+    /// Kuralın bütün karşı uçları; aynı türdekiler tek önekle ("alan adı a.com, b.com").
+    func remotesDescription(_ rule: Rule) -> String {
+        let remotes = rule.remotes
+        guard remotes.count > 1, let first = remotes.first else { return remotes.map(remoteDescription).joined(separator: ", ") }
+        let values = remotes.compactMap(\.valueText).joined(separator: ", ")
+        switch first {
+        case .domain: if remotes.allSatisfy({ if case .domain = $0 { true } else { false } }) { return t(.remoteDomain, values) }
+        case .host: if remotes.allSatisfy({ if case .host = $0 { true } else { false } }) { return t(.remoteHost, values) }
+        case .address: if remotes.allSatisfy({ if case .address = $0 { true } else { false } }) { return t(.remoteAddress, values) }
+        case .addressRange: if remotes.allSatisfy({ if case .addressRange = $0 { true } else { false } }) { return t(.remoteAddressRange, values) }
+        default: break
+        }
+        return remotes.map(remoteDescription).joined(separator: ", ")
     }
 
     func remoteDescription(_ remote: RemoteSpec) -> String {

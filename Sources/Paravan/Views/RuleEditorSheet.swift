@@ -134,9 +134,9 @@ struct RuleEditorSheet: View {
 
                 Section(settings.t(.editorRuleSection)) {
                     Picker(settings.t(.inspectorAction), selection: $rule.action) {
-                        Label(settings.t(.ruleAllow), systemImage: "checkmark.circle.fill").tag(RuleAction.allow)
-                        Label(settings.t(.ruleDeny), systemImage: "xmark.circle.fill").tag(RuleAction.deny)
-                        Label(settings.t(.ruleAsk), systemImage: "questionmark.circle.fill").tag(RuleAction.ask)
+                        Label(settings.t(.ruleAllow).capitalized(with: settings.locale), systemImage: "checkmark.circle.fill").tag(RuleAction.allow)
+                        Label(settings.t(.ruleDeny).capitalized(with: settings.locale), systemImage: "xmark.circle.fill").tag(RuleAction.deny)
+                        Label(settings.t(.ruleAsk).capitalized(with: settings.locale), systemImage: "questionmark.circle.fill").tag(RuleAction.ask)
                     }
                     .pickerStyle(.segmented)
                     if rule.action == .ask {

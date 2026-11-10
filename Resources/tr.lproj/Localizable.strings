@@ -1274,7 +1274,7 @@
 "folderNone" = "Grup Yok";
 "folderNewWithSelection" = "Seçimle Yeni Grup…";
 "scopeFolderDescription" = "Bu gruba koyduğunuz kurallar. Gruplama kuralların nasıl uyduğunu değiştirmez; onay kutusu gruptaki bütün kuralları açar ya da kapatır.";
-"ruleAsk" = "Sor";
+"ruleAsk" = "sor";
 "editorAskNote" = "Uyan bağlantılar hiç kural yokmuş gibi ele alınır: uyarı kipinde size sorulur, sessiz kiplerde kip karar verir. Daha geniş bir izin ya da ret kuralını daha dar bir hedef için geçersiz kılmak üzere kullanın.";
 "lifetimeUntilLogout" = "Oturum Kapanana Dek";
 "ccRulesAndProfiles" = "Kurallar ve Profiller";

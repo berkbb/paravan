@@ -305,7 +305,7 @@ struct RuleRow: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(settings.t(rule.direction == .incoming ? .directionIncoming : rule.direction == .any ? .directionAny : .directionOutgoing))
-            Chip(text: rule.remotes.map(model.remoteDescription).joined(separator: ", "), systemImage: remoteSymbol, tint: rule.isEnabled ? Theme.inbound : .secondary)
+            Chip(text: model.remotesDescription(rule), systemImage: remoteSymbol, tint: rule.isEnabled ? Theme.inbound : .secondary)
             if rule.ports != .any {
                 Chip(text: settings.t(.rulePort, rule.ports.text), systemImage: "number")
             }

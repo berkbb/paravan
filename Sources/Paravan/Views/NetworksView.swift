@@ -38,7 +38,7 @@ struct NetworksView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Button(settings.t(.networksForgetSelected, selection.count), role: .destructive) { forget(selection) }
+                Button(selection.isEmpty ? settings.t(.networkForget) : settings.t(.networksForgetSelected, selection.count), role: .destructive) { forget(selection) }
                     .disabled(selection.isEmpty)
             }
             .controlSize(.small)

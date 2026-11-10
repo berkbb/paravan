@@ -1274,7 +1274,7 @@
 "folderNone" = "Fără grup";
 "folderNewWithSelection" = "Grup nou cu selecția…";
 "scopeFolderDescription" = "Regulile pe care le-ați pus în acest grup. Gruparea nu schimbă modul în care se potrivesc regulile; caseta activează sau dezactivează toate regulile din grup.";
-"ruleAsk" = "Întreabă";
+"ruleAsk" = "întreabă";
 "editorAskNote" = "Conexiunile potrivite sunt tratate ca și cum nicio regulă nu s-ar aplica: în modul de alertă sunteți întrebat, în modurile silențioase decide modul. Folosiți-o pentru a anula o regulă mai largă de permitere sau refuz pentru o țintă mai restrânsă.";
 "lifetimeUntilLogout" = "Până la deconectare";
 "ccRulesAndProfiles" = "Reguli și profiluri";
