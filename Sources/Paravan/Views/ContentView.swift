@@ -70,6 +70,13 @@ struct ContentView: View {
         .sheet(item: $model.editingRule) { rule in RuleEditorSheet(rule: rule) }
         .sheet(isPresented: $model.presentBlocklistSheet) { BlocklistSheet() }
         .sheet(isPresented: $model.presentRestoreChooser) { RestoreChooserSheet() }
+        .sheet(item: $model.profileEditor) { request in
+            ProfileEditorSheet(
+                profile: request.profile,
+                networks: Set(model.profileSwitching.assignments.filter { $0.profileID == request.profile.id }.map(\.id)),
+                isNew: request.isNew
+            )
+        }
         .alert(settings.t(.folderNew), isPresented: Binding(get: { model.newFolderRuleIDs != nil }, set: { if !$0 { model.newFolderRuleIDs = nil } })) {
             TextField(settings.t(.profileNameField), text: $selectionFolderName)
             Button(settings.t(.buttonAdd)) {

@@ -367,6 +367,9 @@ final class AppSettings {
         static let monitorTreeView = "monitorTreeView"
         static let ccDeniedCollapsed = "ccDeniedCollapsed"
         static let alertCorner = "alertCorner"
+        static let lockAllowsProfileSwitching = "lockAllowsProfileSwitching"
+        static let lockCoversSettings = "lockCoversSettings"
+        static let lockCoversCommandLine = "lockCoversCommandLine"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
         static let geoCityLastChecked = "geoCityLastChecked"
         static let monitorHiddenProcesses = "monitorHiddenProcesses"
@@ -407,7 +410,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -534,6 +537,12 @@ final class AppSettings {
     var ccDeniedCollapsed: Bool { didSet { defaults.set(ccDeniedCollapsed, forKey: Key.ccDeniedCollapsed) } }
     /// Küçültülmüş uyarının ekran köşesi.
     var alertCorner: ScreenCorner { didSet { defaults.set(alertCorner.rawValue, forKey: Key.alertCorner) } }
+    /// Kilitliyken profil elle değiştirilebilir mi?
+    var lockAllowsProfileSwitching: Bool { didSet { defaults.set(lockAllowsProfileSwitching, forKey: Key.lockAllowsProfileSwitching) } }
+    /// Kilit ayarları da kapsar mı (kapalıysa ayarlar kilitliyken de değişir; Güvenlik bölmesi her zaman korunur)?
+    var lockCoversSettings: Bool { didSet { defaults.set(lockCoversSettings, forKey: Key.lockCoversSettings) } }
+    /// Kilitliyken `paravan-cli` yazamasın mı?
+    var lockCoversCommandLine: Bool { didSet { defaults.set(lockCoversCommandLine, forKey: Key.lockCoversCommandLine) } }
     /// Bu kullanıcının bağlantıları başka kullanıcıların Paravan'ına gönderilmez (uzantı süzer).
     var privacyHideFromOtherUsers: Bool { didSet { defaults.set(privacyHideFromOtherUsers, forKey: Key.privacyHideFromOtherUsers) } }
     var geoCityLastChecked: Date? { didSet { defaults.set(geoCityLastChecked, forKey: Key.geoCityLastChecked) } }
@@ -660,6 +669,9 @@ final class AppSettings {
         monitorTreeView = defaults.object(forKey: Key.monitorTreeView) as? Bool ?? false
         ccDeniedCollapsed = defaults.object(forKey: Key.ccDeniedCollapsed) as? Bool ?? false
         alertCorner = ScreenCorner(rawValue: defaults.string(forKey: Key.alertCorner) ?? "") ?? .topRight
+        lockAllowsProfileSwitching = defaults.object(forKey: Key.lockAllowsProfileSwitching) as? Bool ?? false
+        lockCoversSettings = defaults.object(forKey: Key.lockCoversSettings) as? Bool ?? true
+        lockCoversCommandLine = defaults.object(forKey: Key.lockCoversCommandLine) as? Bool ?? true
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
         geoCityLastChecked = defaults.object(forKey: Key.geoCityLastChecked) as? Date
         if let data = defaults.data(forKey: Key.monitorHiddenProcesses), let decoded = try? JSONDecoder().decode([HiddenProcess].self, from: data) {
@@ -766,6 +778,9 @@ final class AppSettings {
         monitorTreeView = false
         ccDeniedCollapsed = false
         alertCorner = .topRight
+        lockAllowsProfileSwitching = false
+        lockCoversSettings = true
+        lockCoversCommandLine = true
         privacyHideFromOtherUsers = false
         geoCityLastChecked = nil
         monitorHiddenProcesses = []

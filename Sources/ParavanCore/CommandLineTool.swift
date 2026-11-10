@@ -16,6 +16,14 @@ public struct CommandLineTool {
     public var isAppRunning: () -> Bool
     /// Uygulama sürümü (`--version`).
     public var version: String = "?"
+    /// Düzenleme kilidi komut satırını da kapsıyor ve kilitli mi? Öyleyse yazan komutlar reddedilir.
+    public var writesLocked: () -> Bool = { false }
+    /// Tercih alanı (`list-preferences`, `read-preference`, `write-preference`); nil ise desteklenmez.
+    public var preferences: Preferences?
+    /// İndirme (`update-rule-groups`); nil ise desteklenmez.
+    public var fetch: ((URL) -> Data?)?
+    /// Şifreli trafik geçmişi (`log-traffic`); nil ise desteklenmez.
+    public var history: (() -> HistorySnapshot?)?
 
     public init(
         store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
@@ -72,6 +80,11 @@ public struct CommandLineTool {
             return listUsers(in: URL(fileURLWithPath: rest[0]))
         case "restore":
             return restore(rest)
+        case "list-preferences": return listPreferences()
+        case "read-preference": return readPreference(rest)
+        case "write-preference": return writePreference(rest)
+        case "update-rule-groups": return updateRuleGroups()
+        case "log-traffic": return logTraffic(rest)
         case "export":
             guard rest.count == 1 else {
                 output(t(.cliUsage))
@@ -84,6 +97,9 @@ public struct CommandLineTool {
             return ExitCode.usage
         }
     }
+
+    func loadDocumentForTool() -> RuleDocument? { loadDocument() }
+    func writeDocument(_ document: RuleDocument) -> Int32 { write(document) }
 
     private func loadDocument() -> RuleDocument? {
         guard let document = store.load() else {
@@ -235,6 +251,10 @@ public struct CommandLineTool {
             return ExitCode.noInput
         }
         document.rules = Self.mapUsers(document.rules, mapping)
+        guard !writesLocked() else {
+            output(t(.cliLocked))
+            return ExitCode.failure
+        }
         do {
             if let current = store.load() { try backups.write(current, prefix: "before-restore") }
             try store.save(document)
@@ -302,6 +322,10 @@ public struct CommandLineTool {
 
     /// Belgeyi yazar (Paravan kapalıyken; önce yedek).
     private func write(_ document: RuleDocument) -> Int32 {
+        guard !writesLocked() else {
+            output(t(.cliLocked))
+            return ExitCode.failure
+        }
         guard !isAppRunning() else {
             output(t(.cliQuitAppFirst))
             return ExitCode.failure

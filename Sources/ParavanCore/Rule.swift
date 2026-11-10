@@ -24,12 +24,16 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     public var codeHash: String?
     /// Görülen süreçteki kimlik sorununun türü (uyarıda ve imza listesinde açıklanır). Kural kimliklerinde nil.
     public var signatureProblem: SignatureProblem?
+    /// İmzasız programın yürütülebilir dosyasının SHA-256 özeti (onaltılık). Kuralda varsa imzasız program yalnızca
+    /// aynı dosyaya uyar (yerine konan ya da değiştirilen dosya uymaz). Eski kurallarda yok.
+    public var fileHash: String?
 
     public init(
         path: String, bundleIdentifier: String? = nil, signingIdentifier: String? = nil, teamIdentifier: String? = nil,
         displayName: String? = nil, isAppleSystem: Bool = false, hasSignatureIssue: Bool? = nil, codeHash: String? = nil,
-        signatureProblem: SignatureProblem? = nil
+        signatureProblem: SignatureProblem? = nil, fileHash: String? = nil
     ) {
+        self.fileHash = fileHash
         self.signatureProblem = signatureProblem
         self.path = path
         self.bundleIdentifier = bundleIdentifier
@@ -45,6 +49,14 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
     public static let anyProcess = ProcessIdentity(path: "", displayName: "")
     /// Apple'ın tüm macOS bileşenlerine uyan kimlik.
     public static let anyAppleProcess = ProcessIdentity(path: "", displayName: "macOS", isAppleSystem: true)
+
+    /// Kullanıcıya gösterilen kod kimliği: "TAKIM/tanımlayıcı", takımsızsa tanımlayıcı, imzasızsa SHA-256 özeti; yoksa nil.
+    public var codeID: String? {
+        if let signingIdentifier, !signingIdentifier.isEmpty {
+            return teamIdentifier.map { $0 + "/" + signingIdentifier } ?? signingIdentifier
+        }
+        return fileHash.map { "sha256:" + $0 }
+    }
 
     /// Takımsız, Apple dışı imza (ad-hoc ya da kendinden imzalı).
     public var isAdHocSigned: Bool { !(signingIdentifier ?? "").isEmpty && teamIdentifier == nil && !isAppleSystem }
@@ -100,6 +112,10 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
                 if let hash = codeHash, !hash.isEmpty { return other.codeHash == hash }
             }
             return true
+        }
+        // İmzasız kural dosya özetine bağlıysa yalnızca aynı dosya uyar (özeti bilinmeyen süreç de uymaz).
+        if let hash = fileHash, !hash.isEmpty, other.signingIdentifier == nil || other.signingIdentifier?.isEmpty == true {
+            guard other.fileHash == hash else { return false }
         }
         if let mine = bundleIdentifier, !mine.isEmpty, let theirs = other.bundleIdentifier, !theirs.isEmpty {
             return mine == theirs

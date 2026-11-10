@@ -73,6 +73,8 @@ final class AppModel {
     var presentRestoreChooser = false
     /// Bu oturumda uyarılar küçük açılsın mı (uyarının menüsünden)?
     var alertsMinimizedForSession = false
+    /// Açık profil düzenleyicisi (Dosya › Yeni Profil…).
+    var profileEditor: ProfileEditorRequest?
     @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
     @ObservationIgnored var rateOverCount = 0
     @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []
@@ -270,7 +272,12 @@ final class AppModel {
         schedulePruning()
         scheduleBlocklistUpdates()
         backupIfDue()
-        if !settings.setupCompleted {
+        if !settings.setupCompleted, managed.skipsSetup {
+            // Kuruluş sihirbazı atlattı: ayarlar profilden gelir.
+            settings.setupCompleted = true
+            log.info(.app, "Setup wizard skipped by the configuration profile")
+            if !settings.updateConsentAsked { presentUpdateConsent() }
+        } else if !settings.setupCompleted {
             // İlk açılış: önce sihirbaz; güncelleme izni sihirbaz bitince sorulur.
             showSetupWizard = true
         } else if !settings.updateConsentAsked {

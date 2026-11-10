@@ -961,6 +961,33 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.folders.first?.notes == "Work apps")
     }
 
+    @Test func networksFilterAndProfileEditor() throws {
+        let (model, defaults, folder) = try makeFeatureModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let wifi = NetworkAssignment(id: "wifi:Home", displayName: "Home", profileID: nil)
+        let wired = NetworkAssignment(id: "router:aa", displayName: "Office LAN", profileID: nil, keepsCurrentProfile: true)
+        model.profileSwitching.assignments = [wifi, wired]
+        #expect(NetworkFilter.apply([wifi, wired], search: "", kind: .wifi, action: .all).map(\.id) == ["wifi:Home"])
+        #expect(NetworkFilter.apply([wifi, wired], search: "office", kind: .all, action: .all).map(\.id) == ["router:aa"])
+        #expect(NetworkFilter.apply([wifi, wired], search: "", kind: .all, action: .keep).map(\.id) == ["router:aa"])
+        let profile = Profile(name: " Home ", systemImage: "house", operationMode: .silentAllow)
+        model.saveProfile(profile, networks: ["wifi:Home"])
+        #expect(model.profiles.first?.name == "Home" && model.profiles.first?.systemImage == "house")
+        #expect(model.profileSwitching.assignments.first { $0.id == "wifi:Home" }?.profileID == profile.id)
+        // Ağ seçimden çıkarılınca profilsiz kalır.
+        model.saveProfile(model.profiles[0], networks: [])
+        #expect(model.profileSwitching.assignments.first { $0.id == "wifi:Home" }?.profileID == nil)
+        // Kilitliyken profil geçişine izin verilebilir.
+        model.settings.lockAllowsProfileSwitching = true
+        model.lockEditing()
+        model.activateProfile(profile.id)
+        #expect(model.activeProfileID == profile.id)
+        #expect(ManagedConfiguration(forcedKeys: [ManagedConfiguration.skipSetup], ruleGroupURLs: [], skipsSetup: true).skipsSetup)
+    }
+
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {

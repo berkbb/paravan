@@ -497,7 +497,7 @@ struct ConnectionAlertView: View {
             VStack(alignment: .leading, spacing: 4) {
                 row(settings.t(.inspectorPath), flow.process.path)
                 if let bundle = flow.process.bundleIdentifier { row(settings.t(.inspectorBundleID), bundle) }
-                if let signing = flow.process.signingIdentifier { row(settings.t(.inspectorCodeID), signing) }
+                if let codeID = flow.process.codeID { row(settings.t(.inspectorCodeID), codeID) }
                 row(settings.t(.inspectorPID), String(flow.pid))
                 if let parent = model.parentProcessText(pid: flow.pid) { row(settings.t(.inspectorParent), parent) }
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }

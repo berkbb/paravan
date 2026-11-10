@@ -180,6 +180,10 @@ struct AppCommands: Commands {
                 openWindow(id: WindowID.main)
                 model.presentBlocklistSheet = true
             }
+            Button(settings.t(.menuNewProfile)) {
+                openWindow(id: WindowID.main)
+                model.beginEditingProfile(nil)
+            }
             Divider()
             Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
             Button(settings.t(.menuRestoreBackup)) { model.presentRestoreChooser = true }

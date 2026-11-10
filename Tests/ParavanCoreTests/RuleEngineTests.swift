@@ -291,6 +291,23 @@ import Testing
         #expect(ScreenCorner.nearest(to: CGRect(x: 700, y: 50, width: 200, height: 60), in: screen) == .bottomRight)
     }
 
+    @Test func unsignedRulesBindToFileHashAndShowCodeID() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-hash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("binary".utf8).write(to: file)
+        let hash = try #require(FileDigest.sha256(path: file.path))
+        #expect(hash.count == 64 && FileDigest.sha256(path: file.path) == hash)
+        let rule = ProcessIdentity(path: file.path, fileHash: hash)
+        #expect(rule.matches(ProcessIdentity(path: file.path, fileHash: hash)))
+        #expect(!rule.matches(ProcessIdentity(path: file.path, fileHash: String(repeating: "0", count: 64))))
+        #expect(!rule.matches(ProcessIdentity(path: file.path)))
+        // Özeti olmayan eski kurallar yolla eşleşir.
+        #expect(ProcessIdentity(path: file.path).matches(ProcessIdentity(path: file.path, fileHash: hash)))
+        #expect(rule.codeID == "sha256:" + hash)
+        #expect(identity("X", signing: "com.x", team: "TEAM").codeID == "TEAM/com.x")
+        #expect(Rule(process: rule, action: .allow).process.fileHash == hash)
+    }
+
     @Test func portListsParseMatchAndRoundTrip() throws {
         let spec = try #require(PortSpec.parse("20-30, 80,443 25"))
         #expect(spec.text == "20-30, 80, 443")

@@ -148,7 +148,8 @@ public enum CodeSignature {
             // İmza bilgisi okunabildiyse ama geçersizse (imzasız dahil) sorunlu; okunamadıysa (süreç bitti) bilinmez.
             hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform },
             codeHash: info?.isAdHoc == true ? info?.codeHash : nil,
-            signatureProblem: info?.problem ?? Self.missingInfoProblem(path: path, infoMissing: info == nil)
+            signatureProblem: info?.problem ?? Self.missingInfoProblem(path: path, infoMissing: info == nil),
+            fileHash: info?.isValid == true ? nil : FileDigest.sha256(path: path)
         )
     }
 

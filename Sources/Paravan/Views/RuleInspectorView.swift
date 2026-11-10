@@ -95,7 +95,7 @@ struct RuleInspectorView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     detailRow(settings.t(.inspectorPath), rule.process.path)
                     if let bundle = rule.process.bundleIdentifier { detailRow(settings.t(.inspectorBundleID), bundle) }
-                    if let signing = rule.process.signingIdentifier { detailRow(settings.t(.inspectorCodeID), signing) }
+                    if let codeID = rule.process.codeID { detailRow(settings.t(.inspectorCodeID), codeID) }
                     if let team = rule.process.teamIdentifier { detailRow(settings.t(.inspectorTeam), team) }
                     if rule.process.signingIdentifier == nil {
                         Label(settings.t(.inspectorPathOnlyWarning), systemImage: "exclamationmark.triangle.fill")

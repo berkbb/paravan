@@ -105,6 +105,7 @@ struct SidebarView: View {
                     }
                     .tag(SidebarSection.profile(profile.id))
                     .contextMenu {
+                        Button(settings.t(.profileEdit)) { model.beginEditingProfile(profile) }
                         Button(settings.t(.profileRename)) {
                             renameText = profile.name
                             renamingProfile = profile

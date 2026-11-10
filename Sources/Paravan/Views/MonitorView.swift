@@ -470,7 +470,7 @@ struct MonitorSummaryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 row(settings.t(.inspectorPath), record.process.path)
                 if let bundle = record.process.bundleIdentifier { row(settings.t(.inspectorBundleID), bundle) }
-                if let signing = record.process.signingIdentifier { row(settings.t(.inspectorCodeID), signing) }
+                if let codeID = record.process.codeID { row(settings.t(.inspectorCodeID), codeID) }
                 if let team = record.process.teamIdentifier { row(settings.t(.inspectorTeam), team) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

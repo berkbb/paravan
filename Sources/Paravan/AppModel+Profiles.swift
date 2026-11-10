@@ -50,8 +50,8 @@ extension AppModel {
     }
 
     func activateProfile(_ id: UUID?, automatic: Bool = false) {
-        // Elle geçiş kilitliyken yapılamaz; ağa göre kendiliğinden geçiş sürer.
-        if !automatic, !requireEditing() { return }
+        // Elle geçiş kilitliyken yapılamaz (ayar izin vermedikçe); ağa göre kendiliğinden geçiş sürer.
+        if !automatic, !(settings.lockAllowsProfileSwitching && !canEdit), !requireEditing() { return }
         guard activeProfileID != id else { return }
         activeProfileID = id
         // Profilin kendi çalışma kipi varsa ona geçilir.
@@ -158,4 +158,45 @@ extension AppModel {
         profileSwitching.assignments[index].displayName = trimmed
         documentChanged()
     }
+}
+
+extension AppModel {
+    /// Profil düzenleyicisinin sonucu: profil eklenir ya da güncellenir; seçilen ağlar bu profile, seçimden çıkarılan
+    /// ağlar profilsize atanır.
+    func saveProfile(_ profile: Profile, networks: Set<String>) {
+        guard requireEditing() else { return }
+        var profile = profile
+        profile.name = profile.name.trimmingCharacters(in: .whitespaces)
+        guard !profile.name.isEmpty else { return }
+        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[index] = profile
+            if activeProfileID == profile.id, let mode = profile.operationMode { setOperationMode(mode) }
+        } else {
+            profiles.append(profile)
+            selectedSection = .profile(profile.id)
+        }
+        for index in profileSwitching.assignments.indices {
+            let id = profileSwitching.assignments[index].id
+            if networks.contains(id) {
+                profileSwitching.assignments[index].profileID = profile.id
+                profileSwitching.assignments[index].keepsCurrentProfile = nil
+            } else if profileSwitching.assignments[index].profileID == profile.id {
+                profileSwitching.assignments[index].profileID = nil
+            }
+        }
+        documentChanged()
+    }
+
+    func beginEditingProfile(_ profile: Profile?) {
+        guard requireEditing() else { return }
+        let target = profile ?? Profile(name: "")
+        profileEditor = ProfileEditorRequest(profile: target, isNew: profile == nil)
+    }
+}
+
+/// Açık profil düzenleyicisi.
+struct ProfileEditorRequest: Identifiable {
+    var id: UUID { profile.id }
+    let profile: Profile
+    let isNew: Bool
 }

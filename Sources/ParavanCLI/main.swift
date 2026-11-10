@@ -40,4 +40,42 @@ let tool = CommandLineTool(
 )
 var configured = tool
 configured.version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "?"
+configured.writesLocked = {
+    func flag(_ key: String, _ fallback: Bool) -> Bool {
+        (CFPreferencesCopyAppValue(key as CFString, ParavanIPC.appBundleIdentifier as CFString) as? Bool) ?? fallback
+    }
+    // Kilit açıkken bile işaret dosyası varsa (yönetici korumalı kilit) yazma reddedilir.
+    let locked = flag("securityLockEditing", false) || EditingLockMarker().isPresent
+    return locked && flag("lockCoversCommandLine", true)
+}
+let domain = ParavanIPC.appBundleIdentifier as CFString
+configured.preferences = CommandLineTool.Preferences(
+    all: {
+        let keys = (CFPreferencesCopyKeyList(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]) ?? []
+        var values: [String: Any] = [:]
+        for key in keys { if let value = CFPreferencesCopyAppValue(key as CFString, domain) { values[key] = value } }
+        return values
+    },
+    write: { key, value in
+        CFPreferencesSetAppValue(key as CFString, value as CFPropertyList, domain)
+        return CFPreferencesAppSynchronize(domain)
+    }
+)
+configured.fetch = { url in
+    // Kullanıcının açıkça istediği tek seferlik indirme (engel listeleri); en çok 64 MB, 60 saniye.
+    let semaphore = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var result: Data?
+    var request = URLRequest(url: url, timeoutInterval: 60)
+    request.setValue("text/plain, application/json", forHTTPHeaderField: "Accept")
+    URLSession.shared.dataTask(with: request) { data, response, _ in
+        if let data, ((response as? HTTPURLResponse)?.statusCode ?? 0) / 100 == 2, data.count < 64 << 20 { result = data }
+        semaphore.signal()
+    }.resume()
+    semaphore.wait()
+    return result
+}
+configured.history = {
+    let store = HistoryStore(fileURL: RuleStore.defaultDirectory.appendingPathComponent("history.paravanhistory"), keyProvider: KeychainHistoryKeyProvider())
+    return try? store.load()
+}
 exit(configured.run(arguments))

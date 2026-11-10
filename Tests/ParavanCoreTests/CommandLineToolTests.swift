@@ -18,6 +18,41 @@ import Testing
         )
     }
 
+    @Test func preferencesRuleGroupsTrafficLogAndLock() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-cli-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let output = Output()
+        var cli = tool(folder: folder, output: output)
+        // Desteklenmeyen ortam: kapanış kodu başarısız.
+        #expect(cli.run(["list-preferences"]) == CommandLineTool.ExitCode.failure)
+        nonisolated(unsafe) var prefs: [String: Any] = ["language": "tr", "alertMinimized": false]
+        cli.preferences = CommandLineTool.Preferences(all: { prefs }, write: { key, value in prefs[key] = value; return true })
+        output.lines = []
+        #expect(cli.run(["list-preferences"]) == 0)
+        #expect(output.lines == ["alertMinimized = false", "language = tr"], "\(output.lines)")
+        #expect(cli.run(["read-preference", "language"]) == 0 && output.lines.last == "tr")
+        #expect(cli.run(["read-preference", "missing"]) == CommandLineTool.ExitCode.noInput)
+        #expect(cli.run(["write-preference", "monitorHistoryDays", "7"]) == 0 && prefs["monitorHistoryDays"] as? Int == 7)
+        // Kilit komut satırını kapsıyorsa yazma reddedilir.
+        cli.writesLocked = { true }
+        #expect(cli.run(["write-preference", "alertMinimized", "true"]) == CommandLineTool.ExitCode.failure && prefs["alertMinimized"] as? Bool == false)
+        cli.writesLocked = { false }
+        // Kural grubu güncelleme: sahte indirme.
+        let list = Blocklist(name: "Ads", url: URL(string: "https://example.invalid/hosts")!, format: .domains)
+        try RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules")).save(RuleDocument(blocklists: [list]))
+        cli.fetch = { _ in Data("ads.example\ntrack.example\n".utf8) }
+        #expect(cli.run(["update-rule-groups"]) == 0)
+        let saved = try #require(RuleStore(fileURL: folder.appendingPathComponent("rules.paravanrules")).load())
+        #expect(saved.rules.filter { $0.groupID == list.id }.count == 2 && saved.blocklists.first?.entryCount == 2)
+        // Trafik günlüğü CSV.
+        let record = ConnectionRecord(flow: FlowDescriptor(process: identity("Mail"), pid: 1, direction: .outgoing, ipProtocol: .tcp, remoteHost: "mail.example", remoteAddress: "203.0.113.5", remotePort: 993), outcome: .allowed)
+        cli.history = { HistorySnapshot(records: [record], samples: []) }
+        output.lines = []
+        #expect(cli.run(["log-traffic"]) == 0 && output.lines.joined().contains("mail.example"))
+        #expect(cli.run(["log-traffic", "--since", "2999-01-01"]) == 0 && !output.lines.last!.contains("mail.example"))
+        #expect(cli.run(["log-traffic", "--since"]) == CommandLineTool.ExitCode.usage)
+    }
+
     @Test func checksListsBacksUpAndExports() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-cli-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

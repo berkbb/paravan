@@ -106,7 +106,7 @@ struct SettingsView: View {
         .accessibilityIdentifier("paravan.settings")
     }
 
-    private var isLocked: Bool { !model.canEdit && category != .security }
+    private var isLocked: Bool { !model.canEdit && settings.lockCoversSettings && category != .security }
 }
 
 /// Bölme sarmalayıcısı: simgeli başlık kartı ve altında gruplu form.
@@ -636,6 +636,10 @@ private struct SecuritySettingsView: View {
                             Button(settings.t(.securityUnlockUntilQuit)) { Task { await model.unlockEditing(untilQuit: true) } }
                         }
                     }
+                    // Kilidin kapsamı: yalnızca kilit açıkken değiştirilebilir.
+                    Toggle(settings.t(.lockAllowsProfiles), isOn: $settings.lockAllowsProfileSwitching).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockAllowsProfileSwitching))
+                    Toggle(settings.t(.lockCoversSettingsLabel), isOn: $settings.lockCoversSettings).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversSettings))
+                    Toggle(settings.t(.lockCoversCLI), isOn: $settings.lockCoversCommandLine).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversCommandLine))
                 } header: {
                     Text(settings.t(.settingsEditingSection))
                 }

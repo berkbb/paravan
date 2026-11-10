@@ -216,6 +216,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case cliPreferenceFailed, cliDownloadFailed, cliDownloadFailedFor, cliNoHistory, cliUnsupported
+    case lockAllowsProfiles, lockCoversSettingsLabel, lockCoversCLI, cliLocked
+    case networksSearch, networksKind, networksKindAll, networksKindWiFi, networksKindWired, networksAction, networksActionAll, networksActionProfile, networksForgetSelected, networksIdentifier, networksLastSeenLabel, profileIcon, profileEdit, menuNewProfile
     case alertKeepMinimized
     case alertNoteSection
     case suggestionsGroupBy, suggestionsByProcess, suggestionsByDomain, suggestionsProcessCount
