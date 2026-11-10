@@ -161,3 +161,50 @@ import Testing
         #expect(!SearchQuery("foobar.com").matches(["host": ["foo.bar.com"]]))
     }
 }
+
+@Suite struct RuleIndexTests {
+    /// Rastgele kurallar ve akışlarla: dizinli değerlendirme doğrusal taramayla birebir aynı kararı (ve kuralı) verir.
+    @Test func indexedEvaluationMatchesLinearScan() {
+        var generator = SystemRandomNumberGenerator()
+        let apps = (0..<4).map { identity("App\($0)", signing: "test.app\($0)", team: "T") }
+        let names = ["example.com", "www.example.com", "cdn.example.com", "ads.tracker.net", "tracker.net", "foo.org", "a.b.foo.org"]
+        let addresses = ["93.184.216.34", "10.0.0.5", "203.0.113.9"]
+        for _ in 0..<40 {
+            var rules: [Rule] = []
+            for _ in 0..<Int.random(in: 5...40, using: &generator) {
+                let remote: RemoteSpec
+                switch Int.random(in: 0..<6, using: &generator) {
+                case 0: remote = .domain(names.randomElement(using: &generator)!)
+                case 1: remote = .host(names.randomElement(using: &generator)!)
+                case 2: remote = .address(addresses.randomElement(using: &generator)!)
+                case 3: remote = .addressRange("10.0.0.0/8")
+                case 4: remote = .localNetwork
+                default: remote = .any
+                }
+                let process = Bool.random(using: &generator) ? ProcessIdentity.anyProcess : apps.randomElement(using: &generator)!
+                rules.append(Rule(process: process, action: Bool.random(using: &generator) ? .allow : .deny, ports: Bool.random(using: &generator) ? .any : .single(443),
+                                  remote: remote, isPriority: Int.random(in: 0..<8, using: &generator) == 0))
+            }
+            let index = RuleIndex(rules)
+            let engine = RuleEngine()
+            for _ in 0..<30 {
+                let host: String? = Bool.random(using: &generator) ? names.randomElement(using: &generator)! : nil
+                let probe = flow(apps.randomElement(using: &generator)!, host: host, address: addresses.randomElement(using: &generator)!,
+                                 port: Bool.random(using: &generator) ? 443 : 80)
+                #expect(engine.evaluate(probe, index: index) == engine.evaluate(probe, rules: rules))
+            }
+        }
+    }
+
+    @Test func largeBlocklistIsFast() {
+        let rules = (0..<200_000).map { Rule(process: .anyProcess, action: .deny, remote: .domain("ads\($0).example")) }
+        let index = RuleIndex(rules)
+        let engine = RuleEngine()
+        let start = Date()
+        for i in 0..<1_000 {
+            _ = engine.evaluate(flow(identity("Browser"), host: "www.ads\(i * 7).example", address: "93.184.216.34"), index: index)
+        }
+        #expect(Date().timeIntervalSince(start) < 1.0)
+        #expect(engine.evaluate(flow(identity("Browser"), host: "x.ads42.example", address: "1.1.1.1"), index: index).isAllowed == false)
+    }
+}

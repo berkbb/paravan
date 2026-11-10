@@ -257,3 +257,52 @@ public struct RuleTemplate: Hashable, Sendable {
         )
     }
 }
+
+/// Kuralların ada göre dizini: alan adı ve ana makine kuralları karşı uç adına göre gruplanır, ötekiler her akışta
+/// denenir. Bir akış için yalnızca adının etiket son eklerine ve tam adına uyan kurallar aday olur; böylece on binlerce
+/// girdili engel listeleri her bağlantıda baştan sona taranmaz. Adaylar özgün sırasıyla değerlendirilir: sonuç doğrusal
+/// taramayla aynıdır (eşitlikte ilk kural kazanır).
+public struct RuleIndex: Sendable {
+    let general: [(offset: Int, rule: Rule)]
+    let domains: [String: [(offset: Int, rule: Rule)]]
+    let hosts: [String: [(offset: Int, rule: Rule)]]
+    public let count: Int
+
+    public init(_ rules: [Rule]) {
+        var general: [(Int, Rule)] = []
+        var domains: [String: [(Int, Rule)]] = [:]
+        var hosts: [String: [(Int, Rule)]] = [:]
+        for (offset, rule) in rules.enumerated() {
+            switch rule.remote {
+            case .domain(let name): domains[name.lowercased(), default: []].append((offset, rule))
+            case .host(let name): hosts[name.lowercased(), default: []].append((offset, rule))
+            default: general.append((offset, rule))
+            }
+        }
+        self.general = general
+        self.domains = domains
+        self.hosts = hosts
+        count = rules.count
+    }
+
+    /// Akışa uyabilecek kurallar, özgün sırasıyla.
+    func candidates(for flow: FlowDescriptor) -> [Rule] {
+        var found = general
+        if let host = flow.remoteHost?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")), !host.isEmpty {
+            if let exact = hosts[host] { found += exact }
+            var labels = host.split(separator: ".")
+            while !labels.isEmpty {
+                if let matches = domains[labels.joined(separator: ".")] { found += matches }
+                labels.removeFirst()
+            }
+        }
+        return found.sorted { $0.offset < $1.offset }.map(\.rule)
+    }
+}
+
+extension RuleEngine {
+    /// Dizinle değerlendirme: `evaluate(_:rules:)` ile aynı sonuç, büyük kural listelerinde çok daha hızlı.
+    public func evaluate(_ flow: FlowDescriptor, index: RuleIndex, activeProfile: UUID? = nil, now: Date = Date()) -> Verdict {
+        evaluate(flow, rules: index.candidates(for: flow), activeProfile: activeProfile, now: now)
+    }
+}

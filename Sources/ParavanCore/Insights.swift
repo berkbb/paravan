@@ -10,6 +10,15 @@ public enum Insights {
         outcome(of: shadowVerdict(for: record, rules: rules, engine: engine, activeProfile: activeProfile, now: now), mode: mode)
     }
 
+    /// Dizinli sürüm (büyük engel listelerinde).
+    public static func shadowOutcome(for record: ConnectionRecord, index: RuleIndex, engine: RuleEngine, mode: OperationMode, activeProfile: UUID?, now: Date = Date()) -> ConnectionRecord.Outcome {
+        outcome(of: engine.evaluate(flow(for: record), index: index, activeProfile: activeProfile, now: now), mode: mode)
+    }
+
+    public static func shadowVerdict(for record: ConnectionRecord, index: RuleIndex, engine: RuleEngine, activeProfile: UUID?, now: Date = Date()) -> Verdict {
+        engine.evaluate(flow(for: record), index: index, activeProfile: activeProfile, now: now)
+    }
+
     /// Kararın gölge sonucu: kural yoksa çalışma kipinin kararı.
     public static func outcome(of verdict: Verdict, mode: OperationMode) -> ConnectionRecord.Outcome {
         switch verdict {

@@ -24,7 +24,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     }
 
     struct State {
-        var configuration = FilterConfiguration()
+        /// Yapılandırma her değiştiğinde (kural eklenince, süresi dolanlar atılınca …) ada göre dizin yeniden kurulur.
+        var configuration = FilterConfiguration() { didSet { index = RuleIndex(configuration.rules) } }
+        var index = RuleIndex([])
         var engine = RuleEngine()
         var pending: [UUID: Pending] = [:]
         /// Zaman aşımı kullanıcı tarafından durdurulan bekleyen akışlar.
@@ -159,7 +161,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     /// Kuralları uygular; eşleşme yoksa kipe göre karar verir ya da uygulamaya sorar (akış bekletilir: `paused`).
     private func evaluate(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool, dataPhase: Bool) -> Outcome {
         let (verdict, config) = withState { state -> (Verdict, FilterConfiguration) in
-            (state.engine.evaluate(descriptor, rules: state.configuration.rules, activeProfile: state.configuration.activeProfileID), state.configuration)
+            (state.engine.evaluate(descriptor, index: state.index, activeProfile: state.configuration.activeProfileID), state.configuration)
         }
         var record = ConnectionRecord(flow: descriptor, outcome: .allowed)
         switch verdict {
@@ -406,7 +408,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     private func resolvePendingFlowsCoveredByRules() {
         let decisions = withState { state -> [(UUID, RuleAction, UUID)] in
             state.pending.values.compactMap { pending in
-                switch state.engine.evaluate(pending.descriptor, rules: state.configuration.rules, activeProfile: state.configuration.activeProfileID) {
+                switch state.engine.evaluate(pending.descriptor, index: state.index, activeProfile: state.configuration.activeProfileID) {
                 case .allow(let id?): (pending.descriptor.id, .allow, id)
                 case .deny(let id?): (pending.descriptor.id, .deny, id)
                 default: nil

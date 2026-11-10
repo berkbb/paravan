@@ -102,6 +102,14 @@ extension AppModel {
         }
     }
 
+    /// Kuralların ada göre dizini (kurallar değişince yeniden kurulur): büyük engel listelerinde hızlı değerlendirme.
+    var ruleIndex: RuleIndex {
+        if let cache = ruleIndexCache, cache.revision == rulesRevision { return cache.index }
+        let index = RuleIndex(rules)
+        ruleIndexCache = (rulesRevision, index)
+        return index
+    }
+
     var unapprovedCount: Int { ownRules.filter { !$0.isApproved }.count }
 
     /// Kullanıcının, fabrikanın ve kimlik denetiminin kuralları (engel listesi girdileri hariç).

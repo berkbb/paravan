@@ -190,7 +190,7 @@ extension AppModel {
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
         var table: [String: (count: Int, list: String)] = [:]
         for record in deniedRecords(since: now.addingTimeInterval(-Self.widgetWindow)) {
-            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), rules: rules, activeProfile: activeProfileID).ruleID
+            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), index: ruleIndex, activeProfile: activeProfileID).ruleID
             guard let ruleID, let group = blocklistRules[ruleID] else { continue }
             let key = record.domain.isEmpty ? record.remoteAddress : record.domain
             let current = table[key] ?? (0, group.flatMap { lists[$0] } ?? "")

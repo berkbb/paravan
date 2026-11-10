@@ -56,7 +56,7 @@ extension AppModel {
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
         for var record in update.records {
-            let verdict = Insights.shadowVerdict(for: record, rules: rules, engine: engine, activeProfile: activeProfileID)
+            let verdict = Insights.shadowVerdict(for: record, index: ruleIndex, engine: engine, activeProfile: activeProfileID)
             record.shadowOutcome = Insights.outcome(of: verdict, mode: settings.operationMode)
             connections.upsert(record)
             observeSignature(of: record.process, at: record.startedAt)
@@ -363,14 +363,15 @@ extension AppModel {
     /// izin verilmiş) kayıtlar artık bir kurala uyuyorsa onaylı sayılır.
     func refreshShadowOutcomes() {
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let lookup = ruleIndex
         var records = connections.records
         var changed = false
         for index in records.indices {
             if monitorMode == .sampling {
-                records[index].shadowOutcome = Insights.shadowOutcome(for: records[index], rules: rules, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
+                records[index].shadowOutcome = Insights.shadowOutcome(for: records[index], index: lookup, engine: engine, mode: settings.operationMode, activeProfile: activeProfileID)
                 changed = true
             } else if records[index].outcome == .allowed, !records[index].decidedByRule,
-                      let ruleID = Insights.shadowVerdict(for: records[index], rules: rules, engine: engine, activeProfile: activeProfileID).ruleID {
+                      let ruleID = Insights.shadowVerdict(for: records[index], index: lookup, engine: engine, activeProfile: activeProfileID).ruleID {
                 records[index].decidedByRule = true
                 records[index].ruleID = ruleID
                 changed = true

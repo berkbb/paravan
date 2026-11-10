@@ -128,7 +128,7 @@ extension AppModel {
         guard !blocklistRules.isEmpty else { return 0 }
         let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
         return deniedRecords(since: cutoff).reduce(0) { count, record in
-            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), rules: rules, activeProfile: activeProfileID).ruleID
+            let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), index: ruleIndex, activeProfile: activeProfileID).ruleID
             return count + (ruleID.map(blocklistRules.contains) == true ? 1 : 0)
         }
     }

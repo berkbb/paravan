@@ -65,6 +65,7 @@ final class AppModel {
     }
     @ObservationIgnored var rulesRevision = 0
     @ObservationIgnored var watchlistCache: (key: Int, list: Watchlist)?
+    @ObservationIgnored var ruleIndexCache: (revision: Int, index: RuleIndex)?
     @ObservationIgnored var watchNotifiedAt: [String: Date] = [:]
     @ObservationIgnored var rateOverCount = 0
     @ObservationIgnored var trafficSnapshots: [(date: Date, totals: [String: Int64])] = []
