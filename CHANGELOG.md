@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Faster launch, smaller footprint:** the city database keeps a 2 MB offset table and decodes a place only when an address lands on it (launch no longer spends seconds and tens of megabytes decoding 558 k places); the traffic history loads off the main thread, so a Keychain access prompt (after re-signing) no longer freezes the app; the one-second clock and the sampling loop use timer tolerance; the menu bar icon is redrawn only when its inputs change; the suggestions badge is cached for 10 seconds.
 - **Observation mode without helper processes:** open connections, their owners and per-connection byte and packet counters are read straight from the kernel socket list (`net.inet.tcp.pcblist_n` / `udp`); nothing is spawned any more. `lsof` and `nettop` remain only as a fallback when that list is unavailable or disagrees with `lsof` on the first sample. Traffic is attributed to the right connection instead of being split evenly across a process's connections. Total traffic and rates come from the interface counters every second.
 
 ### Added
