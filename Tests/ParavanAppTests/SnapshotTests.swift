@@ -114,6 +114,21 @@ import Testing
         settings.alertMinimized = false
 
         Self.save(env(AnyView(StatusMenuView())), size: NSSize(width: 340, height: 820), name: "10-control-center", to: out)
+        // Menü çubuğu simgesi 6 kat büyütülmüş (gözlem kipi açık: etkin simge).
+        model.monitorMode = .sampling
+        for (style, name) in [(StatusIconStyle.coloredBars, "16-icon-colored"), (.monochromeBars, "17-icon-mono")] {
+            if let image = StatusMenuLabel.render(state: model.statusIconState, style: style, showsMode: true, history: model.traffic, text: nil, colored: true, now: now) {
+                let scaled = NSImage(size: NSSize(width: image.size.width * 6, height: image.size.height * 6), flipped: false) { rect in
+                    NSColor(white: 0.15, alpha: 1).setFill()
+                    rect.fill()
+                    image.draw(in: rect)
+                    return true
+                }
+                if let tiff = scaled.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name + ".png"))
+                }
+            }
+        }
         Self.save(env(AnyView(NetworksView())), size: NSSize(width: 900, height: 420), name: "11-networks", to: out)
         Self.save(env(AnyView(ProfileEditorSheet(profile: model.profiles[0], networks: ["wifi:Home"], isNew: false))), size: NSSize(width: 460, height: 480), name: "12-profile-editor", to: out)
         Self.save(env(AnyView(RestoreChooserSheet())), size: NSSize(width: 460, height: 420), name: "13-restore", to: out)

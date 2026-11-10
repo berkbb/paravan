@@ -237,9 +237,9 @@ struct StatusMenuLabel: View {
     let model: AppModel
     let settings: AppSettings
 
-    /// Mini eğrinin penceresi ve kova sayısı: 60 saniye, saniyelik kovalar (her saniye bir kova kayar).
+    /// Mini çubukların penceresi ve sayısı: 60 saniye, 15 çubuk (4 saniyelik kovalar; her saniye yeniden hizalanır).
     static let sparkWindow: TimeInterval = 60
-    static let sparkBuckets = 60
+    static let sparkBuckets = 15
 
     var body: some View {
         // Modelin saati burada okunur ki etiket her saniye yeniden çizilsin; simge böylece canlı kayar.
@@ -267,14 +267,15 @@ struct StatusMenuLabel: View {
     static let outboundColor = NSColor(srgbRed: 0.62, green: 0.38, blue: 0.98, alpha: 1)
     static let inboundColor = NSColor(srgbRed: 0.18, green: 0.78, blue: 0.76, alpha: 1)
 
-    /// Simge 18 pt yüksekliğinde çizilir: son 60 saniyenin aynalı mini eğrisi (üst gönderilen, alt alınan), yanında kip
-    /// noktası ve isteğe bağlı hızlar. Tek renkli biçimler şablon resimdir (menü çubuğunun rengini alır).
+    /// Simge 18 pt yüksekliğinde çizilir: son 60 saniyenin tabandan yükselen mini çubukları (renkli biçimde her çubuk
+    /// altta alınan turkuaz, üstte gönderilen mor), yanında kip noktası ve isteğe bağlı hızlar. Tek renkli biçimler
+    /// şablon resimdir (menü çubuğunun rengini alır).
     @MainActor static func render(state: StatusIconState, style: StatusIconStyle, showsMode: Bool, history: TrafficHistory, text: String?, colored: Bool, now: Date = Date()) -> NSImage? {
         let height: CGFloat = 18
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         let textSize = text.map { ($0 as NSString).size(withAttributes: [.font: font]) } ?? .zero
         let showsGlyph = style == .plain || state.inactive || state.recentlyBlocked
-        let sparkWidth: CGFloat = showsGlyph ? 0 : 26
+        let sparkWidth: CGFloat = showsGlyph ? 0 : 30
         let glyphWidth: CGFloat = showsGlyph ? 16 : 0
         let modeWidth: CGFloat = showsMode && !showsGlyph ? 8 : 0
         var width = sparkWidth + glyphWidth + modeWidth + textSize.width
@@ -292,30 +293,34 @@ struct StatusMenuLabel: View {
                 x += glyphWidth + 4
             }
             if sparkWidth > 0 {
-                // Karekök ölçek: küçük trafik de görünür, tepeler simgeyi doldurmaz.
+                // Karekök ölçek: küçük trafik de görünür, tepeler simgeyi doldurmaz. Her kova tabandan yükselen bir
+                // çubuktur; boş kova soluk bir çentik bırakır (yuva hissi).
                 let buckets = history.buckets(count: sparkBuckets, window: sparkWindow, now: now)
-                let peak = max(1, buckets.map { max($0.bytesIn, $0.bytesOut) }.max() ?? 1)
-                func scaled(_ value: Int64) -> CGFloat { CGFloat((Double(value) / Double(peak)).squareRoot()) }
-                let mid = height / 2
-                let step = sparkWidth / CGFloat(buckets.count - 1)
-                func path(_ values: [CGFloat], sign: CGFloat) -> NSBezierPath {
-                    let shape = NSBezierPath()
-                    shape.move(to: NSPoint(x: x, y: mid))
-                    for (index, value) in values.enumerated() {
-                        shape.line(to: NSPoint(x: x + CGFloat(index) * step, y: mid + sign * max(value > 0 ? 1.2 : 0.6, value * (mid - 1.5))))
+                let peak = max(1, buckets.map { $0.bytesIn + $0.bytesOut }.max() ?? 1)
+                let step = sparkWidth / CGFloat(buckets.count)
+                let barWidth = max(1, step - 0.8)
+                let base: CGFloat = 2, top: CGFloat = height - 2
+                for (index, bucket) in buckets.enumerated() {
+                    let total = bucket.bytesIn + bucket.bytesOut
+                    let bx = x + CGFloat(index) * step + (step - barWidth) / 2
+                    guard total > 0 else {
+                        ink.withAlphaComponent(isTemplate ? 0.3 : 0.35).setFill()
+                        NSRect(x: bx, y: base, width: barWidth, height: 1).fill()
+                        continue
                     }
-                    shape.line(to: NSPoint(x: x + sparkWidth, y: mid))
-                    shape.close()
-                    return shape
+                    let barHeight = max(1.5, CGFloat((Double(total) / Double(peak)).squareRoot()) * (top - base))
+                    if isTemplate {
+                        ink.setFill()
+                        NSRect(x: bx, y: base, width: barWidth, height: barHeight).fill()
+                    } else {
+                        // Alınan altta, gönderilen üstte; aynı çubuğun iki parçası.
+                        let inHeight = barHeight * CGFloat(Double(bucket.bytesIn) / Double(total))
+                        inboundColor.setFill()
+                        NSRect(x: bx, y: base, width: barWidth, height: inHeight).fill()
+                        outboundColor.setFill()
+                        NSRect(x: bx, y: base + inHeight, width: barWidth, height: barHeight - inHeight).fill()
+                    }
                 }
-                let outs = buckets.map { scaled($0.bytesOut) }
-                let ins = buckets.map { scaled($0.bytesIn) }
-                (isTemplate ? ink : outboundColor).setFill()
-                path(outs, sign: 1).fill()
-                (isTemplate ? ink.withAlphaComponent(0.55) : inboundColor).setFill()
-                path(ins, sign: -1).fill()
-                ink.withAlphaComponent(isTemplate ? 0.35 : 0.5).setFill()
-                NSRect(x: x, y: mid - 0.5, width: sparkWidth, height: 1).fill()
                 x += sparkWidth + 4
             }
             if modeWidth > 0 {
