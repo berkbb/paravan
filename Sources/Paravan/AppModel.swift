@@ -111,7 +111,14 @@ final class AppModel {
     var profileSwitching = ProfileSwitching()
 
     // MARK: İzleyici
-    var connections = ConnectionLog()
+    /// Bağlantı günlüğü; her değişiklik `connectionsRevision`i artırır (görünüm önbellekleri buna bakar).
+    var connections = ConnectionLog() {
+        didSet { connectionsRevision &+= 1 }
+    }
+    @ObservationIgnored var connectionsRevision = 0
+    /// Bir çizim geçişinde `visibleConnections` dört beş kez okunur; aynı sürüm ve süzgeçlerle yeniden süzülmez.
+    @ObservationIgnored var visibleConnectionsCache: (key: String, value: [ConnectionRecord])?
+    @ObservationIgnored var summaryCache: (key: String, value: TrafficSummary)?
     var traffic = TrafficHistory()
     /// Dakikalık trafik geçmişi (30 gün): uzun aralıklı grafik bunu kullanır.
     var trafficMinutes = TrafficHistory(capacity: 30 * 24 * 60)

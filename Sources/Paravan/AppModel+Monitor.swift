@@ -221,8 +221,24 @@ extension AppModel {
     /// Zaman aralığı ve aramaya uyan kayıtlar (en yeni önce).
     var visibleConnections: [ConnectionRecord] { visibleConnections(applyingMapFilter: true) }
 
-    /// Harita kendi yerlerini çizerken harita süzgecini uygulamaz (öteki yerler de seçilebilsin).
+    /// Harita kendi yerlerini çizerken harita süzgecini uygulamaz (öteki yerler de seçilebilsin). Sonuç, bağlantılar ve
+    /// süzgeçler değişmedikçe önbellekten döner.
     func visibleConnections(applyingMapFilter: Bool) -> [ConnectionRecord] {
+        _ = connections.records.count // gözlem: bağlantılar değişince görünümler yeniden çizilir
+        let key = [
+            String(connectionsRevision), monitorSearchText, monitorFilters.map(\.rawValue).sorted().joined(separator: ","),
+            monitorSince.map { String($0.timeIntervalSinceReferenceDate) } ?? "", settings.monitorTimeRange.rawValue,
+            monitorChartRange.map { "\($0.lowerBound.timeIntervalSinceReferenceDate)-\($0.upperBound.timeIntervalSinceReferenceDate)" } ?? "",
+            String(monitorFavoritesOnly), String(monitorFlaggedOnly), String(settings.monitorShowNetworkExtensions), String(settings.monitorShowOtherUsers),
+            String(settings.monitorShowHidden), String(settings.monitorHiddenProcesses.count), applyingMapFilter ? mapFilterKeys.sorted().joined(separator: ",") : "-",
+        ].joined(separator: "|")
+        if let cache = visibleConnectionsCache, cache.key == key { return cache.value }
+        let value = filteredConnections(applyingMapFilter: applyingMapFilter)
+        visibleConnectionsCache = (key, value)
+        return value
+    }
+
+    private func filteredConnections(applyingMapFilter: Bool) -> [ConnectionRecord] {
         let query = SearchQuery(monitorSearchText)
         var filtered = ConnectionFilter.apply(monitorFilters, since: monitorSince, range: settings.monitorTimeRange, to: monitoredRecords.reversed())
         // Grafikte seçilen dilim: o dilimde etkin olan bağlantılar.
@@ -396,7 +412,12 @@ extension AppModel {
     }
 
     var summary: TrafficSummary {
-        TrafficSummary(records: monitoredRecords, range: settings.monitorTimeRange)
+        _ = connections.records.count
+        let key = "\(connectionsRevision)|\(settings.monitorTimeRange.rawValue)|\(settings.monitorShowHidden)|\(settings.monitorHiddenProcesses.count)"
+        if let cache = summaryCache, cache.key == key { return cache.value }
+        let value = TrafficSummary(records: monitoredRecords, range: settings.monitorTimeRange)
+        summaryCache = (key, value)
+        return value
     }
 
     var currentRates: (inbound: Double, outbound: Double) { traffic.rate() }
