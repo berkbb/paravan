@@ -40,25 +40,23 @@ struct MapMonitorView: View {
 
     var body: some View {
         let home = CLLocationCoordinate2D(latitude: model.homeCoordinate.latitude, longitude: model.homeCoordinate.longitude)
-        // Düğümler saniyede bir yeniden hesaplanır; ışık noktaları yalnızca açık bağlantı varken akar (12 kare/sn).
+        // Düğümler ve harita içeriği saniyede bir yeniden hesaplanır. Işık noktaları haritanın içinde değil, üstündeki
+        // bir Canvas'ta 12 kare/sn çizilir: harita (hatlar, işaretler, kümeler) her karede yeniden kurulmaz.
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             let nodes = nodes(now: tick.date)
-            let hasActive = nodes.contains(where: \.active)
-            TimelineView(.animation(minimumInterval: 1 / 12, paused: !hasActive)) { frame in
-                ZStack(alignment: .bottomLeading) {
-                    map(nodes: nodes, home: home, pulses: pulses(nodes: nodes, home: home, date: frame.date))
-                    legend(nodes: nodes)
-                }
-                .overlay(alignment: .topTrailing) {
-                    // Seçili yer: hangi uygulama oraya neyle bağlanıyor.
-                    if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
-                        MapRouteDetail(node: node) { selectedNode = nil }
-                            .padding(12)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
-                .animation(.spring(duration: 0.3), value: selectedNode)
+            ZStack(alignment: .bottomLeading) {
+                map(nodes: nodes, home: home)
+                legend(nodes: nodes)
             }
+            .overlay(alignment: .topTrailing) {
+                // Seçili yer: hangi uygulama oraya neyle bağlanıyor.
+                if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
+                    MapRouteDetail(node: node) { selectedNode = nil }
+                        .padding(12)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: selectedNode)
         }
         .overlay {
             if model.geoDatabase?.isEmpty ?? true {
@@ -112,8 +110,9 @@ struct MapMonitorView: View {
         withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
     }
 
-    private func map(nodes: [Node], home: CLLocationCoordinate2D, pulses: [Pulse]) -> some View {
+    private func map(nodes: [Node], home: CLLocationCoordinate2D) -> some View {
         let peak = max(1, nodes.map(\.bytes).max() ?? 1)
+        let hasActive = nodes.contains(where: \.active)
         return MapReader { proxy in
         Map(position: $position) {
             ForEach(nodes) { node in
@@ -150,18 +149,6 @@ struct MapMonitorView: View {
             if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {
                 marker(node, peak: peak)
             }
-            ForEach(pulses) { pulse in
-                Annotation(coordinate: pulse.coordinate) {
-                    Circle()
-                        .fill(pulse.incoming ? Theme.inbound : Theme.outbound)
-                        .frame(width: 7, height: 7)
-                        .shadow(color: (pulse.incoming ? Theme.inbound : Theme.outbound).opacity(0.9), radius: 4)
-                        .accessibilityHidden(true)
-                } label: {
-                    EmptyView()
-                }
-                .annotationTitles(.hidden)
-            }
             Annotation(settings.t(.mapMyLocation), coordinate: home) {
                 Image(systemName: "laptopcomputer")
                     .font(.system(size: 14, weight: .semibold))
@@ -173,6 +160,21 @@ struct MapMonitorView: View {
             }
         }
         .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
+        // Hat boyunca akan ışık noktaları: yalnızca açık bağlantı varken, haritanın üstünde hafif bir Canvas.
+        .overlay {
+            TimelineView(.animation(minimumInterval: 1 / 12, paused: !hasActive)) { frame in
+                Canvas { context, _ in
+                    for pulse in pulses(nodes: nodes, home: home, date: frame.date) {
+                        guard let point = proxy.convert(pulse.coordinate, to: .local) else { continue }
+                        let color = pulse.incoming ? Theme.inbound : Theme.outbound
+                        context.fill(Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)), with: .color(color.opacity(0.25)))
+                        context.fill(Path(ellipseIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)), with: .color(color))
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
         .mapControls {
             MapZoomStepper()
