@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Observation mode without helper processes:** open connections, their owners and per-connection byte and packet counters are read straight from the kernel socket list (`net.inet.tcp.pcblist_n` / `udp`); nothing is spawned any more. `lsof` and `nettop` remain only as a fallback when that list is unavailable or disagrees with `lsof` on the first sample. Traffic is attributed to the right connection instead of being split evenly across a process's connections. Total traffic and rates come from the interface counters every second.
+
 ### Added
 - **Alerts:** "Until Logout" lifetime (`L`; "Until Restart" now survives logout); explanation, details and note open one at a time (`I`, `D`, `C`, ⌘←/⌘→); a small alert snaps to the nearest screen corner and has a menu (review pending, stay small this session, open the monitor); paths of unsigned libraries for library-invalidated signatures.
 - **Rules:** Ask filter and more filters (macOS processes, any process, owner, destination kind, used, active), a search scope menu, separate Broadcast, Multicast and Bonjour destinations, row icons for covered rules, missing programs and unchecked identities, "No Identity Check" and "Identity Mismatch" sections, "Include covering rules", group notes, Option-drag to copy into a group, import into the selected group, blocklist counts and group options (add new rules off, never add allow rules), a restore chooser with all backups, suggestions grouped by domain.
