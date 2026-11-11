@@ -12,15 +12,22 @@ struct TrafficGraphView: View {
     var showsLabels = true
     /// Pencerenin bitişi (sayfalarken geçmişte bir an); nil ise şimdi.
     var end: Date?
+    /// Grafiğin dondurulduğu an (barındıran pencere görünmezken); nil ise canlı.
+    var frozenAt: Date?
     @Environment(AppSettings.self) private var settings
 
     static let outboundColor = Theme.outbound
     static let inboundColor = Theme.inbound
 
     var body: some View {
-        // Saniyede bir yeniden çizilir: pencere "şimdi"ye göre kaydığından örnek gelmese de eğri sola akar.
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            graph(now: end ?? context.date)
+        if let fixed = end ?? frozenAt {
+            // Sabit an: zaman çizelgesi kurulmaz, grafik bir kez çizilir.
+            graph(now: fixed)
+        } else {
+            // Saniyede bir yeniden çizilir: pencere "şimdi"ye göre kaydığından örnek gelmese de eğri sola akar.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                graph(now: context.date)
+            }
         }
     }
 
@@ -214,8 +221,17 @@ struct LiveRatePills: View {
     var width: CGFloat?
 
     var body: some View {
-        let rates = model.currentRates
-        let packets = showsPackets ? model.currentPacketRates : (inbound: 0, outbound: 0)
+        RatePills(rates: model.currentRates, packets: showsPackets ? model.currentPacketRates : (inbound: 0, outbound: 0), width: width)
+    }
+}
+
+/// Hız kutuları çifti (gönderilen, alınan); veriler dışarıdan verilir (dondurulmuş panel için).
+struct RatePills: View {
+    let rates: (inbound: Double, outbound: Double)
+    var packets: (inbound: Double, outbound: Double) = (0, 0)
+    var width: CGFloat?
+
+    var body: some View {
         // Sabit (ya da kabın tamamına yayılan) genişlik: metin "1 kB/sn"den "12 kB/sn"ye geçince kutu büyümez. Büyüseydi
         // AppKit her saniye pencerenin bütün barındırma ağacını yeniden yerleştirirdi (izleyicide ölçülen %10 işlemci).
         HStack(spacing: 6) {

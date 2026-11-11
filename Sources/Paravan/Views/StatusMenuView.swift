@@ -12,10 +12,36 @@ struct StatusMenuView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.dismiss) private var dismiss
     @State private var focus: ClosedRange<Date>?
+    /// Barındıran pencere ekranda mı (menü paneli açık ya da ayrılmış pencere görünür)?
+    @State private var visible = false
+    /// Pencere görünmezken gösterilen son veriler. SwiftUI kapalı paneli ve kapatılmış ama canlı tutulan ayrılmış
+    /// pencereyi de her saniye güncelliyor, her güncellemede pencere boyut sınırlarını (tam yerleşim) yeniden
+    /// hesaplıyordu; dondurulmuş veriler modelden okumadığından gizli pencere hiç güncellenmez.
+    @State private var frozen: AppModel.ControlCenterSnapshot?
     /// Ayrı pencerede (menüden ayrılmış) gösteriliyor mu?
     var detached = false
 
     var body: some View {
+        let data: AppModel.ControlCenterSnapshot = if !visible, let frozen { frozen } else { model.controlCenterSnapshot(focus: focus) }
+        content(data)
+            .padding(14)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !detached { detachHandle }
+            }
+            .frame(width: 340)
+            // Menü çubuğu penceresinin cam zemini arkadaki duvar kâğıdını fazla gösteriyordu: koyu, okunur bir zemin.
+            .background(.thickMaterial)
+            .background(WindowVisibilityProbe(visible: $visible))
+            .onChange(of: visible, initial: true) { _, visible in
+                frozen = visible ? nil : model.controlCenterSnapshot(focus: focus)
+            }
+            .onAppear {
+                // Menü çubuğu simgesine tıklanınca ayrılmış pencere kapanır: panel menüye geri takılır.
+                if !detached { dismissWindow(id: WindowID.controlCenter) }
+            }
+    }
+
+    private func content(_ data: AppModel.ControlCenterSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // Başlık: durum ve süzgeç anahtarı
             HStack(spacing: 10) {
@@ -57,28 +83,27 @@ struct StatusMenuView: View {
 
             // Trafik: aynalı alan grafiği
             VStack(spacing: 8) {
-                LiveRatePills(showsPackets: false)
-                FocusableTrafficGraph(focus: $focus)
+                RatePills(rates: data.rates)
+                FocusableTrafficGraph(history: data.history, frozenAt: visible ? nil : data.now, focus: $focus)
                     .frame(height: 110)
             }
             .padding(10)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
 
             // Sayaç kutuları (seçilebilir)
-            ControlCenterWidgets()
+            ControlCenterWidgets(data: data)
 
             // Son 5 dakikanın (ya da odak aralığının) en etkin süreçleri: menüden geçici ret, izleyici ve kurallar.
             Text(settings.t(focus == nil ? .ccTopProcesses : .ccFocusTitle)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            let top = focus.map { model.topProcesses(in: $0) } ?? model.topProcesses()
-            if top.isEmpty {
+            if data.top.isEmpty {
                 Text(settings.t(.statusNoActivity)).font(.caption).foregroundStyle(.tertiary)
             } else {
-                ForEach(top, id: \.process.matchKey) { entry in
-                    ControlCenterProcessRow(process: entry.process, bytes: entry.bytes)
+                ForEach(data.top) { entry in
+                    ControlCenterProcessRow(entry: entry)
                 }
             }
             // Son reddedilenler: sürece göre gruplu, karşı uç başına bir satır.
-            let denied = model.recentlyDeniedGroups()
+            let denied = data.denied
             if !denied.isEmpty {
                 // Başlık bütün listeyi katlar; durum ayarlarda kalır.
                 Button {
@@ -142,17 +167,6 @@ struct StatusMenuView: View {
             }
             .buttonStyle(.glass)
             .controlSize(.small)
-        }
-        .padding(14)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !detached { detachHandle }
-        }
-        .frame(width: 340)
-        // Menü çubuğu penceresinin cam zemini arkadaki duvar kâğıdını fazla gösteriyordu: koyu, okunur bir zemin.
-        .background(.thickMaterial)
-        .onAppear {
-            // Menü çubuğu simgesine tıklanınca ayrılmış pencere kapanır: panel menüye geri takılır.
-            if !detached { dismissWindow(id: WindowID.controlCenter) }
         }
     }
 
@@ -420,18 +434,17 @@ struct TemporaryRuleBadge: View {
 struct ControlCenterProcessRow: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    let process: ProcessIdentity
-    let bytes: Int64
+    let entry: AppModel.TopProcess
 
     var body: some View {
+        let process = entry.process
         HStack(spacing: 6) {
             ProcessIcon(process: process, size: 16)
-            // Yardımcı süreçle açılan bağlantılar: "Zed via claude".
-            let via = model.monitoredRecords.last { $0.process.matchKey == process.matchKey && $0.via != nil }?.via
-            Text(model.processName(process) + (via.map { " " + settings.t(.ruleVia, model.processName($0)) } ?? "")).font(.caption).lineLimit(1)
+            // Yardımcı süreçle açılan bağlantılar: "Zed via claude" (aracı süreç anlık görüntüyle gelir).
+            Text(model.processName(process) + (entry.via.map { " " + settings.t(.ruleVia, model.processName($0)) } ?? "")).font(.caption).lineLimit(1)
             Spacer(minLength: 4)
             if let rule = model.temporaryRule(for: process, action: .deny) { TemporaryRuleBadge(rule: rule) }
-            Text(settings.bytes(bytes)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Text(settings.bytes(entry.bytes)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             Menu {
                 Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(process) }
                 Divider()

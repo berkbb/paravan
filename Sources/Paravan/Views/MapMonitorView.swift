@@ -13,6 +13,7 @@ struct MapMonitorView: View {
     @State private var selectedNode: String?
     /// Görünen boylam genişliği (derece): uzaklaştırınca yakın yerler kümelenir.
     @State private var span: Double = 360
+    @Environment(\.windowVisible) private var windowVisible
 
     /// Harita düğümü: yer, toplam baytlar, bağlantı sayısı, reddedilen sayısı, açık/yeni durumu.
     struct Node: Identifiable {
@@ -31,9 +32,9 @@ struct MapMonitorView: View {
 
     var body: some View {
         let home = CLLocationCoordinate2D(latitude: model.homeCoordinate.latitude, longitude: model.homeCoordinate.longitude)
-        // Düğümler üç saniyede bir yeniden hesaplanır; harita katmanı yalnızca görünür bir şey değişince kurulur (her
+        // Düğümler on saniyede bir yeniden hesaplanır; harita katmanı yalnızca görünür bir şey değişince kurulur (her
         // kuruluş MapKit'te işaret animasyonları ve çizim döngüsü başlattığından sık kuruluştan kaçınılır).
-        TimelineView(.periodic(from: .now, by: 3)) { tick in
+        TimelineView(.periodic(from: .now, by: 10)) { tick in
             let nodes = nodes(now: tick.date)
             ZStack(alignment: .bottomLeading) {
                 map(nodes: nodes, home: home, now: tick.date)
@@ -67,14 +68,20 @@ struct MapMonitorView: View {
         .accessibilityIdentifier("paravan.monitor.map")
     }
 
+    @ViewBuilder
     private func map(nodes: [Node], home: CLLocationCoordinate2D, now: Date) -> some View {
         // İşaret boyutları en çok 15 saniyede bir tazelenir; başka bir şey değişmedikçe katman kurulmaz. Harita kendi
         // barındırma görünümünde: pencerenin öteki güncellemeleri (canlı grafik, liste) harita motorunu dürtmez.
-        IsolatedHost {
-            MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, refresh: Int(now.timeIntervalSinceReferenceDate / 15), position: $position, span: $span, selectedNode: $selectedNode)
-                .equatable()
-                .environment(model)
-                .environment(settings)
+        // Pencere görünmezken harita hiç kurulmaz (kamera konumu burada saklı kalır; karolar MapKit önbelleğinden gelir).
+        if windowVisible {
+            IsolatedHost {
+                MapLayer(nodes: nodes, home: home, filterKeys: model.mapFilterKeys, refresh: Int(now.timeIntervalSinceReferenceDate / 15), position: $position, span: $span, selectedNode: $selectedNode)
+                    .equatable()
+                    .environment(model)
+                    .environment(settings)
+            }
+        } else {
+            Color.clear
         }
     }
 
@@ -697,7 +704,13 @@ private struct MapLayer: View, Equatable {
                         .accessibilityLabel(settings.t(.mapMyLocation))
                 }
             }
-            .onMapCameraChange(frequency: .onEnd) { context in span = context.region.span.longitudeDelta }
+            .onMapCameraChange(frequency: .onEnd) { context in
+                span = context.region.span.longitudeDelta
+                // İlk otomatik sığdırmadan sonra kamera olduğu gibi sabitlenir: `.automatic` kalsaydı katmanın her
+                // kuruluşunda MapKit kamerayı yeniden sığdırır (animasyon, bir saniye boyunca kare kare çizim) ve harita
+                // sıçrardı. (`.region` ile sabitlemek kamera-bölge dönüşümü yüzünden sonsuz bir hareket döngüsü kuruyordu.)
+                if position == .automatic { position = .camera(context.camera) }
+            }
             .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControls {
                 MapZoomStepper()

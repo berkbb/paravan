@@ -9,15 +9,52 @@ extension AppModel {
     /// Paneldeki son etkinlik penceresi.
     static let controlCenterWindow: TimeInterval = 5 * 60
 
+    /// En etkin süreç satırı: süreç, trafik ve varsa aracı süreç ("Zed via claude"; satır başına geçmiş taraması
+    /// yerine tek geçişte bulunur).
+    struct TopProcess: Identifiable {
+        var id: String { process.matchKey }
+        let process: ProcessIdentity
+        var bytes: Int64
+        var via: ProcessIdentity?
+    }
+
     /// Son 5 dakikada en çok trafik yapan süreçler.
-    func topProcesses(limit: Int = 5, now: Date = Date()) -> [(process: ProcessIdentity, bytes: Int64)] {
+    func topProcesses(limit: Int = 5, now: Date = Date()) -> [TopProcess] {
         let cutoff = now.addingTimeInterval(-Self.controlCenterWindow)
-        var table: [String: (process: ProcessIdentity, bytes: Int64)] = [:]
-        for record in monitoredRecords where (record.endedAt ?? now) >= cutoff {
-            let current = table[record.process.matchKey] ?? (record.process, 0)
-            table[record.process.matchKey] = (current.process, current.bytes + record.totalBytes)
+        return topProcesses(limit: limit) { ($0.endedAt ?? now) >= cutoff }
+    }
+
+    private func topProcesses(limit: Int, where included: (ConnectionRecord) -> Bool) -> [TopProcess] {
+        var table: [String: TopProcess] = [:]
+        for record in monitoredRecords where included(record) {
+            var entry = table[record.process.matchKey] ?? TopProcess(process: record.process, bytes: 0)
+            entry.bytes += record.totalBytes
+            // Kayıtlar başlangıç sırasında: en yeni aracı süreç kalır.
+            if let via = record.via { entry.via = via }
+            table[record.process.matchKey] = entry
         }
         return table.values.sorted { $0.bytes > $1.bytes }.prefix(limit).map { $0 }
+    }
+
+    /// Panelin canlı verileri tek seferde (hızlar, grafik geçmişi, kutu değerleri, en etkin süreçler, reddedilenler).
+    /// Pencere görünmezken son anlık görüntü dondurulur (bkz. `WindowVisibilityProbe`), görünürken saniyede bir alınır.
+    struct ControlCenterSnapshot {
+        var now = Date()
+        var history = TrafficHistory()
+        var rates: (inbound: Double, outbound: Double) = (0, 0)
+        /// Son 24 saatin gönderilen/alınan toplamı (oran halkası).
+        var ratio: (sent: Int64, received: Int64) = (0, 0)
+        var widgetValues: [ControlCenterWidget: String] = [:]
+        var top: [TopProcess] = []
+        var denied: [DeniedGroup] = []
+    }
+
+    func controlCenterSnapshot(focus: ClosedRange<Date>? = nil, now: Date = Date()) -> ControlCenterSnapshot {
+        var snapshot = ControlCenterSnapshot(now: now, history: traffic, rates: currentRates, ratio: traffic(since: now.addingTimeInterval(-Self.widgetWindow)))
+        for widget in controlCenterWidgets { snapshot.widgetValues[widget] = widgetValue(widget, now: now) }
+        snapshot.top = focus.map { topProcesses(in: $0, now: now) } ?? topProcesses(now: now)
+        snapshot.denied = recentlyDeniedGroups(now: now)
+        return snapshot
     }
 
     /// Son 5 dakikada reddedilen (gözlem kipinde: kurallar uygulansaydı reddedilecek) bağlantılar, sürece göre; her
@@ -270,13 +307,8 @@ extension AppModel {
     }
 
     /// Bir zaman aralığında trafiği olan süreçler (odak çerçevesi).
-    func topProcesses(in interval: ClosedRange<Date>, limit: Int = 5, now: Date = Date()) -> [(process: ProcessIdentity, bytes: Int64)] {
-        var table: [String: (process: ProcessIdentity, bytes: Int64)] = [:]
-        for record in monitoredRecords where record.startedAt <= interval.upperBound && (record.endedAt ?? now) >= interval.lowerBound {
-            let current = table[record.process.matchKey] ?? (record.process, 0)
-            table[record.process.matchKey] = (current.process, current.bytes + record.totalBytes)
-        }
-        return table.values.sorted { $0.bytes > $1.bytes }.prefix(limit).map { $0 }
+    func topProcesses(in interval: ClosedRange<Date>, limit: Int = 5, now: Date = Date()) -> [TopProcess] {
+        topProcesses(limit: limit) { $0.startedAt <= interval.upperBound && ($0.endedAt ?? now) >= interval.lowerBound }
     }
 
     /// Odak aralığı izleyicide zaman süzgeci olarak açılır.

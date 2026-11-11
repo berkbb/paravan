@@ -58,7 +58,7 @@ import Testing
         let ring = Self.render(TrafficRing(bytesIn: 300, bytesOut: 100).environment(settings).frame(width: 60, height: 60), size: NSSize(width: 60, height: 60))
         #expect(ring.colors > 3)
         model.controlCenterWidgets = [.trafficRatio, .sent24h]
-        let widgets = Self.render(ControlCenterWidgets().environment(model).environment(settings).frame(width: 312), size: NSSize(width: 312, height: 140))
+        let widgets = Self.render(ControlCenterWidgets(data: model.controlCenterSnapshot()).environment(model).environment(settings).frame(width: 312), size: NSSize(width: 312, height: 140))
         #expect(widgets.colors > 3 && widgets.fitting.width <= 312)
         print("RENDER footer=\(footer) sidebar=\(sidebar) content=\(content) overview=\(overview) settings=\(settingsView) status=\(statusMenu) alert=\(alert)")
         #expect(overview.colors > 10 && overview.fitting.width.isFinite)

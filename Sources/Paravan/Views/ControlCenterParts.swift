@@ -8,6 +8,8 @@ import SwiftUI
 struct ControlCenterWidgets: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    /// Kutu değerleri anlık görüntüden gelir: pencere görünmezken dondurulmuş kalır.
+    let data: AppModel.ControlCenterSnapshot
     @State private var editing = false
     /// Panel içi genişlik 312 pt: üç sütun ve iki boşluk.
     static let spacing: CGFloat = 8
@@ -71,7 +73,7 @@ struct ControlCenterWidgets: View {
     private func tile(_ widget: ControlCenterWidget) -> some View {
         Button { model.openWidget(widget) } label: {
             if widget == .trafficRatio {
-                let total = model.traffic(since: Date().addingTimeInterval(-AppModel.widgetWindow))
+                let total = data.ratio
                 VStack(spacing: 4) {
                     TrafficRing(bytesIn: total.received, bytesOut: total.sent, lineWidth: 6).frame(width: 44, height: 44)
                     Text(model.widgetTitle(widget)).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
@@ -80,7 +82,7 @@ struct ControlCenterWidgets: View {
                 .padding(8)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             } else if widget == .rateMeters {
-                let rates = model.currentRates
+                let rates = data.rates
                 VStack(alignment: .leading, spacing: 5) {
                     meter(rates.inbound, symbol: "arrow.down", tint: Theme.inbound)
                     meter(rates.outbound, symbol: "arrow.up", tint: Theme.outbound)
@@ -90,7 +92,7 @@ struct ControlCenterWidgets: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             } else {
-                StatTile(title: model.widgetTitle(widget), value: model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
+                StatTile(title: model.widgetTitle(widget), value: data.widgetValues[widget] ?? model.widgetValue(widget), systemImage: model.widgetSymbol(widget), tint: tint(widget))
             }
         }
         .buttonStyle(.plain)
@@ -136,13 +138,16 @@ struct ControlCenterWidgets: View {
 struct FocusableTrafficGraph: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    let history: TrafficHistory
+    /// Pencere görünmezken grafiğin dondurulduğu an; nil ise canlı.
+    var frozenAt: Date?
     @Binding var focus: ClosedRange<Date>?
     static let window: TimeInterval = 300
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                TrafficGraphView(history: model.traffic, window: Self.window, buckets: 150, colored: settings.monitorColoredGraph)
+                TrafficGraphView(history: history, window: Self.window, buckets: 150, colored: settings.monitorColoredGraph, frozenAt: frozenAt)
                 if let focus {
                     let now = Date()
                     let start = proxy.size.width * (1 - now.timeIntervalSince(focus.lowerBound) / Self.window)

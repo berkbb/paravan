@@ -10,6 +10,9 @@ struct MonitorView: View {
     /// Seçili bağlantılar (⌘ ve ⇧ ile birden çok).
     @State private var selectedRecords: Set<ConnectionRecord.ID> = []
     @State private var showSummary = true
+    /// Pencere ekranda mı: açılışta geri yüklenen ama gösterilmeyen, küçültülmüş ya da örtülmüş pencerede harita ve
+    /// canlı grafik kaldırılır; MapKit'in çizim döngüsü ve saniyelik yerleşimler gizli pencerede de çalışıyordu.
+    @State private var windowVisible = false
 
     var body: some View {
         @Bindable var model = model
@@ -156,18 +159,24 @@ struct MonitorView: View {
             Divider()
             // Saniyede bir yenilenen grafik ve hızlar kendi barındırma görünümünde: pencerenin geri kalanı (liste, harita)
             // her saniye yeniden yerleştirilmez.
-            IsolatedHost {
-                VStack(spacing: 6) {
-                    LiveRatePills()
-                    LiveTrafficGraph(window: 600, buckets: 120)
-                        .frame(height: 70)
+            if windowVisible {
+                IsolatedHost {
+                    VStack(spacing: 6) {
+                        LiveRatePills()
+                        LiveTrafficGraph(window: 600, buckets: 120)
+                            .frame(height: 70)
+                    }
+                    .padding(10)
+                    .environment(model)
+                    .environment(settings)
                 }
-                .padding(10)
-                .environment(model)
-                .environment(settings)
+                .frame(height: 124)
+            } else {
+                Color.clear.frame(height: 124)
             }
-            .frame(height: 124)
         }
+        .environment(\.windowVisible, windowVisible)
+        .background(WindowVisibilityProbe(visible: $windowVisible))
         .background(WindowLevelAccessor(floating: settings.monitorFloatOnTop))
     }
 
