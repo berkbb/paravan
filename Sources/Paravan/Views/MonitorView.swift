@@ -157,23 +157,10 @@ struct MonitorView: View {
                 }
             }
             Divider()
-            // Saniyede bir yenilenen grafik ve hızlar kendi barındırma görünümünde: pencerenin geri kalanı (liste, harita)
-            // her saniye yeniden yerleştirilmez.
-            if windowVisible {
-                IsolatedHost {
-                    VStack(spacing: 6) {
-                        LiveRatePills()
-                        LiveTrafficGraph(window: 600, buckets: 120)
-                            .frame(height: 70)
-                    }
-                    .padding(10)
-                    .environment(model)
-                    .environment(settings)
-                }
+            // Saniyede bir yenilenen grafik ve hızlar AppKit'te elle çizilir: güncelleme yalnızca yeniden çizimdir,
+            // pencerenin geri kalanı (liste, harita) yerleştirilmez. Görünmeyen pencerede çizim durur.
+            LiveColumnView(model: model, settings: settings)
                 .frame(height: 124)
-            } else {
-                Color.clear.frame(height: 124)
-            }
         }
         .environment(\.windowVisible, windowVisible)
         .background(WindowVisibilityProbe(visible: $windowVisible))
