@@ -28,7 +28,7 @@ Gaps found by a line-by-line comparison of the reference product's help pages (o
 
 ### Agreed short plan (2026-11-09)
 
-Delivered on 2026-11-10, together with the larger A items (Ask action, several remotes, local rule groups, domain tree, chart paging, row rule button, blocklist catalogue, import merge, multi-rule edit). Only "Until Logout" is still open (A1).
+Delivered on 2026-11-10, together with the larger A items (Ask action, several remotes, local rule groups, domain tree, chart paging, row rule button, blocklist catalogue, import merge, multi-rule edit, "Until Logout" lifetime).
 
 ### A. Observation-mode features (remaining after the 2026-11-10 second pass)
 
