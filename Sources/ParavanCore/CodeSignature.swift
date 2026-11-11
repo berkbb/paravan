@@ -53,12 +53,16 @@ public enum CodeSignature {
     public static func isRevoked(path: String) -> Bool {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess, let staticCode else { return false }
-        let status = SecStaticCodeCheckValidity(staticCode, Self.enforceRevocationChecks, nil)
+        // Yalnızca imza ve sertifika zinciri doğrulanır (iptal denetimiyle); çalıştırılabilir ve kaynaklar özetlenmez.
+        // Tam doğrulama büyük paketlerde (geliştirme araçları, tarayıcılar) saniyelerce işlemci yiyordu.
+        let status = SecStaticCodeCheckValidity(staticCode, [Self.enforceRevocationChecks, Self.basicValidateOnly], nil)
         return isRevocation(status)
     }
 
     /// `kSecCSEnforceRevocationChecks` (Swift'e aktarılmıyor).
     static let enforceRevocationChecks = SecCSFlags(rawValue: 1 << 30)
+    /// `kSecCSBasicValidateOnly` = `kSecCSDoNotValidateExecutable | kSecCSDoNotValidateResources`.
+    static let basicValidateOnly = SecCSFlags(rawValue: (1 << 1) | (1 << 2))
 
     static func isRevocation(_ status: OSStatus) -> Bool {
         status == errSecCSRevokedNotarization || status == OSStatus(CSSMERR_TP_CERT_REVOKED)

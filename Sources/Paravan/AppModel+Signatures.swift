@@ -214,9 +214,11 @@ extension AppModel {
         let key = process.path + "|" + team
         guard revocationChecked.insert(key).inserted else { return }
         let path = process.path
-        Task.detached(priority: .utility) { [weak self] in
+        // Denetimler tek bir düşük öncelikli kuyrukta sırayla yapılır: açılışta görülen onlarca program aynı anda
+        // denetlenince bütün çekirdekler dolu kalıyordu.
+        Self.revocationQueue.async { [weak self] in
             guard CodeSignature.isRevoked(path: path) else { return }
-            await MainActor.run {
+            Task { @MainActor in
                 guard let self else { return }
                 self.revokedPaths.insert(path)
                 self.log.warning(.filter, "The signing certificate or notarization was revoked", detail: path)
@@ -224,6 +226,8 @@ extension AppModel {
             }
         }
     }
+
+    static let revocationQueue = DispatchQueue(label: "paravan.revocation", qos: .utility)
 
     /// Sürecin kimlik sorunu: iptal denetiminin sonucu imzadan okunan sorunun önüne geçer.
     func signatureProblem(of process: ProcessIdentity) -> SignatureProblem? {
