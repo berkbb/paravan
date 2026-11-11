@@ -32,3 +32,8 @@
 ## Episode 7 — 2026-11-08 — `nettop` CSV layout
 - **Observation:** `nettop -P -L 0 -x -d -s 2 -J bytes_in,bytes_out` prints the header `,bytes_in,bytes_out,`: the process column has an empty header and the row ends with a trailing comma.
 - **Correction:** `SamplingParsers.parseNettop` locates the process column by its empty header (falling back to the second column) instead of assuming the first field.
+
+## Episode 8 — 2026-11-11 — Vertical `fixedSize` inside a split-view column
+- **Observation:** `Text(...).fixedSize(horizontal: false, vertical: true)` in the header of `ListeningSocketsView` and `ExportedFlowsView` made the monitor's detail column report a minimum height of ~1760/2800 pt: `NavigationSplitView` measures the column at zero width, the text wraps letter by letter and the whole split view overflowed the window, so the list started above the toolbar.
+- **Correction:** Drop the vertical `fixedSize` on multi-line captions that sit in a split-view column (the text still wraps), keep `minHeight: 0` on the monitor's content container, and guard it with `RenderDiagnosticsTests.monitorModesFitTheWindow` (`NSHostingController.sizeThatFits(in: .zero)` must stay small, `MonitorView.fittingSize` must fit the minimum window in every mode and language).
+
