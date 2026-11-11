@@ -97,4 +97,33 @@ import Testing
         let later = try #require(StatusMenuLabel.render(state: model.statusIconState, style: .coloredBars, showsMode: true, history: history, text: nil, colored: true, now: now.addingTimeInterval(10)))
         #expect(later.tiffRepresentation != image.tiffRepresentation)
     }
+
+    /// Dinleyenler ve akışlar görünümleri sıfır genişlikte ölçülünce de küçük kalmalı: başlık metni dikey `fixedSize`
+    /// ile harf harf sarılıp ~1760 pt yükseklik bildirince bölünmüş görünüm pencereden taşıyor, liste araç çubuğunun
+    /// altına kayıyordu (2026-11-11). İzleyici de en küçük çerçevesinde pencereye sığmalı.
+    @Test func monitorModesFitTheWindow() throws {
+        let defaults = try TestDefaults("ParavanSettings")
+        defer { defaults.remove() }
+        let settings = AppSettings(defaults: defaults.defaults, bundle: .main)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ParavanRender-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = AppModel(settings: settings, store: RuleStore(fileURL: folder.appendingPathComponent("r.paravanrules")), extensionManager: FakeExtensionManager(), loginItem: FakeLoginItem())
+        model.extensionStatus = .unavailable(reason: .unsignedBuild)
+        let process = ProcessIdentity(path: "/Applications/Server.app/Contents/MacOS/Server", bundleIdentifier: "test.server", signingIdentifier: "test.server", teamIdentifier: "TEAM", displayName: "Server")
+        model.listeningSockets = (0..<6).map { ListeningSocket(process: process, pids: [7], ipProtocol: .tcp, localAddress: $0 % 2 == 0 ? "127.0.0.1" : "*", port: UInt16(49_000 + $0)) }
+        model.listeningUpdatedAt = Date()
+        defer { model.stopListeningRefresh() }
+        for language in AppLanguage.allCases where language != .system {
+            settings.language = language
+            let listening = NSHostingController(rootView: ListeningSocketsView().environment(model).environment(settings)).sizeThatFits(in: .zero)
+            let flows = NSHostingController(rootView: ExportedFlowsView().environment(model).environment(settings)).sizeThatFits(in: .zero)
+            #expect(listening.height < 120 && flows.height < 120, "\(language): listening=\(listening) flows=\(flows)")
+            for mode in MonitorViewMode.allCases {
+                settings.monitorViewMode = mode
+                let hosting = NSHostingView(rootView: MonitorView().environment(model).environment(settings).frame(minWidth: 900, minHeight: 520))
+                let fitting = hosting.fittingSize
+                #expect(fitting.height <= 600 && fitting.width <= 1400, "\(language)/\(mode.rawValue): \(fitting)")
+            }
+        }
+    }
 }
