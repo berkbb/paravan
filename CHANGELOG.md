@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The menu bar sparkline now covers the last 60 seconds in 2-second buckets with square-root scaling, so it visibly scrolls on every sample instead of staying flat on light traffic; the label observes the model directly.
 
 ### Fixed
+- **Listening and Flows views:** the list no longer starts above the window and under the toolbar; the header text asked for its full wrapped height at zero width, which pushed the monitor's content column far beyond the window.
 - **Security:** the network extension rejects every XPC client when its own team identifier cannot be read, instead of accepting any client.
 - **Security:** the editing lock is backed by a root-owned marker (`/Library/Application Support/Paravan/editing-lock`) that only an administrator can remove, so it can no longer be turned off with `defaults write`. Locking also stores a root-owned copy of the protected rules, profiles and blocklist subscriptions (`locked-rules.json`); if the rule file was edited outside Paravan while locked, the protected part is restored at launch. Changes made while unlocked for the session are saved into the copy at quit with an administrator prompt.
 - **Control Center:** the status menu lists the busiest processes with five-minute Allow/Deny buttons and a countdown badge for temporary rules, and the recently denied connections grouped by process with actions (allow for five minutes, show the rules, show the blocklist entry, copy).
