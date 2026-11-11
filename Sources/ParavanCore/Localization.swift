@@ -216,6 +216,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateAutoCheck, updateCheck, updateChecking, updateFailed, updateSource
     case validationAddressInvalid, validationDomainInvalid, validationPortInvalid, validationRemoteRequired
     case welcomeSubtitle, welcomeTitle
+    case settingsMyLocation, settingsLocationSearch, settingsLocationCurrent, settingsLocationNeedsCityData
     case networksShowMap, networksNoLocations, networksLocation
     case settingsGraphShape, graphShapeArea, graphShapeBars, ccMuteNotifications, ccUnmuteNotifications
     case mapFilterPlaces, mapMultiSelectHint, mapSetMyLocationHere, mapResetMyLocation

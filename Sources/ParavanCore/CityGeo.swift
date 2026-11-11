@@ -127,6 +127,36 @@ public struct CityDatabase: Sendable {
         return Place(country: country, region: region, city: city, latitude: Double(latitude), longitude: Double(longitude))
     }
 
+    /// Adı verilen metinle başlayan şehirler (ASCII büyük/küçük harf duyarsız; "Konumum" seçimi için). Baytlar
+    /// üzerinde tarama yapılır, yalnızca eşleşen yerler çözülür; aynı ülke-şehir bir kez listelenir.
+    public func places(named query: String, limit: Int = 8) -> [Place] {
+        let needle = Array(query.trimmingCharacters(in: .whitespaces).lowercased().utf8)
+        guard !needle.isEmpty else { return [] }
+        var matches: [Place] = []
+        var seen: Set<String> = []
+        data.withUnsafeBytes { raw in
+            for (index, start) in placeOffsets.enumerated() {
+                let offset = Int(start)
+                let regionLength = Int(raw[offset + 10])
+                let cityStart = offset + 11 + regionLength
+                let cityLength = Int(raw[cityStart])
+                guard cityLength >= needle.count else { continue }
+                var matched = true
+                for i in 0..<needle.count {
+                    var byte = raw[cityStart + 1 + i]
+                    if byte >= 65, byte <= 90 { byte += 32 }
+                    if byte != needle[i] { matched = false; break }
+                }
+                guard matched, let place = place(at: index) else { continue }
+                let key = place.country + "|" + place.city
+                guard seen.insert(key).inserted else { continue }
+                matches.append(place)
+                if matches.count >= limit { return }
+            }
+        }
+        return matches
+    }
+
     // MARK: - Arama
 
     /// Adresin yeri; yerel, çoğa gönderim ve bilinmeyen adresler nil.

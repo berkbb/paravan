@@ -411,6 +411,7 @@ final class AppSettings {
         static let monitorRowMeter = "monitorRowMeter"
         static let logNewestAtBottom = "logNewestAtBottom"
         static let mapManualLocation = "mapManualLocation"
+        static let mapManualLocationName = "mapManualLocationName"
         static let trafficGraphShape = "trafficGraphShape"
         static let notificationsMuted = "notificationsMuted"
         static let privacyHideFromOtherUsers = "privacyHideFromOtherUsers"
@@ -453,7 +454,7 @@ final class AppSettings {
             alertAutoConfirm, alertAutoConfirmAction, alertAutoConfirmSeconds, alertConfirmWithReturn, alertDenyWarningsDismissed,
             monitorIncludeLocal, monitorCapacity, monitorColoredGraph, monitorSamplingInterval, monitorTimeRange, monitorViewMode, monitorGrouping, monitorSorting, monitorFloatOnTop,
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
-            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation, trafficGraphShape, notificationsMuted,
+            notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation, mapManualLocationName, trafficGraphShape, notificationsMuted,
             privacyHideFromOtherUsers,
             securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
@@ -595,6 +596,8 @@ final class AppSettings {
     var logNewestAtBottom: Bool { didSet { defaults.set(logNewestAtBottom, forKey: Key.logNewestAtBottom) } }
     /// Haritada elle seçilen konum [enlem, boylam]; boşsa Konum Servisleri ya da bölge.
     var mapManualLocation: [Double] { didSet { defaults.set(mapManualLocation, forKey: Key.mapManualLocation) } }
+    /// Elle seçilen konumun adı (ayarlarda gösterilir); şehir aramasıyla seçilince dolar.
+    var mapManualLocationName: String { didSet { defaults.set(mapManualLocationName, forKey: Key.mapManualLocationName) } }
     var trafficGraphShape: TrafficGraphShape { didSet { defaults.set(trafficGraphShape.rawValue, forKey: Key.trafficGraphShape) } }
     /// Bildirimler susturulmuş mu (geçmişe yine yazılır, sistem bildirimi gösterilmez)?
     var notificationsMuted: Bool { didSet { defaults.set(notificationsMuted, forKey: Key.notificationsMuted) } }
@@ -732,6 +735,7 @@ final class AppSettings {
         monitorRowMeter = RowMeterStyle(rawValue: defaults.string(forKey: Key.monitorRowMeter) ?? "") ?? .sentReceived
         logNewestAtBottom = defaults.object(forKey: Key.logNewestAtBottom) as? Bool ?? false
         mapManualLocation = (defaults.array(forKey: Key.mapManualLocation) as? [Double]).flatMap { $0.count == 2 ? $0 : nil } ?? []
+        mapManualLocationName = defaults.string(forKey: Key.mapManualLocationName) ?? ""
         trafficGraphShape = TrafficGraphShape(rawValue: defaults.string(forKey: Key.trafficGraphShape) ?? "") ?? .bars
         notificationsMuted = defaults.object(forKey: Key.notificationsMuted) as? Bool ?? false
         privacyHideFromOtherUsers = defaults.object(forKey: Key.privacyHideFromOtherUsers) as? Bool ?? false
@@ -848,6 +852,7 @@ final class AppSettings {
         monitorRowMeter = .sentReceived
         logNewestAtBottom = false
         mapManualLocation = []
+        mapManualLocationName = ""
         trafficGraphShape = .bars
         notificationsMuted = false
         privacyHideFromOtherUsers = false

@@ -318,6 +318,53 @@ private struct AlertSettingsView: View {
 private struct MonitorSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var citySearch = ""
+    @State private var cityResults: [CityDatabase.Place] = []
+
+    /// Haritadaki "konumum": şehir veritabanında ada göre arama; seçilen şehir elle konum olur. Konum Servisleri
+    /// kapalıyken harita bölge ayarının ülke merkezine odaklanıyordu, bu da çoğu kullanıcı için yanlış şehirdir.
+    private var myLocation: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(settings.t(.settingsMyLocation)).font(.subheadline.weight(.semibold))
+            if settings.mapManualLocation.count == 2 {
+                HStack(spacing: 8) {
+                    let name = settings.mapManualLocationName.isEmpty ? String(format: "%.2f, %.2f", settings.mapManualLocation[0], settings.mapManualLocation[1]) : settings.mapManualLocationName
+                    Text(settings.t(.settingsLocationCurrent, name)).font(.footnote)
+                    Button(settings.t(.mapResetMyLocation)) {
+                        settings.mapManualLocation = []
+                        settings.mapManualLocationName = ""
+                    }
+                    .buttonStyle(.link).font(.footnote)
+                }
+            }
+            if model.usesCityData, let database = model.cityDatabase {
+                TextField(settings.t(.settingsLocationSearch), text: $citySearch)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 320)
+                    .onChange(of: citySearch) { _, query in
+                        guard query.count >= 2 else { cityResults = []; return }
+                        Task.detached(priority: .userInitiated) {
+                            let places = database.places(named: query)
+                            await MainActor.run { if citySearch == query { cityResults = places } }
+                        }
+                    }
+                ForEach(cityResults, id: \.key) { place in
+                    Button {
+                        settings.mapManualLocation = [place.latitude, place.longitude]
+                        settings.mapManualLocationName = place.city + (place.region.isEmpty ? "" : ", " + place.region) + " " + Countries.flag(place.country)
+                        citySearch = ""
+                        cityResults = []
+                    } label: {
+                        Text("\(Countries.flag(place.country)) \(place.city)" + (place.region.isEmpty ? "" : ", " + place.region))
+                    }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                }
+            } else {
+                Text(settings.t(.settingsLocationNeedsCityData)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 
     var body: some View {
         @Bindable var settings = settings
@@ -351,6 +398,7 @@ private struct MonitorSettingsView: View {
                             .onChange(of: settings.monitorAutoLocation) { model.refreshLocationIfNeeded() }
                         Text(settings.t(.settingsAutoLocationNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    myLocation
                     VStack(alignment: .leading, spacing: 3) {
                         Toggle(settings.t(.settingsGeoAutoUpdate), isOn: $settings.geoAutoUpdate)
                             .onChange(of: settings.geoAutoUpdate) { model.updateGeoDatabaseIfDue() }

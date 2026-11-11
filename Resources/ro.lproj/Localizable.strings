@@ -607,6 +607,10 @@
 "monitorViewMode" = "Vizualizare";
 "settingsAutoLocation" = "Actualizează automat locația mea pe hartă";
 "settingsAutoLocationNote" = "Folosește Serviciile de localizare (macOS întreabă o singură dată). Când este dezactivat, harta se centrează pe țara regiunii dvs.";
+"settingsMyLocation" = "Locația mea pe hartă";
+"settingsLocationSearch" = "Caută oraș…";
+"settingsLocationCurrent" = "Selectat: %@";
+"settingsLocationNeedsCityData" = "Căutarea orașelor necesită baza de date a orașelor (Setări → Geolocalizare).";
 "settingsGeoAutoUpdate" = "Actualizează automat baza de date de geolocalizare";
 "settingsGeoCheck" = "Actualizează acum";
 "settingsGeoLastChecked" = "Ultima verificare";

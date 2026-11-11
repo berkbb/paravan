@@ -607,6 +607,10 @@
 "monitorViewMode" = "View";
 "settingsAutoLocation" = "Automatically update my location in the map";
 "settingsAutoLocationNote" = "Uses Location Services (macOS asks once). When off, the map centers on the country of your region setting.";
+"settingsMyLocation" = "My location on the map";
+"settingsLocationSearch" = "Search city…";
+"settingsLocationCurrent" = "Selected: %@";
+"settingsLocationNeedsCityData" = "City search needs the city database (Settings → Geolocation).";
 "settingsGeoAutoUpdate" = "Automatically update the geolocation database";
 "settingsGeoCheck" = "Update Now";
 "settingsGeoLastChecked" = "Last checked";

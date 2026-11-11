@@ -607,6 +607,10 @@
 "monitorViewMode" = "Görünüm";
 "settingsAutoLocation" = "Haritadaki konumumu kendiliğinden güncelle";
 "settingsAutoLocationNote" = "Konum Servisleri'ni kullanır (macOS bir kez sorar). Kapalıyken harita, bölge ayarınızın ülkesine odaklanır.";
+"settingsMyLocation" = "Haritadaki konumum";
+"settingsLocationSearch" = "Şehir ara…";
+"settingsLocationCurrent" = "Seçili: %@";
+"settingsLocationNeedsCityData" = "Şehir araması için şehir veritabanı gerekir (Ayarlar → Coğrafi konum).";
 "settingsGeoAutoUpdate" = "Coğrafi konum veritabanını kendiliğinden güncelle";
 "settingsGeoCheck" = "Şimdi Güncelle";
 "settingsGeoLastChecked" = "Son denetim";

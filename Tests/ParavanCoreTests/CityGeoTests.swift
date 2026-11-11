@@ -46,6 +46,11 @@ import Testing
         #expect(database.place(for: "192.168.1.1") == nil)
         #expect(database.place(for: "224.0.0.251") == nil)
         #expect(database.place(for: "nope") == nil)
+        // Ada göre arama: başlangıç eşleşmesi, ASCII büyük/küçük harf duyarsız, aynı ülke-şehir bir kez; boş sorgu boş.
+        #expect(database.places(named: "guang").map(\.city) == ["Guangzhou"])
+        #expect(database.places(named: "KEÇ").first?.city == "Keçiören, Ankara")
+        #expect(database.places(named: "s", limit: 1).count == 1)
+        #expect(database.places(named: "  ").isEmpty && database.places(named: "zzz").isEmpty)
     }
 
     @Test func rejectsForeignOrTruncatedFiles() {
