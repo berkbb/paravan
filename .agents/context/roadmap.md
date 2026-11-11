@@ -52,3 +52,8 @@ These need a Developer ID signing identity and provisioning profiles for the net
 
 **Own DNS proxy extension**
 - [ ] **Own DNS proxy (`NEDNSProxyProvider`):** secondary resolver, a DNS dashboard with per-process queries, and DNS over QUIC. Needs a second system extension with the `dns-proxy` entitlement and its provisioning profile; it cannot be exercised on ad-hoc builds.
+
+**Housekeeping after signing (noted 2026-11-11)**
+- [ ] Keychain prompt for the history key reappears after every ad-hoc rebuild (signature changes each build); a stable Developer ID signature makes the "Always Allow" choice stick.
+- [ ] `AppModel.lastSampleDate` is observed but never read by a view; mark it `@ObservationIgnored` (or drop it) in the same pass.
+

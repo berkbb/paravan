@@ -32,3 +32,10 @@
 
 ### 8. Unsolicited Reminders
 - **Rule:** No scheduled nudges, "review your rules" reminders or promotional notifications. Notifications are limited to the categories in Settings › Notifications and are off when the user turns them off.
+
+### 9. Map Layer Refresh Slower Than 10 s
+- **Rule:** The monitor map layer refreshes every 10 s; do not propose 30 s or slower refreshes to shave MapKit's remaining 3–5% CPU (rejected 2026-11-11).
+
+### 10. Disabling Detached Control Center Restoration
+- **Rule:** The detached Control Center window keeps restoring at launch; do not propose turning off its restoration (rejected 2026-11-11). Its hidden-window cost is already zero.
+
