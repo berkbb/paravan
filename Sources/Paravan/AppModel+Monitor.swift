@@ -224,18 +224,23 @@ extension AppModel {
     /// Harita kendi yerlerini çizerken harita süzgecini uygulamaz (öteki yerler de seçilebilsin). Sonuç, bağlantılar ve
     /// süzgeçler değişmedikçe önbellekten döner.
     func visibleConnections(applyingMapFilter: Bool) -> [ConnectionRecord] {
+        let key = visibleConnectionsKey(applyingMapFilter: applyingMapFilter)
+        if let cache = visibleConnectionsCache, cache.key == key { return cache.value }
+        let value = filteredConnections(applyingMapFilter: applyingMapFilter)
+        visibleConnectionsCache = (key, value)
+        return value
+    }
+
+    /// Görünen bağlantıları belirleyen her girdinin özeti (önbellek anahtarı).
+    private func visibleConnectionsKey(applyingMapFilter: Bool) -> String {
         _ = connections.records.count // gözlem: bağlantılar değişince görünümler yeniden çizilir
-        let key = [
+        return [
             String(connectionsRevision), monitorSearchText, monitorFilters.map(\.rawValue).sorted().joined(separator: ","),
             monitorSince.map { String($0.timeIntervalSinceReferenceDate) } ?? "", settings.monitorTimeRange.rawValue,
             monitorChartRange.map { "\($0.lowerBound.timeIntervalSinceReferenceDate)-\($0.upperBound.timeIntervalSinceReferenceDate)" } ?? "",
             String(monitorFavoritesOnly), String(monitorFlaggedOnly), String(settings.monitorShowNetworkExtensions), String(settings.monitorShowOtherUsers),
             String(settings.monitorShowHidden), String(settings.monitorHiddenProcesses.count), applyingMapFilter ? mapFilterKeys.sorted().joined(separator: ",") : "-",
         ].joined(separator: "|")
-        if let cache = visibleConnectionsCache, cache.key == key { return cache.value }
-        let value = filteredConnections(applyingMapFilter: applyingMapFilter)
-        visibleConnectionsCache = (key, value)
-        return value
     }
 
     private func filteredConnections(applyingMapFilter: Bool) -> [ConnectionRecord] {
@@ -327,13 +332,44 @@ extension AppModel {
         var country: String?
         /// Kategori gruplamasında kategori (simge için).
         var category: ServiceCategory?
-        var records: [ConnectionRecord]
-        var bytesIn: Int64 { records.reduce(0) { $0 + $1.bytesIn } }
-        var bytesOut: Int64 { records.reduce(0) { $0 + $1.bytesOut } }
-        var deniedCount: Int { records.filter { $0.outcome == .denied }.count }
-        var shadowDeniedCount: Int { records.filter { $0.shadowOutcome == .denied && $0.outcome != .denied }.count }
-        var isActive: Bool { records.contains { $0.isOpen } }
-        var lastActivity: Date { records.map { $0.endedAt ?? $0.startedAt }.max() ?? .distantPast }
+        var records: [ConnectionRecord] {
+            didSet { summarize() }
+        }
+        // Özetler kayıtlar her değiştiğinde bir kez hesaplanır: sıralama karşılaştırmaları ve satırlar kayıtları yeniden
+        // taramaz.
+        private(set) var bytesIn: Int64 = 0
+        private(set) var bytesOut: Int64 = 0
+        private(set) var deniedCount = 0
+        private(set) var shadowDeniedCount = 0
+        private(set) var isActive = false
+        private(set) var lastActivity = Date.distantPast
+
+        init(id: String, title: String, process: ProcessIdentity? = nil, country: String? = nil, category: ServiceCategory? = nil, records: [ConnectionRecord]) {
+            self.id = id
+            self.title = title
+            self.process = process
+            self.country = country
+            self.category = category
+            self.records = records
+            summarize()
+        }
+
+        private mutating func summarize() {
+            var bytesIn: Int64 = 0, bytesOut: Int64 = 0, denied = 0, shadow = 0, active = false, last = Date.distantPast
+            for record in records {
+                bytesIn += record.bytesIn
+                bytesOut += record.bytesOut
+                if record.outcome == .denied { denied += 1 } else if record.shadowOutcome == .denied { shadow += 1 }
+                if record.isOpen { active = true }
+                last = max(last, record.endedAt ?? record.startedAt)
+            }
+            self.bytesIn = bytesIn
+            self.bytesOut = bytesOut
+            deniedCount = denied
+            shadowDeniedCount = shadow
+            isActive = active
+            lastActivity = last
+        }
     }
 
     /// Kaydın, seçili gruplamaya göre anahtarı.
@@ -346,25 +382,33 @@ extension AppModel {
         }
     }
 
+    /// Gruplar, görünen bağlantılar ve gruplama/sıralama değişmedikçe önbellekten döner (liste her çizimde yeniden
+    /// gruplanıp sıralanmaz).
     var monitorGroups: [MonitorGroup] {
-        var groups: [String: MonitorGroup] = [:]
+        let key = [visibleConnectionsKey(applyingMapFilter: true), settings.monitorGrouping.rawValue, effectiveMonitorSorting.rawValue, settings.languageCode].joined(separator: "|")
+        if let cache = monitorGroupsCache, cache.key == key { return cache.value }
+        let value = buildMonitorGroups()
+        monitorGroupsCache = (key, value)
+        return value
+    }
+
+    private func buildMonitorGroups() -> [MonitorGroup] {
+        var members: [String: [ConnectionRecord]] = [:]
         var order: [String] = []
         for record in visibleConnections {
             let key = groupKey(for: record)
-            if groups[key] == nil {
-                let group: MonitorGroup
-                switch settings.monitorGrouping {
-                case .process: group = MonitorGroup(id: key, title: processName(record.process), process: record.process, records: [])
-                case .server: group = MonitorGroup(id: key, title: key, records: [])
-                case .country: group = MonitorGroup(id: key, title: key == "??" ? t(.unknown) : countryName(key), country: key == "??" ? nil : key, records: [])
-                case .category: group = MonitorGroup(id: key, title: categoryTitle(ServiceCategory(rawValue: key)), category: ServiceCategory(rawValue: key), records: [])
-                }
-                groups[key] = group
-                order.append(key)
-            }
-            groups[key]?.records.append(record)
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(record)
         }
-        let list = order.compactMap { groups[$0] }
+        let list: [MonitorGroup] = order.map { key in
+            let records = members[key] ?? []
+            switch settings.monitorGrouping {
+            case .process: return MonitorGroup(id: key, title: processName(records[0].process), process: records[0].process, records: records)
+            case .server: return MonitorGroup(id: key, title: key, records: records)
+            case .country: return MonitorGroup(id: key, title: key == "??" ? t(.unknown) : countryName(key), country: key == "??" ? nil : key, records: records)
+            case .category: return MonitorGroup(id: key, title: categoryTitle(ServiceCategory(rawValue: key)), category: ServiceCategory(rawValue: key), records: records)
+            }
+        }
         switch effectiveMonitorSorting {
         case .denied:
             return list.sorted { lhs, rhs in

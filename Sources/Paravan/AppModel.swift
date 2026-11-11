@@ -119,6 +119,7 @@ final class AppModel {
     /// Bir çizim geçişinde `visibleConnections` dört beş kez okunur; aynı sürüm ve süzgeçlerle yeniden süzülmez.
     @ObservationIgnored var visibleConnectionsCache: (key: String, value: [ConnectionRecord])?
     @ObservationIgnored var summaryCache: (key: String, value: TrafficSummary)?
+    @ObservationIgnored var monitorGroupsCache: (key: String, value: [MonitorGroup])?
     var traffic = TrafficHistory()
     /// Dakikalık trafik geçmişi (30 gün): uzun aralıklı grafik bunu kullanır.
     var trafficMinutes = TrafficHistory(capacity: 30 * 24 * 60)
