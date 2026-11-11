@@ -117,8 +117,13 @@ extension AppModel {
         locationProvider?.request()
     }
 
-    /// Özet, ülke bilgisiyle.
+    /// Özet, ülke bilgisiyle. Bağlantılar, aralık ve ülke verisi değişmedikçe önbellekten döner (Genel Bakış her
+    /// çiziminde binlerce kaydı yeniden toplayıp ülke arıyordu).
     var geoSummary: TrafficSummary {
+        _ = connections.records.count
+        let bucket = monitorSummaryWindow.map { _ in Int(Date().timeIntervalSinceReferenceDate / 10) } ?? 0
+        let key = "\(connectionsRevision)|\(settings.monitorTimeRange.rawValue)|\(monitorSummaryWindow ?? 0)|\(bucket)|\(geoDatabase?.isEmpty ?? true)|\(usesCityData)|\(settings.monitorShowHidden)|\(settings.monitorHiddenProcesses.count)"
+        if let cache = geoSummaryCache, cache.key == key { return cache.value }
         // "Özet aralığı" seçiliyse yalnızca o süre içinde etkin olan bağlantılar.
         let records: [ConnectionRecord]
         if let window = monitorSummaryWindow {
@@ -127,7 +132,9 @@ extension AppModel {
         } else {
             records = monitoredRecords
         }
-        return TrafficSummary(records: records, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        let value = TrafficSummary(records: records, range: settings.monitorTimeRange, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        geoSummaryCache = (key, value)
+        return value
     }
 }
 
