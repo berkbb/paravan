@@ -18,9 +18,9 @@ import Testing
         return Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1e6 + Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1e6
     }
 
-    static func measure<V: View>(_ name: String, _ view: V, seconds: Double = 4) -> Double {
+    static func measure<V: View>(_ name: String, _ view: V, seconds: Double = 4, size: NSSize = NSSize(width: 480, height: 320)) -> Double {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: size.width, height: size.height), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "Paravan map bench: " + name
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
@@ -186,6 +186,38 @@ import Testing
         }
         _ = Self.measure("real MapMonitorView + live data", MapMonitorView().environment(model).environment(settings), seconds: 8)
         _ = Self.measure("real MonitorView (map) + live data", MonitorView().environment(model).environment(settings), seconds: 8)
+        _ = Self.measure("real MonitorView (map) + live, 1440x990", MonitorView().environment(model).environment(settings), seconds: 8, size: NSSize(width: 1440, height: 990))
+        settings.monitorViewMode = .list
+        _ = Self.measure("real MonitorView (list) + live, 1440x990", MonitorView().environment(model).environment(settings), seconds: 8, size: NSSize(width: 1440, height: 990))
+        settings.monitorViewMode = .map
+        timer.invalidate()
+    }
+
+    /// Canlı sütun (hız kutuları + grafik) tek başına: saniyede bir trafik örneğiyle hangi parça ne kadar tutuyor?
+    @Test func liveColumn() throws {
+        guard ProcessInfo.processInfo.environment["PARAVAN_MAP_BENCH"] != nil else { return }
+        let defaults = try TestDefaults("ParavanLiveBench")
+        defer { defaults.remove() }
+        let settings = AppSettings(defaults: defaults.defaults, bundle: .main)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ParavanLiveBench-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = AppModel(settings: settings, store: RuleStore(fileURL: folder.appendingPathComponent("r.paravanrules")), extensionManager: FakeExtensionManager(), loginItem: FakeLoginItem())
+        for second in 0..<600 { model.recordTraffic(TrafficSample(date: Date().addingTimeInterval(Double(second - 600)), bytesIn: Int64(1_000 + second * 7), bytesOut: Int64(300 + second * 3))) }
+        var tick = 0
+        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                tick += 1
+                model.clock = Date()
+                model.recordTraffic(TrafficSample(date: Date(), bytesIn: Int64(5_000 + tick * 300), bytesOut: Int64(1_000 + tick * 50)))
+            }
+        }
+        _ = Self.measure("pills only", LiveRatePills().padding(10).environment(model).environment(settings), seconds: 8)
+        _ = Self.measure("graph only (bars)", LiveTrafficGraph(window: 600, buckets: 120).frame(height: 70).padding(10).environment(model).environment(settings), seconds: 8)
+        settings.trafficGraphShape = .area
+        _ = Self.measure("graph only (area)", LiveTrafficGraph(window: 600, buckets: 120).frame(height: 70).padding(10).environment(model).environment(settings), seconds: 8)
+        settings.trafficGraphShape = .bars
+        _ = Self.measure("column in IsolatedHost", IsolatedHost { VStack(spacing: 6) { LiveRatePills(); LiveTrafficGraph(window: 600, buckets: 120).frame(height: 70) }.padding(10).environment(model).environment(settings) }.frame(height: 124), seconds: 8)
+        _ = Self.measure("static graph (no ticks)", TrafficGraphView(history: model.traffic, window: 600, buckets: 120, frozenAt: Date()).frame(height: 70).padding(10).environment(settings), seconds: 8)
         timer.invalidate()
     }
 
