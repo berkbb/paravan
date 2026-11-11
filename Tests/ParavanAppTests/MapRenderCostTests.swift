@@ -217,6 +217,7 @@ import Testing
         _ = Self.measure("graph only (area)", LiveTrafficGraph(window: 600, buckets: 120).frame(height: 70).padding(10).environment(model).environment(settings), seconds: 8)
         settings.trafficGraphShape = .bars
         _ = Self.measure("column in IsolatedHost", IsolatedHost { VStack(spacing: 6) { LiveRatePills(); LiveTrafficGraph(window: 600, buckets: 120).frame(height: 70) }.padding(10).environment(model).environment(settings) }.frame(height: 124), seconds: 8)
+        _ = Self.measure("AppKit LiveColumnView", LiveColumnView(model: model, settings: settings).frame(height: 124), seconds: 8)
         _ = Self.measure("static graph (no ticks)", TrafficGraphView(history: model.traffic, window: 600, buckets: 120, frozenAt: Date()).frame(height: 70).padding(10).environment(settings), seconds: 8)
         timer.invalidate()
     }
