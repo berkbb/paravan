@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.0] - 2026-11-11
 
 ### Added
+- **Signed downloads:** release DMGs carry an Ed25519 signature (`.sig`) and the app verifies it with the public key in its `Info.plist` before offering a downloaded update, in addition to the SHA-256 checksum.
 - **My location by city:** Settings → Monitor → "My location on the map" searches the city database by name and pins the chosen city as the map's home (previously the map fell back to the centre of the region's country when Location Services were off).
 - **Alerts:** "Until Logout" lifetime (`L`; "Until Restart" now survives logout); explanation, details and note open one at a time (`I`, `D`, `C`, ⌘←/⌘→); a small alert snaps to the nearest screen corner and has a menu (review pending, stay small this session, open the monitor); paths of unsigned libraries for library-invalidated signatures.
 - **Rules:** Ask filter and more filters (macOS processes, any process, owner, destination kind, used, active), a search scope menu, separate Broadcast, Multicast and Bonjour destinations, row icons for covered rules, missing programs and unchecked identities, "No Identity Check" and "Identity Mismatch" sections, "Include covering rules", group notes, Option-drag to copy into a group, import into the selected group, blocklist counts and group options (add new rules off, never add allow rules), a restore chooser with all backups, suggestions grouped by domain.
