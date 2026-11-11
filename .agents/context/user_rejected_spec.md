@@ -39,3 +39,6 @@
 ### 10. Disabling Detached Control Center Restoration
 - **Rule:** The detached Control Center window keeps restoring at launch; do not propose turning off its restoration (rejected 2026-11-11). Its hidden-window cost is already zero.
 
+
+### 11. Moving the Overview Live-Traffic Card to AppKit
+- **Rule:** The Overview "Live Traffic" card (rate pills and the 10-minute graph) and the monitor's chart mode stay in SwiftUI; do not propose redrawing them with the AppKit live column to save the remaining 2–4% CPU while Overview is open (declined as unnecessary 2026-11-11). The monitor's live column is the only AppKit-drawn copy.
