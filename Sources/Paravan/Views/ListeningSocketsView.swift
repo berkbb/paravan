@@ -11,10 +11,11 @@ struct ListeningSocketsView: View {
         let sockets = visibleSockets
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                // Dikey `fixedSize` yok: sütunun en küçük boyutu sıfır genişlikle ölçülür, metin harf harf alt alta sarılıp
+                // ~1760 pt yükseklik bildirir ve bölünmüş görünüm pencereden taşar. Metin yine sarılır; liste esnektir.
                 Text(settings.t(.listeningIntro))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Text(settings.t(.listeningCount, settings.integer(sockets.count))).font(.caption).foregroundStyle(.secondary)
                 Button {

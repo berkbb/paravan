@@ -30,8 +30,9 @@ struct ExportedFlowsView: View {
                     .disabled(model.flowAggregates.isEmpty)
             }
             .padding(10)
+            // Dikey `fixedSize` yok (bkz. `ListeningSocketsView`): sıfır genişlikte ölçülen metin pencereyi taşırıyordu.
             Text(settings.t(.flowsHint, settings.flowCollectorPort)).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.bottom, 6)
+                .padding(.horizontal, 10).padding(.bottom, 6)
             Divider()
             List(flows) { aggregate in
                 let flow = aggregate.flow

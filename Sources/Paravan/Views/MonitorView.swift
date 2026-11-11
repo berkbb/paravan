@@ -38,7 +38,7 @@ struct MonitorView: View {
                         ))
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     if showSummary {
                         Divider()
                         MonitorSummaryView(selectedRecords: model.connections.records.filter { selectedRecords.contains($0.id) })
