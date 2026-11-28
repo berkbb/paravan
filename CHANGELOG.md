@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-11-28
+
+### Changed
+- **The update download uses the same verification as Verificator:** `AppUpdateChecker.downloadAndVerify(release:)` downloads the `.dmg` with `URLSession`, verifies it in a staging folder and moves it to Downloads only when every published verification file passes. A published Ed25519 signature (`.dmg.sig`) must now verify against the `ParavanUpdatePublicEDKey` embedded in `Info.plist`: a missing embedded key or an unreachable signature rejects the download instead of silently skipping the signature. A release that publishes only the `.sig` (without `SHA256SUMS.txt`) can now be downloaded in the app, and an existing file of the same name in Downloads is replaced. Settings › Update shows the progress, the verified file and its digest, **Open Downloaded Disk Image** and **Show in Finder**. Because Paravan downloads the file itself, the disk image carries no `com.apple.quarantine` attribute, so this verification is the integrity check. Localized in English, Turkish and Romanian. Tests: `AppUpdateDownloadTests`, `AppModelTests`.
+
+### Fixed
+- **Finder services bring Paravan to the front:** macOS 14 and later may decline `activate(ignoringOtherApps:)` while Finder is the frontmost app, so "Block Internet Access with Paravan" and "Show Connections in Paravan" could open their window behind Finder. The service handlers now also re-open Paravan's own bundle through Launch Services with `activates = true` and order the requested window front, retrying for about two seconds while SwiftUI is still creating it.
+
 ## [1.1.1] - 2026-11-14
 
 ### Changed
