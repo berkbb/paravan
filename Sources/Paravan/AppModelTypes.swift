@@ -276,6 +276,14 @@ enum AppUpdateState: Equatable {
     case failed(String)
 }
 
+/// Uygulama içi indirme ve SHA-256 + Ed25519 doğrulamasının durumu.
+enum UpdateDownloadState: Equatable {
+    case idle
+    case downloading
+    case verified(VerifiedUpdateResult)
+    case failed(String)
+}
+
 /// Düzenleme kilidi (Güvenlik ayarı).
 enum EditingLock: Equatable {
     case unlocked

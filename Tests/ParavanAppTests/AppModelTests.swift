@@ -73,6 +73,35 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
 
 @MainActor
 @Suite struct AppModelTests {
+    @Test func failedUpdateVerificationIsReportedAndNothingIsOpened() async throws {
+        let (model, defaults, folder) = try makeModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let page = URL(string: "https://github.com/berkbb/paravan-mac-universal/releases/tag/v9.9.0")!
+        let release = AppRelease(version: "9.9.0", pageURL: page, downloadURL: page, signatureURL: page)
+
+        await model.downloadAndVerifyAppUpdate(release: release) { _ in
+            throw AppUpdateChecker.VerifiedDownloadError.signatureInvalid
+        }
+        guard case .failed(let detail) = model.updateDownloadState else {
+            Issue.record("expected a failed download state, got \(model.updateDownloadState)")
+            return
+        }
+        #expect(detail == AppUpdateChecker.VerifiedDownloadError.signatureInvalid.localizedDescription)
+        #expect(model.alert?.message.contains(detail) == true)
+        #expect(model.alert?.message.contains(model.t(.appUpdateVerifyFailed)) == true)
+
+        // Sürüm bilinmiyorsa hiçbir şey indirilmez.
+        model.updateDownloadState = .idle
+        await model.downloadAndVerifyAppUpdate { _ in
+            Issue.record("a download started without an available release")
+            throw AppUpdateChecker.VerifiedDownloadError.noDownloadURL
+        }
+        #expect(model.updateDownloadState == .idle)
+    }
+
     @Test func startsWithFactoryRulesAndSaves() async throws {
         let (model, defaults, folder) = try makeModel()
         defer {

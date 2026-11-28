@@ -179,6 +179,7 @@ final class AppModel {
     var alert: AlertItem?
     var toast: Toast?
     var appUpdateState: AppUpdateState = .idle
+    var updateDownloadState: UpdateDownloadState = .idle
     var loginItemState: LoginItemState = .off
     var editingLock: EditingLock = .unlocked
     var currentNetworkID: String?

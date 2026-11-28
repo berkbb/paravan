@@ -824,6 +824,7 @@
 "appUpdateDownloading" = "Se descarcă actualizarea…";
 "appUpdateVerified" = "Actualizarea a fost descărcată și verificată. Deschideți imaginea de disc pentru instalare.";
 "appUpdateVerifyFailed" = "Actualizarea descărcată nu corespunde sumei de control sau semnăturii publicate și a fost ștearsă.";
+"appUpdateOpenInstaller" = "Deschide imaginea de disc descărcată";
 "alertProfileActive" = "În „%@”";
 "alertProfileAll" = "În toate profilurile";
 "dnsTestResolvedTo" = "rezolvat la %@";

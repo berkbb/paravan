@@ -824,6 +824,7 @@
 "appUpdateDownloading" = "Güncelleme indiriliyor…";
 "appUpdateVerified" = "Güncelleme indirildi ve doğrulandı. Kurmak için disk görüntüsünü açın.";
 "appUpdateVerifyFailed" = "İndirilen güncelleme yayımlanan sağlama ya da imzayla eşleşmedi ve silindi.";
+"appUpdateOpenInstaller" = "İndirilen Disk Kalıbını Aç";
 "alertProfileActive" = "“%@” profilinde";
 "alertProfileAll" = "Tüm profillerde";
 "dnsTestResolvedTo" = "%@ olarak çözüldü";

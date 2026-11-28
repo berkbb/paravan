@@ -824,6 +824,7 @@
 "appUpdateDownloading" = "Downloading the update…";
 "appUpdateVerified" = "Update downloaded and verified. Open the disk image to install it.";
 "appUpdateVerifyFailed" = "The downloaded update did not match its published checksum or signature and was deleted.";
+"appUpdateOpenInstaller" = "Open Downloaded Disk Image";
 "alertProfileActive" = "In “%@”";
 "alertProfileAll" = "In all profiles";
 "dnsTestResolvedTo" = "resolved to %@";

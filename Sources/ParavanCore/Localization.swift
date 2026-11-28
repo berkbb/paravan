@@ -308,7 +308,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case monitorViewLog, logHeader, logJumpToNow, chartRangeSelected, chartClearRange, chartDragHint, monitorFocusProcess, monitorCopyProcessName, monitorCopyHostname
     case lifetimeFiveMinutes, ccTopProcesses, ccRecentlyDenied, ccDenyFiveMinutes, ccAllowFiveMinutes, ccCancelTimer, ccShowInMonitor, ccShowRules, ccShowInBlocklist, ccCopyDomain, ccCopyAddress, ccTemporaryDenied, ccTemporaryAllowed
     case dnsIncompleteServer, dnsTestFailed
-    case appUpdateDownloading, appUpdateVerified, appUpdateVerifyFailed, alertProfileActive, alertProfileAll, dnsTestResolvedTo
+    case appUpdateDownloading, appUpdateVerified, appUpdateVerifyFailed, appUpdateOpenInstaller, alertProfileActive, alertProfileAll, dnsTestResolvedTo
     case settingsLockedBanner
     case mapRouteTitle, mapRouteSummary, mapRouteRepeat, mapRouteClose
     case originIdentityCheck, ruleRevokeDenial, ruleRevokeDenialTitle, ruleRevokeDenialMessage, ruleIdentityDenialHelp, alertModifiedHeadline, alertAcceptModification, alertWildcardSkipped, signatureAdHocFormat

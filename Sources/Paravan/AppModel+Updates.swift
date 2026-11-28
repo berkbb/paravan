@@ -4,7 +4,7 @@ import Foundation
 import ParavanCore
 
 extension AppModel {
-    /// Yeni Paravan sürümü var mı? Ad-hoc imzalı uygulama kendini kurmaz; indirme bağlantısı gösterilir.
+    /// Yeni Paravan sürümü var mı? Ad-hoc imzalı uygulama kendini kurmaz; doğrulanan disk kalıbını kullanıcı açar.
     func checkForAppUpdate(interactive: Bool) async {
         if case .checking = appUpdateState { return }
         appUpdateState = .checking
@@ -50,46 +50,58 @@ extension AppModel {
         }
     }
 
-    /// Güncellemeyi indirir ve yayındaki SHA256SUMS.txt (imza varsa Ed25519 imzası) ile doğrular. Doğrulanan dosya
-    /// İndirilenler'e konup Finder'da gösterilir; doğrulanamayan dosya silinir. Doğrulama dosyası olmayan eski
-    /// sürümlerde yalnızca sürüm sayfası açılır.
+    /// Sürüm uygulama içinde doğrulanabiliyorsa indirip doğrular; doğrulama dosyası olmayan eski sürümlerde yalnızca
+    /// sürüm sayfası açılır.
     func openAppDownload() {
         guard case .available(let release) = appUpdateState else { return }
-        guard let download = release.downloadURL, let checksums = release.checksumsURL else {
+        guard release.canDownloadAndVerify else {
             NSWorkspace.shared.open(release.pageURL)
             return
         }
+        Task { await downloadAndVerifyAppUpdate(release: release) }
+    }
+
+    /// Sürümü uygulamanın kendisi indirir; yayımlanan SHA256SUMS.txt ve Ed25519 imzası doğrulanmadan dosya
+    /// İndirilenler'e taşınmaz (Verificator ile aynı mantık). Doğrulanan dosya Finder'da gösterilir.
+    func downloadAndVerifyAppUpdate(
+        release: AppRelease? = nil,
+        using download: (AppRelease) async throws -> VerifiedUpdateResult = { try await AppUpdateChecker.downloadAndVerify(release: $0) }
+    ) async {
+        let target: AppRelease?
+        if let release {
+            target = release
+        } else if case .available(let available) = appUpdateState {
+            target = available
+        } else {
+            target = nil
+        }
+        guard let target, updateDownloadState != .downloading else { return }
+        updateDownloadState = .downloading
         showToast(t(.appUpdateDownloading), systemImage: "arrow.down.circle")
-        Task {
-            do {
-                let (temporary, _) = try await URLSession.shared.download(from: download)
-                let (sums, _) = try await URLSession.shared.data(from: checksums)
-                let name = download.lastPathComponent
-                var verified = try UpdateChecksums.verify(fileURL: temporary, name: name, checksumsText: String(decoding: sums, as: UTF8.self))
-                if verified, let signatureURL = release.signatureURL, let key = UpdateSignature.bundledPublicKey {
-                    let (signature, _) = try await URLSession.shared.data(from: signatureURL)
-                    verified = try UpdateSignature.isValid(fileURL: temporary, signatureBase64: String(decoding: signature, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), publicKeyBase64: key)
-                }
-                guard verified else {
-                    try? FileManager.default.removeItem(at: temporary)
-                    log.error(.update, "Downloaded update failed verification and was deleted", detail: name)
-                    showError(t(.appUpdateVerifyFailed))
-                    return
-                }
-                let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-                var target = folder.appendingPathComponent(name)
-                if FileManager.default.fileExists(atPath: target.path) {
-                    target = folder.appendingPathComponent(UUID().uuidString.prefix(8) + "-" + name)
-                }
-                try FileManager.default.moveItem(at: temporary, to: target)
-                log.info(.update, "Update downloaded and verified", detail: target.path)
-                showToast(t(.appUpdateVerified))
-                NSWorkspace.shared.activateFileViewerSelecting([target])
-            } catch {
-                log.error(.update, "Update download failed", detail: error.localizedDescription)
-                showError(t(.updateFailed), detail: error.localizedDescription)
+        do {
+            let result = try await download(target)
+            updateDownloadState = .verified(result)
+            log.info(.update, "Update downloaded and verified", detail: result.fileURL.path)
+            showToast(t(.appUpdateVerified))
+            revealVerifiedUpdate(result.fileURL)
+        } catch {
+            let detail = error.localizedDescription
+            updateDownloadState = .failed(detail)
+            log.error(.update, "Update download or cryptographic verification failed", detail: detail)
+            if let failure = error as? AppUpdateChecker.VerifiedDownloadError, !failure.isTransport {
+                showError(t(.appUpdateVerifyFailed), detail: detail)
+            } else {
+                showError(t(.updateFailed), detail: detail)
             }
         }
+    }
+
+    func openVerifiedUpdate(_ fileURL: URL) {
+        NSWorkspace.shared.open(fileURL)
+    }
+
+    func revealVerifiedUpdate(_ fileURL: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
     }
 
     func openManual() {

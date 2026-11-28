@@ -959,8 +959,10 @@ private struct UpdateSettingsView: View {
                             .disabled(model.appUpdateState == .checking)
                         if case .available = model.appUpdateState {
                             Button(settings.t(.appUpdateDownload)) { model.openAppDownload() }.buttonStyle(.glassProminent)
+                                .disabled(model.updateDownloadState == .downloading)
                         }
                     }
+                    updateDownloadStatus
                     LabeledContent(settings.t(.updateLastChecked), value: settings.appUpdateLastChecked.map { settings.date($0) } ?? settings.t(.blocklistNeverUpdated))
                     Toggle(settings.t(.updateAutoCheck), isOn: $settings.checkUpdatesAtLaunch)
                         .onChange(of: settings.checkUpdatesAtLaunch) { settings.updateConsentAsked = true }
@@ -982,6 +984,28 @@ private struct UpdateSettingsView: View {
         case .available(let release): Label(settings.t(.appUpdateAvailable, release.version, AppInfo.version), systemImage: "arrow.down.circle.fill").foregroundStyle(.tint)
         case .upToDate: Label(settings.t(.appUpdateUpToDate, AppInfo.version), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .failed(let message): Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private var updateDownloadStatus: some View {
+        switch model.updateDownloadState {
+        case .idle: EmptyView()
+        case .downloading: Label { Text(settings.t(.appUpdateDownloading)) } icon: { ProgressRing(size: 14) }
+        case .verified(let result):
+            VStack(alignment: .leading, spacing: 6) {
+                Label(settings.t(.appUpdateVerified), systemImage: "checkmark.seal.fill").font(.footnote).foregroundStyle(.green)
+                Text(result.fileURL.lastPathComponent + " · SHA-256 " + String(result.sha256.prefix(12)))
+                    .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack(spacing: 8) {
+                    Button(settings.t(.appUpdateOpenInstaller), systemImage: "arrow.up.forward.app") { model.openVerifiedUpdate(result.fileURL) }
+                        .buttonStyle(.glassProminent).controlSize(.small)
+                    Button(settings.t(.buttonShowInFinder), systemImage: "folder") { model.revealVerifiedUpdate(result.fileURL) }
+                        .controlSize(.small)
+                }
+            }
+        case .failed(let message):
+            Label(message, systemImage: "xmark.octagon.fill").font(.footnote).foregroundStyle(.red)
         }
     }
 }
