@@ -230,7 +230,9 @@ enum LaunchServicesRegistration {
 final class FinderServices: NSObject {
     @objc func blockWithParavan(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         for url in urls(from: pasteboard) { AppModel.shared.createRule(forApplicationAt: url, action: .deny) }
+        requestActivationFromBackground()
         AppModel.shared.presentMainWindow(section: .allRules)
+        bringWindowToFront(WindowID.main)
     }
 
     @objc func showConnectionsWithParavan(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
@@ -240,7 +242,34 @@ final class FinderServices: NSObject {
             AppModel.shared.selectProcess(identity)
             AppModel.shared.monitorSearchText = identity.displayName
         }
+        requestActivationFromBackground()
         AppModel.shared.openWindow(WindowID.monitor)
+        bringWindowToFront(WindowID.monitor)
+    }
+
+    /// Servisler sağlayıcıyı Finder öndeyken arka planda başlatır ve macOS 14+ `activate(ignoringOtherApps:)` isteğini
+    /// reddedebilir. Kendi paketimizi LaunchServices ile yeniden açmak uygulamayı etkinleştirir; `openWindow` içindeki
+    /// `activate` çağrısı yedek olarak kalır.
+    private func requestActivationFromBackground() {
+        let bundleURL = Bundle.main.bundleURL
+        guard bundleURL.pathExtension == "app" else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: bundleURL, configuration: configuration)
+    }
+
+    /// Etkinleştirme reddedilse bile pencere öne gelsin. SwiftUI penceresi soğuk açılışta henüz oluşmamış olabilir;
+    /// yaklaşık 2 sn boyunca yeniden denenir.
+    private func bringWindowToFront(_ id: String, attempt: Int = 0) {
+        let windows = (NSApp?.windows ?? []).filter { $0.identifier?.rawValue.hasPrefix(id) == true }
+        guard windows.isEmpty else {
+            windows.forEach { $0.orderFrontRegardless() }
+            return
+        }
+        guard attempt < 16 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            self.bringWindowToFront(id, attempt: attempt + 1)
+        }
     }
 
     private func urls(from pasteboard: NSPasteboard) -> [URL] {
