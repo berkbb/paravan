@@ -10,11 +10,12 @@
 
 | Path | Responsibility |
 | :--- | :--- |
-| `Package.swift` | Targets `ParavanCore` (library), `Paravan` (SwiftUI app), `ParavanExtension` (system extension), `ParavanCoreTests`, `ParavanAppTests`. |
+| `Package.swift` | Targets `ParavanCore` (library), `Paravan` (SwiftUI app), `ParavanExtension` (system extension), `ParavanCLI` (`paravan-cli`), `ParavanCoreTests`, `ParavanAppTests`. |
 | `Sources/ParavanCore/` | `Rule`, `RuleEngine`, `RuleDocument` (+ `RuleStore`, `RuleOperations`, `FactoryRules`), `Connection` (records, traffic history, summary), `Profile`, `Blocklist` (+ parser), `DNSEncryption`, `IPAddress`, `CodeSignature`, `SamplingMonitor` (lsof/nettop parsers), `ExtensionIPC` (XPC contract), `CommandRunner`, `AppLog`, `AppUpdate`, `Localization`. |
 | `Sources/Paravan/` | `ParavanApp` (scenes, commands, delegate), `AppModel` + `AppModel+Rules/Filter/Monitor/Blocklists/Profiles/DNS/Updates`, `AppModelTypes`, `AppSettings`, `ExtensionManager`, `XPCClient`, `AlertWindowController`, `SystemServices` (login item, authentication, notifications, network observer, Launch Services, Finder services), `LogStore`, `Views/`. |
 | `Sources/ParavanExtension/` | `main.swift`, `FilterDataProvider` (`NEFilterDataProvider`), `ExtensionService` (rule evaluation, pending flows, XPC listener, persisted configuration). |
-| `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `GeoIP/` (`ipv4.csv`, `ipv6.csv` downloaded by `Scripts/update-geoip.sh`, git-ignored; `SOURCE.txt`), `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `ServicesMenu.strings`). |
+| `Sources/ParavanCLI/` | `main.swift`: wires `CommandLineTool` (Core) to the rule store, the preferences and the editing lock; built into `Paravan.app/Contents/MacOS/paravan-cli`. |
+| `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `GeoIP/` (`ipv4.csv`, `ipv6.csv` downloaded by `Scripts/update-geoip.sh`, git-ignored; `SOURCE.txt`), `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `InternetAccessPolicy.strings`, `ServicesMenu.strings`). |
 | `Support/` | `Info.plist`, `Extension-Info.plist`, `Paravan.entitlements`, `ParavanExtension.entitlements`. |
 | `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `update-geoip.sh`, `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | Swift Testing suites for Core and App. |
@@ -31,7 +32,7 @@
 
 ### Observation mode
 
-When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build without a team identifier, extension not bundled, app outside `/Applications`) or the extension is not running, `AppModel.startMonitoring` samples `lsof -i -n -P -F pcPn` and `nettop -P -L 0 -x -d -s 2 -J bytes_in,bytes_out` every few seconds. `SamplingState` turns sockets into `ConnectionRecord`s and byte deltas into `TrafficSample`s. Observation never blocks.
+When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build without a team identifier, extension not bundled, app outside `/Applications`) or the extension is not running, `AppModel.startMonitoring` reads the kernel's socket list (`KernelSocketList`: the `net.inet.tcp.pcblist_n` / `net.inet.udp.pcblist_n` sysctls, with per-socket byte counters and no helper process). The first sample is compared with `lsof`; when the list is unavailable or the two disagree, sampling falls back to `lsof -i -n -P -F pcPnTL` and `nettop -P -L 0 -x -d -s 2 -J bytes_in,bytes_out` every few seconds. `SamplingState` turns sockets into `ConnectionRecord`s and byte deltas into `TrafficSample`s. Observation never blocks.
 
 ### Rule precedence
 
