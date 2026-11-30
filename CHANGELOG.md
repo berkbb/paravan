@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-11-30
+
+### Fixed
+- **Narrow monitor window:** the process cards in the sidebar no longer grow wider than their column and push the allow/deny switch past the edge (long byte counts shorten instead); the share ring in the summary shows a whole percentage that fits inside it; and when the map is too narrow for the legend and MapKit's zoom and compass controls side by side, the legend sits below the map instead of covering them.
+
 ## [1.1.3] - 2026-11-30
 
 ### Fixed
