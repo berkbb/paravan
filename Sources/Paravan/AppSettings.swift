@@ -989,8 +989,8 @@ final class AppSettings {
         return value.formatted(.relative(presentation: .named).locale(locale))
     }
 
-    func percent(_ value: Double) -> String {
-        value.formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+    func percent(_ value: Double, fractionDigits: ClosedRange<Int> = 0...1) -> String {
+        value.formatted(.percent.precision(.fractionLength(fractionDigits)).locale(locale))
     }
 
     func integer(_ value: Int) -> String {

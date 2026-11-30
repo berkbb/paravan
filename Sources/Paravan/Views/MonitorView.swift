@@ -762,11 +762,13 @@ struct GroupCardRow: View {
                 }
                 .font(.caption.monospacedDigit())
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
             }
-            Spacer(minLength: 4)
+            // Kalan genişliğin tümü metne verilir (araya `Spacer` konursa yığın genişliği ikisi arasında bölüştürür ve
+            // yer varken de kısaltır); yalnızca sütun gerçekten darsa sayılar kısalır, düğmeler kartın dışına taşmaz.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let process = group.process {
                 ProcessRuleControl(process: process)
+                    .fixedSize()
             }
         }
         .selectableCard(selected)

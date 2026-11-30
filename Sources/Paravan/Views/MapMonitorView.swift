@@ -13,6 +13,9 @@ struct MapMonitorView: View {
     @State private var selectedNode: String?
     /// Görünen boylam genişliği (derece): uzaklaştırınca yakın yerler kümelenir.
     @State private var span: Double = 360
+    /// Açıklama kutusunun ve haritanın ölçüleri: dar haritada kutu, MapKit'in sağ alttaki denetimlerini örtmesin.
+    @State private var legendSize: CGSize = .zero
+    @State private var mapWidth: CGFloat = 0
     @Environment(\.windowVisible) private var windowVisible
 
     /// Harita düğümü: yer, toplam baytlar, bağlantı sayısı, reddedilen sayısı, açık/yeni durumu.
@@ -38,8 +41,12 @@ struct MapMonitorView: View {
             let nodes = nodes(now: tick.date)
             ZStack(alignment: .bottomLeading) {
                 map(nodes: nodes, home: home, now: tick.date)
+                    // Kutu denetimlere yer bırakmıyorsa harita alttan o kadar içeri çekilir (denetimler ve atıf üste kayar).
+                    .safeAreaPadding(.bottom, mapWidth > 0 && mapWidth - legendSize.width < 110 ? legendSize.height : 0)
                 legend(nodes: nodes)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { legendSize = $0 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { mapWidth = $0 }
             .overlay(alignment: .topTrailing) {
                 // Seçili yer: hangi uygulama oraya neyle bağlanıyor.
                 if let selected = selectedNode, let node = nodes.first(where: { $0.id == selected }) {

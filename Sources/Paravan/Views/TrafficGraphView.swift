@@ -203,7 +203,10 @@ struct TrafficRing: View {
             .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.outbound)
-                Text(settings.percent(outboundShare)).font(.caption2.monospacedDigit().weight(.semibold))
+                // Halkanın içi dardır: tam sayı yüzde (ayrıntı ipucunda ve erişilebilirlik etiketinde).
+                Text(settings.percent(outboundShare, fractionDigits: 0...0)).font(.caption2.monospacedDigit().weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
         }
         .padding(lineWidth / 2)
