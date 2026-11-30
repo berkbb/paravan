@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-11-30
+
+### Fixed
+- **The window stays responsive with large blocklists.** Every rule change wrote the whole rule file (blocklist entries included) on the main thread; with 150,000 rules one save took 2.6 seconds. The file is now written in the background by `RuleSaveQueue`, which keeps all writes in one order and writes only the newest of several queued saves; quitting still waits for the last write and uninstalling waits for a running write before it deletes the data folder.
+- **The monitor stays light when its connection list is full.** `ConnectionLog` searched every record on each update, so one sampling pass over a full list (50,000 records by default) cost 13 ms a second, and 98 ms at the 200,000 limit. It now keeps an index by connection ID (0.01 to 0.02 ms a pass), and the `nettop` fallback groups open connections by process once per sample instead of filtering the whole list for every process (73 ms to 3.6 ms at 50,000 records). Measured with a release build of `ParavanCore` on synthetic records.
+
 ## [1.1.2] - 2026-11-28
 
 ### Changed
