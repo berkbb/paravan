@@ -312,10 +312,33 @@ public struct TrafficSummary: Equatable, Sendable {
 public struct ConnectionLog: Sendable, Equatable {
     public private(set) var records: [ConnectionRecord]
     public let capacity: Int
+    /// Kimlik → sıra numarası. Kaydın `records` içindeki konumu `sıra - dropped`tır; baştan düşen kayıtlar yalnızca
+    /// `dropped`ı artırır, kalanların numarası değişmez. Böylece güncelleme, dolu bir günlükte de baştan sona
+    /// taramaz (50 000 kayıtta bir örnekleme turu 13 ms sürüyordu).
+    private var sequence: [UUID: Int] = [:]
+    private var dropped = 0
+
+    public static func == (lhs: ConnectionLog, rhs: ConnectionLog) -> Bool {
+        lhs.capacity == rhs.capacity && lhs.records == rhs.records
+    }
 
     public init(capacity: Int = 50_000) {
         self.capacity = max(100, capacity)
         records = []
+    }
+
+    private func index(of id: UUID) -> Int? { sequence[id].map { $0 - dropped } }
+
+    private mutating func reindex() {
+        dropped = 0
+        sequence.removeAll(keepingCapacity: true)
+        for (index, record) in records.enumerated() { sequence[record.id] = index }
+    }
+
+    private mutating func dropOldest(_ count: Int) {
+        for record in records.prefix(count) { sequence[record.id] = nil }
+        records.removeFirst(count)
+        dropped += count
     }
 
     /// Toplu yükleme (kayıtlı geçmiş): aynı kimlik birden çok kez geçerse sonuncusu kalır; sıra korunur, kapasiteyi
@@ -327,26 +350,48 @@ public struct ConnectionLog: Sendable, Equatable {
         var unique = records.enumerated().filter { latest[$0.element.id] == $0.offset }.map(\.element)
         if unique.count > self.capacity { unique.removeFirst(unique.count - self.capacity) }
         self.records = unique
+        reindex()
     }
 
     public mutating func upsert(_ record: ConnectionRecord) {
-        if let index = records.firstIndex(where: { $0.id == record.id }) {
+        if let index = index(of: record.id) {
             records[index] = record
         } else {
+            sequence[record.id] = dropped + records.count
             records.append(record)
-            if records.count > capacity { records.removeFirst(records.count - capacity) }
+            if records.count > capacity { dropOldest(records.count - capacity) }
         }
     }
 
     public mutating func update(id: UUID, _ change: (inout ConnectionRecord) -> Void) {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = index(of: id) else { return }
         change(&records[index])
+        // Kimlik değişirse dizin de izler (çağıranlar değiştirmez; yine de tutarlı kalsın).
+        if records[index].id != id {
+            sequence[id] = nil
+            sequence[records[index].id] = dropped + index
+        }
     }
 
-    public mutating func removeAll() { records.removeAll() }
+    public mutating func removeAll() {
+        records.removeAll()
+        reindex()
+    }
 
     /// Tek kaydı listeden çıkarır (izleyicide "Listeden Kaldır").
-    public mutating func remove(id: UUID) { records.removeAll { $0.id == id } }
+    public mutating func remove(id: UUID) {
+        guard sequence[id] != nil else { return }
+        records.removeAll { $0.id == id }
+        reindex()
+    }
+
+    /// Açık kayıtların kimlikleri, süreç numarasına göre (kayıt sırasıyla). Süreç başına bayt ve paket dağıtımı
+    /// her süreç için bütün günlüğü süzmek yerine tek geçişte bunu kullanır.
+    public func openIDsByPID() -> [Int32: [UUID]] {
+        var result: [Int32: [UUID]] = [:]
+        for record in records where record.isOpen { result[record.pid, default: []].append(record.id) }
+        return result
+    }
 
     /// Son `limit` farklı süreç (en yeni önce) — durum menüsündeki "Son Ağ Etkinliği".
     public func recentProcesses(limit: Int = 5, now: Date = Date()) -> [ProcessIdentity] {

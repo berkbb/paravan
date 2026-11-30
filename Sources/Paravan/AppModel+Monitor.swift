@@ -125,14 +125,14 @@ extension AppModel {
             }
         }
         // nettop yolu: süreç başına baytlar o sürecin açık bağlantılarına eşit dağıtılır (akış başına sayı yoktur).
+        let openByPID = update.connectionBytes.isEmpty && !update.processBytes.isEmpty ? connections.openIDsByPID() : [:]
         for (pid, delta) in update.processBytes where update.connectionBytes.isEmpty {
-            let open = connections.records.filter { $0.pid == pid && $0.isOpen }
-            guard !open.isEmpty else { continue }
+            guard let open = openByPID[pid] else { continue }
             let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
             // Bölmenin kalanı ilk bağlantıya yazılır; toplamlar süreç toplamıyla tutar.
             let restIn = delta.bytesIn - shareIn * Int64(open.count), restOut = delta.bytesOut - shareOut * Int64(open.count)
-            connections.update(id: open[0].id) { $0.bytesIn += restIn; $0.bytesOut += restOut }
-            for record in open { connections.update(id: record.id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
+            connections.update(id: open[0]) { $0.bytesIn += restIn; $0.bytesOut += restOut }
+            for id in open { connections.update(id: id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
             if let identity = cache[pid] {
                 let current = processBytes[identity.matchKey] ?? (0, 0)
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
@@ -191,13 +191,13 @@ extension AppModel {
 
     func applyProcessDeltas(_ rows: [SamplingParsers.ProcessBytes], deltas: Bool = true) {
         let update = samplingState.applyBytes(rows, deltas: deltas)
+        let openByPID = update.processBytes.isEmpty ? [:] : connections.openIDsByPID()
         for (pid, delta) in update.processBytes {
-            let open = connections.records.filter { $0.pid == pid && $0.isOpen }
-            if !open.isEmpty {
+            if let open = openByPID[pid] {
                 let shareIn = delta.bytesIn / Int64(open.count), shareOut = delta.bytesOut / Int64(open.count)
                 let restIn = delta.bytesIn - shareIn * Int64(open.count), restOut = delta.bytesOut - shareOut * Int64(open.count)
-                connections.update(id: open[0].id) { $0.bytesIn += restIn; $0.bytesOut += restOut }
-                for record in open { connections.update(id: record.id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
+                connections.update(id: open[0]) { $0.bytesIn += restIn; $0.bytesOut += restOut }
+                for id in open { connections.update(id: id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
             }
             if let identity = identityCache[pid] {
                 let current = processBytes[identity.matchKey] ?? (0, 0)
@@ -470,13 +470,13 @@ extension AppModel {
 
     /// Süreç başına paket farkları o sürecin açık bağlantılarına eşit bölünür (kalan ilk bağlantıya).
     func distributePackets(_ packets: [Int32: (packetsIn: Int64, packetsOut: Int64)]) {
+        let openByPID = packets.isEmpty ? [:] : connections.openIDsByPID()
         for (pid, delta) in packets {
-            let open = connections.records.filter { $0.pid == pid && $0.isOpen }
-            guard !open.isEmpty else { continue }
+            guard let open = openByPID[pid] else { continue }
             let count = Int64(open.count)
             let shareIn = delta.packetsIn / count, shareOut = delta.packetsOut / count
-            connections.update(id: open[0].id) { $0.packetsIn += delta.packetsIn - shareIn * count; $0.packetsOut += delta.packetsOut - shareOut * count }
-            for record in open { connections.update(id: record.id) { $0.packetsIn += shareIn; $0.packetsOut += shareOut } }
+            connections.update(id: open[0]) { $0.packetsIn += delta.packetsIn - shareIn * count; $0.packetsOut += delta.packetsOut - shareOut * count }
+            for id in open { connections.update(id: id) { $0.packetsIn += shareIn; $0.packetsOut += shareOut } }
         }
     }
 
