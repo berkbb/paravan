@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import os
 
 /// Diske yazılan ve dışa aktarılan kural belgesi (`.paravanrules`). Şema sürümlüdür: yeni alanlar varsayılanla eklenir,
 /// eski anahtarlar silinmez (geriye dönük uyumluluk kilidi).
@@ -376,5 +377,65 @@ public struct RuleFolder: Codable, Identifiable, Hashable, Sendable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+    }
+}
+
+/// Kural dosyasının yazma sırası. Belge (engel listesi girdileriyle birlikte) tek dosyaya yazılır ve büyük listelerde
+/// uzun sürer (150 000 kuralda 2,6 sn, 112 MB); bu yüzden ana iş parçacığının dışında yazılır ve art arda gelen
+/// kayıtlardan yalnızca en yenisi diske gider. Bütün yazmalar tek sırada yapılır: eski bir kayıt yenisinin üzerine
+/// yazamaz.
+public final class RuleSaveQueue: Sendable {
+    private let write: @Sendable (RuleDocument) throws -> Void
+    private let queue = DispatchQueue(label: "com.babadogantech.paravan.rule-save", qos: .userInitiated)
+    /// En son istenen kaydın numarası; sıradaki daha eski kayıtlar yazılmaz.
+    private let latest = OSAllocatedUnfairLock(initialState: 0)
+
+    public init(write: @escaping @Sendable (RuleDocument) throws -> Void) {
+        self.write = write
+    }
+
+    public convenience init(store: RuleStore) {
+        self.init(write: { try store.save($0) })
+    }
+
+    /// Şimdiye dek istenen kayıt sayısı (testler sıradaki kaydı bekler).
+    var requestedSaves: Int { latest.withLock { $0 } }
+
+    private func nextTicket() -> Int {
+        latest.withLock { value -> Int in
+            value += 1
+            return value
+        }
+    }
+
+    /// Arka planda yazar ve yazma bitince (ya da daha yeni bir kayıt istendiği için atlanınca) döner.
+    public func save(_ document: RuleDocument) async throws {
+        let ticket = nextTicket()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            queue.async { [self] in
+                guard latest.withLock({ $0 }) == ticket else {
+                    continuation.resume()
+                    return
+                }
+                do {
+                    try write(document)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Hemen yazar ve bitene kadar bekler (çıkış). Sıradaki eski kayıtlar atlanır; süren yazma önce biter.
+    public func saveNow(_ document: RuleDocument) throws {
+        _ = nextTicket()
+        try queue.sync { try write(document) }
+    }
+
+    /// Sıradaki kayıtları atlar ve süren yazma bitene kadar bekler (veri klasörü silinmeden önce).
+    public func discardPending() {
+        _ = nextTicket()
+        queue.sync {}
     }
 }

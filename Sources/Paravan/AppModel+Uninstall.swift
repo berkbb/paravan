@@ -52,6 +52,8 @@ extension AppModel {
         }
         if deleteData {
             saveTask?.cancel()
+            // Arka plandaki yazma, silinen klasörü yeniden oluşturmasın.
+            saveQueue.discardPending()
             historyStore.erase()
             let folders = [dataDirectory] + (isRealApp ? [AppLog.defaultDirectory] : [])
             let removed = folders.allSatisfy { folder in

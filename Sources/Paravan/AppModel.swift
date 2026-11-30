@@ -13,6 +13,8 @@ final class AppModel {
 
     let settings: AppSettings
     @ObservationIgnored let store: RuleStore
+    /// Kural dosyası ana iş parçacığının dışında, tek sırada yazılır (büyük engel listelerinde yazma saniyeler sürer).
+    @ObservationIgnored let saveQueue: RuleSaveQueue
     @ObservationIgnored let log = AppLog.shared
     @ObservationIgnored let extensionManager: ExtensionManager
     @ObservationIgnored var xpc: XPCClient?
@@ -247,6 +249,7 @@ final class AppModel {
     ) {
         self.settings = settings
         self.store = store
+        saveQueue = RuleSaveQueue(store: store)
         // İmza kayıtları ve geçmiş kural belgesinin yanında durur; testlerde geçici klasörde. Anahtar Zinciri yalnızca
         // gerçek belge konumunda kullanılır (testler kullanıcının Anahtar Zinciri'ne dokunmaz).
         let folder = store.fileURL.deletingLastPathComponent()
@@ -357,11 +360,11 @@ final class AppModel {
         refreshShadowOutcomes()
         saveTask?.cancel()
         let document = document
-        saveTask = Task { [store, log] in
+        saveTask = Task { [saveQueue, log] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
-                try store.save(document)
+                try await saveQueue.save(document)
             } catch {
                 log.error(.rules, "Rule file could not be saved", detail: error.localizedDescription)
             }
@@ -372,7 +375,7 @@ final class AppModel {
     func saveNow() {
         saveTask?.cancel()
         do {
-            try store.save(document)
+            try saveQueue.saveNow(document)
         } catch {
             log.error(.rules, "Rule file could not be saved", detail: error.localizedDescription)
         }

@@ -197,10 +197,10 @@ extension AppModel {
             // Kullanım sayaçları uzantıya geri gönderilmez (o zaten biliyor); yalnızca belgeye yazılır.
             saveTask?.cancel()
             let document = document
-            saveTask = Task { [store] in
+            saveTask = Task { [saveQueue] in
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled else { return }
-                try? store.save(document)
+                try? await saveQueue.save(document)
             }
         }
     }
