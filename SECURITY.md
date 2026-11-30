@@ -28,4 +28,4 @@ What you can expect:
 
 In scope: the Paravan app, its network system extension, the `paravan-cli` tool, the release artifacts and the build and release scripts in this repository.
 
-Out of scope: vulnerabilities in macOS itself, in third-party blocklists or in the DB-IP and registry data that Paravan downloads (report those to their publishers), and the known limitations listed in [`THREAT_MODEL.md`](THREAT_MODEL.md#known-limitations).
+Out of scope: vulnerabilities in macOS itself, in third-party blocklists or in the DB-IP and registry data that Paravan downloads (report those to their publishers), and the known limitations listed in [`THREAT_MODEL.md`](THREAT_MODEL.md#5-known-limitations).

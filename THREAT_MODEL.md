@@ -7,7 +7,7 @@ This document describes what Paravan protects, where its trust boundaries are, t
 - **Paravan app** (`Sources/Paravan`): user interface, rule editing, alerts, monitor. Runs as the logged-in user.
 - **Network system extension** (`Sources/ParavanExtension`, `NEFilterDataProvider`): runs as root, decides every new socket flow with the rule engine, pauses flows while an alert waits, and persists its configuration in `/Library/Application Support/Paravan/filter-configuration.json` (root-owned, `0600`). It loads only when the app and the extension are signed with a provisioning profile that carries the Network Extension capability.
 - **Observation mode**: ad-hoc builds cannot load the extension; the app samples `lsof` and `nettop` and evaluates the rules without filtering ("would be denied").
-- **`paravan-cli`**: reads the rule file; never writes it.
+- **`paravan-cli`**: reads the rule file and the preferences. The commands that change them (`profile`, `rulegroup`, `update-rule-groups`, `restore`, `write-preference`) are refused while the editing lock is on, unless the user turned off the lock's command-line coverage.
 
 ## 2. Assets
 
