@@ -16,7 +16,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 2. **Network Monitor:**
    - Process list with per-process allow/deny switches, connection table (state, server, port, protocol, sent, received, time), a large traffic chart and a **live world map** that draws arcs from your location to the places your apps talk to (countries from the public internet registries; cities optionally from the free DB-IP City Lite database, both fully offline) with light pulses travelling along open connections, a **filter bar** (denied, would-be-denied, unconfirmed, incoming, outgoing, open now, "from now on"), summary with denied / unconfirmed / incoming counts and top processes, domains and countries, time ranges from 2 minutes to everything.
    - Rules can be created from any connection (domain, host, IP, any, until quit).
-   - **Observation mode:** when the network extension is not available (ad-hoc build, extension not yet approved), Paravan reads open connections and per-connection byte counters from the kernel's socket list (no helper processes; `lsof` and `nettop` only as a fallback) and samples with `lsof` and per-process traffic with `nettop`. Observation shows everything but cannot block.
+   - **Observation mode:** when the network extension is not available (ad-hoc build, extension not yet approved), Paravan reads open connections and per-connection byte counters from the kernel's socket list, without helper processes. If that list is unavailable or disagrees with `lsof` on the first sample, Paravan falls back to sampling open connections with `lsof` and per-process traffic with `nettop`. Observation shows everything but cannot block.
 3. **Status Menu, Profiles, Blocklists & DNS:**
    - Menu bar icon with a live mirrored traffic sparkline (sent above, received below) and an operation-mode dot; popover with operation mode, live rates, traffic graph with peak labels, recent activity and recently denied connections.
    - Profiles (rule sets) with **automatic profile switching** by network (Wi-Fi name when Location Services allow it, router otherwise).
@@ -57,7 +57,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Console-style Log Window** (⌥⌘L) mirroring events to Apple Unified Logging (`com.babadogantech.paravan`) and `~/Library/Logs/Paravan/Paravan.log`.
 - **Finder services:** "Block Internet Access with Paravan" and "Show Connections in Paravan" on application bundles; dropping an app on the rules window creates a deny rule.
 - **Geolocation without a service:** IP addresses are mapped to countries with the registries' public statistics (`Scripts/update-geoip.sh`, `GeoIP-Guncelle.command`, or Settings › Monitor › Update Now). Cities are optional: Settings › Monitor › "Show cities on the map" downloads the DB-IP City Lite file once (attribution shown in the map and in Settings, as the CC BY 4.0 license requires). No API key, no third-party service at lookup time.
-- **Privacy:** Paravan sends nothing about you. It only downloads the public GitHub release list (after you allow it), the blocklists you subscribe to and, when you turn it on, the registries' geolocation statistics; see `Resources/InternetAccessPolicy.plist`.
+- **Privacy:** Paravan has no telemetry and sends nothing about you on its own. It downloads the public GitHub release list (after you allow it), the blocklists and rule groups you subscribe to and, when you turn them on, the registries' geolocation statistics and the optional city and network-owner (ASN) databases. Three optional features, all off by default, send data to an address you enter yourself: remote notifications (https), IPFIX export (connection records over unencrypted UDP, meant for a trusted network) and latency measurement (ICMP echo, only when you ask). See `Resources/InternetAccessPolicy.plist` and `THREAT_MODEL.md`.
 
 ---
 
@@ -69,6 +69,10 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 2. (Optional) Verify the SHA-256 checksum:
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
+   ```
+   Releases also carry an Ed25519 signature (`Paravan-<version>.dmg.sig`). Paravan checks it by itself before it offers a downloaded update; to check it by hand, run this from a checkout of this repository with the public key from `ParavanUpdatePublicEDKey` in `Support/Info.plist`:
+   ```bash
+   xcrun swift Scripts/update_signing.swift verify Paravan-<version>.dmg "$(cat Paravan-<version>.dmg.sig)" <public key>
    ```
 3. Open `Paravan-<version>.dmg` and drag **Paravan** to your **Applications** folder.
 4. **First launch:** Paravan is ad-hoc signed rather than signed with an Apple Developer ID and is not notarized. When a file is downloaded from the internet, macOS adds a `com.apple.quarantine` attribute to it, and Gatekeeper blocks quarantined apps that are not notarized, so the first launch shows a "Paravan can't be opened" warning.
