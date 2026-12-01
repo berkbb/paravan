@@ -76,7 +76,7 @@
 | ASI01 Goal Hijack | Rules and modes change only through user actions; text from blocklists, hostnames or logs is data, never instructions. |
 | ASI02 Tool Misuse | `CommandRunner` runs fixed system binaries with fixed arguments; no shell string concatenation. |
 | ASI03 Identity & Privilege Abuse | XPC code-signing requirement; editing lock with `LocalAuthentication`; extension runs with the minimum entitlements. |
-| ASI04 Supply Chain | No vendored code; blocklists HTTPS only; release assets checksummed and Ed25519-signed; the in-app update download requires a valid signature (`SHA256SUMS.txt` is an additional check only). |
+| ASI04 Supply Chain | No vendored code; blocklists HTTPS only; release assets checksummed and Ed25519-signed; the in-app update download requires a valid signature that also covers the release version (`.dmg.relsig`; `SHA256SUMS.txt` is an additional check only, and the DMG-only `.dmg.sig` is published for older installed versions). |
 | ASI05 Unexpected Code Execution | No scripting hooks, no plugin loading, no `eval`. |
 | ASI06 Memory & Context Poisoning | Rule document decoding is defensive (defaults for missing fields, `.bak` fallback); imports never overwrite factory rules. |
 | ASI07 Insecure Inter-Agent Communication | App ↔ extension messages are `Codable` JSON over an authenticated XPC connection. |

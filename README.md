@@ -70,9 +70,9 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
    ```
-   Releases also carry an Ed25519 signature (`Paravan-<version>.dmg.sig`). Paravan checks it by itself before it offers a downloaded update; to check it by hand, run this from a checkout of this repository with the public key from `ParavanUpdatePublicEDKey` in `Support/Info.plist`:
+   Releases also carry Ed25519 signatures: `Paravan-<version>.dmg.relsig` covers the version and the disk image, and `Paravan-<version>.dmg.sig` (the disk image only) is kept for versions up to 1.1.5. Paravan checks the signature by itself before it offers a downloaded update; to check it by hand, run this from a checkout of this repository with the public key from `ParavanUpdatePublicEDKey` in `Support/Info.plist`:
    ```bash
-   xcrun swift Scripts/update_signing.swift verify Paravan-<version>.dmg "$(cat Paravan-<version>.dmg.sig)" <public key>
+   xcrun swift Scripts/update_signing.swift verify-release <version> Paravan-<version>.dmg "$(cat Paravan-<version>.dmg.relsig)" <public key>
    ```
 3. Open `Paravan-<version>.dmg` and drag **Paravan** to your **Applications** folder.
 4. **First launch:** Paravan is ad-hoc signed rather than signed with an Apple Developer ID and is not notarized. When a file is downloaded from the internet, macOS adds a `com.apple.quarantine` attribute to it, and Gatekeeper blocks quarantined apps that are not notarized, so the first launch shows a "Paravan can't be opened" warning.

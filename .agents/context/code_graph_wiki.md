@@ -27,3 +27,4 @@
 - Changing `LKey` → update all three `Localizable.strings`; run `LocalizationTests`.
 - Changing `FilterEvent` or `FilterConfiguration` → both app (`AppModel+Filter.handle`) and extension (`ExtensionService`) must change together; they ship in the same bundle, so no version negotiation exists.
 - Changing `RuleEngine.specificity` → update `rules/math_rules.md` and `RuleEngineTests`.
+- Changing `UpdateSignature.message` or `messagePrefix` → change `releaseMessage` in `Scripts/update_signing.swift` identically; `Scripts/package.sh` and `Scripts/release.sh` must keep producing both `.dmg.sig` (DMG bytes, for versions up to 1.1.5) and `.dmg.relsig` (version-bound); run `AppUpdateDownloadTests`.

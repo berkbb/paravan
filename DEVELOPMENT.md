@@ -54,7 +54,7 @@ When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build witho
 swift test                                   # all suites; tests use temporary UserDefaults and rule folders
 ./Scripts/build_app.sh                       # build/Paravan.app, ad-hoc signed, observation mode
 ./Scripts/verify_bundle.sh                   # structure, strings, architectures, signature
-./Scripts/package.sh [--skip-tests]          # dist/Paravan-<version>.dmg + SHA256SUMS.txt (+ .sig when the Ed25519 key is present)
+./Scripts/package.sh [--skip-tests]          # dist/Paravan-<version>.dmg + SHA256SUMS.txt (+ .sig and .relsig when the Ed25519 key is present)
 ./Scripts/set-version.sh 1.0.1               # bumps both Info.plist files
 ```
 
@@ -70,11 +70,11 @@ APP_PROFILE=/path/Paravan.provisionprofile EXT_PROFILE=/path/ParavanExtension.pr
 
 ### Update signing
 
-Releases can carry an Ed25519 signature: `xcrun swift Scripts/update_signing.swift generate .secrets/paravan-update-signing-key.txt`, then paste the printed public key into `Support/Info.plist` under `ParavanUpdatePublicEDKey`. `package.sh` signs the DMG when the keychain key matches.
+Releases can carry an Ed25519 signature: `xcrun swift Scripts/update_signing.swift generate .secrets/paravan-update-signing-key.txt`, then paste the printed public key into `Support/Info.plist` under `ParavanUpdatePublicEDKey`. `package.sh` signs the DMG when the keychain key matches and writes two files: `Paravan-<version>.dmg.sig` (`sign`: the bytes of the DMG only; the versions up to 1.1.5 require it, so its meaning must not change) and `Paravan-<version>.dmg.relsig` (`sign-release <version> <file>`: the message `paravan-update-v1\n<version>\n<sha256>\n`, the same as `UpdateSignature.message`). Later versions require the `.relsig` and refuse a DMG signed for another version; a release with only the `.sig` opens its release page. `package.sh` verifies both (`verify`, `verify-release`) and exits with 1 when either cannot be produced or verified.
 
 ## Publishing a release (locally)
 
-`Yayimla.command` runs `Scripts/release.sh --dry-run`, asks for confirmation, then tags `v<version>` and creates the GitHub release with `gh`. Requirements: clean `main` equal to `origin/main`, a `## [<version>]` section in `CHANGELOG.md`, `gh auth login`.
+`Yayimla.command` runs `Scripts/release.sh --dry-run`, asks for confirmation, then tags `v<version>` and creates the GitHub release with `gh`. Requirements: clean `main` equal to `origin/main`, a `## [<version>]` section in `CHANGELOG.md`, `gh auth login`. The release carries the DMG, `SHA256SUMS.txt`, `.dmg.sig` and `.dmg.relsig`; `release.sh` stops before tagging when one is missing. A changelog section over 120,000 bytes is replaced in the release notes by a link to `CHANGELOG.md` at the tag (GitHub limits a release body to 125,000 characters).
 
 ## Agent tooling (.agents/ and Graphify)
 
