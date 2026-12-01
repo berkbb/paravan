@@ -67,8 +67,8 @@ EOF
 
 # --- Paketleme ---------------------------------------------------------------
 "$ROOT/Scripts/package.sh" "${PACKAGE_ARGS[@]+"${PACKAGE_ARGS[@]}"}"
-ASSETS=("dist/$NAME.dmg" "dist/SHA256SUMS.txt")
-[ -f "dist/$NAME.dmg.sig" ] && ASSETS+=("dist/$NAME.dmg.sig")
+# Ed25519 imzası zorunludur: uygulama imzasız sürümü kendisi indirmez (.sig yoksa yayımlama durur).
+ASSETS=("dist/$NAME.dmg" "dist/SHA256SUMS.txt" "dist/$NAME.dmg.sig")
 for asset in "${ASSETS[@]}"; do [ -f "$asset" ] || fail "$asset oluşmadı"; done
 
 # --- Etiket ve GitHub sürümü -------------------------------------------------

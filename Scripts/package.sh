@@ -41,6 +41,8 @@ cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGING/THIRD_PARTY_NOTICES.txt"
 hdiutil create -quiet -ov -volname "Paravan $VERSION" -srcfolder "$STAGING" -fs HFS+ -format UDZO "$DIST/$NAME.dmg"
 
 DMG_PATH="$DIST/$NAME.dmg"
+# Önceki paketlemeden kalan imza yeni DMG'ye ait değildir (release.sh .sig dosyasını zorunlu tutar).
+rm -f "$DMG_PATH.sig"
 SIGNING_TOOL=(xcrun swift "$ROOT/Scripts/update_signing.swift")
 APP_PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :ParavanUpdatePublicEDKey' "$ROOT/Support/Info.plist" 2>/dev/null || true)"
 
