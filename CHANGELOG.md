@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-01
+
+### Security
+- **Traffic capture no longer lets root write into Downloads.** `tcpdump` (run with the administrator password) wrote to a predictable file name in `~/Downloads` and `chown` followed symbolic links, so a planted link could hand a root-owned file to the user. The capture now goes to a directory root creates with `mktemp -d`, is handed over with `chown -h`, and Paravan moves the file to Downloads with the user's own rights (`PacketCapture`). Tests: `ProcessTreeAndCaptureTests`.
+- **Name-less TLS flows receive no data before a verdict.** A flow to a TLS port without a host name was let through until the client sent its ClientHello, with inbound data unfiltered; a denied process could connect and read what the server pushed. Such a flow is now denied at once when its process or address is denied (or Silent Deny or "deny unsigned processes" applies) and no name-based allow rule could match it; otherwise inbound data is held too, and a server that speaks first is decided by address (`RuleEngine.shouldAwaitServerName`, `FilterDataProvider.handleInboundData`). Tests: `IndexedFlowDecisionTests`.
+- **`pf` rules are rebuilt from parsed addresses.** A rule address such as `fe80::1%en0` followed by a line break (from an imported rule file) was copied into the ruleset loaded by `pfctl`. Addresses are now written in canonical form from the parsed value, and `IPAddress.parse` rejects text with control characters, whitespace or NUL. Tests: `PacketFilterTests`.
+- **The lock snapshot is no longer copied from a temporary file.** Root copied the snapshot from the user's temporary folder while the password dialog was open; the content now travels inside the privileged command (`EditingLockMarker.createCommand(snapshot:)`). Tests: `EditingLockMarkerTests`.
+- **The editing lock covers allow rules of every origin.** An allow rule written into the rule file with the origin "blocklist" or "identity check" was ignored by the lock snapshot and stayed in force. Allow and ask rules are now protected whatever their origin and are removed at launch when the snapshot does not contain them; while the administrator lock is on, a rule group update keeps the group's allow rules as they were and renews only its deny rules. An existing lock that covers rule groups with allow rules has to be unlocked and locked once more to take them into the snapshot. Tests: `LockSnapshotTests`.
+- **The in-app update requires the Ed25519 signature.** A release without a `.sig` file was accepted on `SHA256SUMS.txt` alone, which comes from the same place as the disk image. Such a release now only opens its release page; the checksum remains an additional check. `Scripts/release.sh` stops when the `.sig` is missing and `Scripts/package.sh` removes a signature left by an earlier run. Tests: `AppUpdateDownloadTests`.
+
+### Fixed
+- **The flow collector no longer crashes on huge counters.** One IPFIX or NetFlow datagram with byte or packet counters near the 64-bit limit overflowed the sum and ended the app; the sums now saturate (`FlowExportDecoder`, `FlowAggregate.merge`). Tests: `FlowExportTests`.
+- **The network extension does less work per connection with large blocklists.** The "does the decision depend on the name" check scanned every rule twice for each named flow, and each rule match rebuilt the whole rule index; the check now uses the index and the extension no longer rewrites its rule copy to count uses (the app keeps the counters). Verdicts are unchanged. Tests: `IndexedFlowDecisionTests`.
+- **A custom `.mmdb` with oversized metadata numbers is rejected instead of crashing the app** (`MMDBReader`). Tests: `MMDBTests`.
+
 ## [1.1.4] - 2026-11-30
 
 ### Fixed

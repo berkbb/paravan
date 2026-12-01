@@ -36,7 +36,7 @@ This document describes what Paravan protects, where its trust boundaries are, t
 | Spoofing | A program reports a fake host name or SNI to match an allow rule | Server-name verification against the connected address; unverifiable names fall back to address-based decisions |
 | Spoofing | A helper process acts for a trusted app | The helper is recorded as "via"; rules can require it; identity checks apply to the reporting app |
 | Tampering | A changed or re-signed binary keeps its old permissions | Signature-change tracking per path; revoked certificates, library-invalidated signatures and unreadable executables are reported; precautionary deny rules |
-| Tampering | A standard user disables the editing lock or edits the rule file | Root-owned lock marker (only an administrator can remove it); root-owned snapshot restores protected rules at launch |
+| Tampering | A standard user disables the editing lock or edits the rule file | Root-owned lock marker (only an administrator can remove it); root-owned snapshot restores protected rules at launch. Allow and ask rules are protected whatever origin they carry, so a rule written into the file as a "blocklist" or "identity check" entry cannot add a permission; only deny rules of those two origins and session rules created by alerts stay outside the snapshot |
 | Tampering | A blocklist download is modified in transit | https only; a list's rules never apply to other lists' entries; managed lists cannot be removed by the user |
 | Tampering | A malicious rule file is imported | Imports merge as unapproved rules (setting), never replace silently; backups before restore |
 | Repudiation | A rule change or decision cannot be traced | Log window and unified logging (`com.babadogantech.paravan`); rule origin, creation date, last use and approval state |
@@ -46,7 +46,7 @@ This document describes what Paravan protects, where its trust boundaries are, t
 | Denial of service | A huge or malformed download exhausts memory | Size limits (64 MB lists), streaming parsers for the geolocation and ASN databases, bounded caches |
 | Spoofing | A program with accessibility access clicks "Allow" in an alert for itself | Alert buttons accept only events from the HID system (real keyboard and mouse); simulated input is ignored and reported (VoiceOver is honoured) |
 | Elevation of privilege | Another local process drives the root extension over XPC | Code-signing requirement on every XPC connection (fail closed) |
-| Elevation of privilege | Privileged commands built from user input | Administrator commands (`pfctl`, lock marker) are fixed strings with quoted paths; no user text is interpolated |
+| Elevation of privilege | Privileged commands built from user input | Administrator commands (`pfctl`, lock marker, traffic capture) are built from fixed strings. Addresses in the `pf` ruleset are rewritten from the parsed value (`inet_ntop`), never copied from a rule, and text with control characters, whitespace or NUL is not an address. Root never opens, writes or changes the owner of a path the user can replace or create beforehand: the lock snapshot travels inside the command (base64) instead of a temporary file, and a traffic capture is written to a directory root creates with `mktemp -d`, handed over with `chown -h` and moved to Downloads by the app itself |
 
 ## 5. Known limitations
 
