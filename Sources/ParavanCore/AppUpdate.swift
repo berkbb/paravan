@@ -10,7 +10,8 @@ public struct AppRelease: Sendable, Equatable {
     public let downloadURL: URL?
     /// `SHA256SUMS.txt` (yayımlandıysa indirilen dosya bununla da doğrulanır; tek başına yetmez).
     public let checksumsURL: URL?
-    /// Ed25519 imzası (`<dosya>.sig`); uygulama içi indirme için zorunludur.
+    /// Sürüme bağlı Ed25519 imzası (`<dosya>.relsig`); uygulama içi indirme için zorunludur. Yalnızca dosya baytlarını
+    /// kapsayan eski `<dosya>.sig` kurulu eski sürümler içindir ve burada imza sayılmaz.
     public let signatureURL: URL?
 
     public init(version: String, pageURL: URL, downloadURL: URL?, checksumsURL: URL? = nil, signatureURL: URL? = nil) {
@@ -76,7 +77,7 @@ public enum AppUpdateChecker {
             case .missingPublicKey:
                 return "Embedded Ed25519 public key (\(UpdateSignature.publicKeyInfoKey)) is missing."
             case .missingVerificationMetadata:
-                return "Release does not include .sig or SHA256SUMS verification metadata."
+                return "Release does not include the .relsig Ed25519 signature."
             case .checksumMismatch(let expected, let actual):
                 return "SHA-256 mismatch (expected \(expected.prefix(12))..., got \(actual.prefix(12))...)."
             case .signatureInvalid:
@@ -130,7 +131,8 @@ public enum AppUpdateChecker {
             return url
         }
         let download = asset(withSuffix: ".dmg") ?? asset(withSuffix: ".zip")
-        let signatureName = download.map { $0.lastPathComponent.lowercased() + ".sig" }
+        // Sürüm numarasını da kapsayan imza aranır; yalnızca eski `.sig` dosyasını taşıyan sürüm imzasız sayılır.
+        let signatureName = download.map { $0.lastPathComponent.lowercased() + ".relsig" }
         return AppRelease(
             version: normalizedVersion(tag),
             pageURL: page,
@@ -148,6 +150,13 @@ public enum AppUpdateChecker {
               url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return false }
         let prefix = "/" + repository.lowercased() + (download ? "/releases/download/" : "/releases/")
         return url.standardized.path.lowercased().hasPrefix(prefix)
+    }
+
+    /// Kısa bir sürüm numarası mı: "1.2.3", "1.2.3-beta1"; en çok 40 karakter, yalnızca ASCII harf, rakam, nokta, tire, artı.
+    /// İmzalanan iletiye girdiği için satır sonu ya da başka bir karakter taşıyan etiket kabul edilmez.
+    static func isVersionText(_ text: String) -> Bool {
+        guard (1...40).contains(text.count), text.first?.isASCII == true, text.first?.isNumber == true else { return false }
+        return text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "." || $0 == "-" || $0 == "+") }
     }
 
     /// "v1.2.3" → "1.2.3"
@@ -192,7 +201,8 @@ public enum AppUpdateChecker {
         return try parse(data, repository: repository)
     }
 
-    /// Sürüm arşivini geçici bir dosyaya indirir; Ed25519 `.sig` imzasını (zorunlu) ve varsa SHA-256 özetini doğruladıktan sonra hedef klasöre taşır.
+    /// Sürüm arşivini geçici bir dosyaya indirir; Ed25519 `.relsig` imzasını (zorunlu) ve varsa SHA-256 özetini doğruladıktan sonra hedef klasöre taşır.
+    /// İmza dosyanın özetini VE sürüm numarasını kapsar (`UpdateSignature.message`): eski bir sürümün imzalı dosyası yeni sürüm diye kabul edilmez.
     /// Dosyayı uygulama kendisi indirdiği için karantina özniteliği taşımaz; bütünlük denetimi yalnızca bu doğrulamadır.
     public static func downloadAndVerify(
         release: AppRelease,
@@ -206,6 +216,15 @@ public enum AppUpdateChecker {
         // İmzasız sürüm indirilmez: `SHA256SUMS.txt` sürüm dosyalarını değiştirebilen birine karşı hiçbir şey kanıtlamaz.
         guard release.signatureURL != nil else {
             throw VerifiedDownloadError.missingVerificationMetadata
+        }
+        // Dosya adı adresin son bileşenidir ve yanıttan gelir: "..", "." ya da "/" (%2F) içeren bir ad geçici klasörün ya da
+        // hedef klasörün dışını gösterebilirdi; hiçbir istek yapılmadan reddedilir.
+        if let name = release.downloadURL?.lastPathComponent, name.isEmpty || name == "." || name == ".." || name.contains("/") {
+            throw VerifiedDownloadError.noDownloadURL
+        }
+        // Sürüm numarası imzalanan iletinin parçasıdır: düz sürüm metni olmayan bir etiket için geçerli imza olamaz.
+        guard isVersionText(release.version) else {
+            throw VerifiedDownloadError.signatureInvalid
         }
 
         let fm = FileManager.default
@@ -257,7 +276,7 @@ public enum AppUpdateChecker {
                 throw VerifiedDownloadError.downloadFailed(sigStatus)
             }
             let sigText = String(decoding: sigData, as: UTF8.self)
-            let isValid = try UpdateSignature.isValid(fileURL: stagedFileURL, signatureBase64: sigText, publicKeyBase64: publicKey)
+            let isValid = UpdateSignature.isValid(version: release.version, sha256: actualSHA, signatureBase64: sigText, publicKeyBase64: publicKey)
             guard isValid else {
                 throw VerifiedDownloadError.signatureInvalid
             }
@@ -295,8 +314,16 @@ public enum UpdateSignature {
         Bundle.main.object(forInfoDictionaryKey: publicKeyInfoKey) as? String
     }
 
-    /// Returns true when `signatureBase64` is a valid Ed25519 signature of the file for `publicKeyBase64`.
-    public static func isValid(fileURL: URL, signatureBase64: String, publicKeyBase64: String) throws -> Bool {
+    /// Sürüm imzasının kapsadığı ileti: sabit bir önek, sürüm numarası ve dosyanın SHA-256 özeti. `Scripts/update_signing.swift`
+    /// (`sign-release`) aynı iletiyi imzalar; biri değişirse öbürü de değişmelidir.
+    public static let messagePrefix = "paravan-update-v1"
+
+    public static func message(version: String, sha256: String) -> Data {
+        Data("\(messagePrefix)\n\(version)\n\(sha256.lowercased())\n".utf8)
+    }
+
+    /// Returns true when `signatureBase64` is a valid Ed25519 signature of this version and this digest for `publicKeyBase64`.
+    public static func isValid(version: String, sha256: String, signatureBase64: String, publicKeyBase64: String) -> Bool {
         guard
             let signature = Data(base64Encoded: signatureBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
             let publicKeyData = Data(base64Encoded: publicKeyBase64),
@@ -304,8 +331,7 @@ public enum UpdateSignature {
         else {
             return false
         }
-        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-        return publicKey.isValidSignature(signature, for: data)
+        return publicKey.isValidSignature(signature, for: message(version: version, sha256: sha256))
     }
 }
 

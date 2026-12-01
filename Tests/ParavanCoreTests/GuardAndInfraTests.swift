@@ -153,10 +153,10 @@ final class Counter: @unchecked Sendable {
 
 @Suite struct UpdateVerificationTests {
     @Test func releaseCarriesChecksumAndSignatureAssets() throws {
-        let json = #"{"tag_name":"v1.2.0","html_url":"https://github.com/o/r/releases/tag/v1.2.0","assets":[{"name":"Paravan-1.2.0.dmg","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg"},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/SHA256SUMS.txt"},{"name":"Paravan-1.2.0.dmg.sig","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg.sig"}]}"#
+        let json = #"{"tag_name":"v1.2.0","html_url":"https://github.com/o/r/releases/tag/v1.2.0","assets":[{"name":"Paravan-1.2.0.dmg","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg"},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/SHA256SUMS.txt"},{"name":"Paravan-1.2.0.dmg.relsig","browser_download_url":"https://github.com/o/r/releases/download/v1.2.0/Paravan-1.2.0.dmg.relsig"}]}"#
         let release = try AppUpdateChecker.parse(Data(json.utf8), repository: "o/r")
         #expect(release.checksumsURL?.lastPathComponent == "SHA256SUMS.txt")
-        #expect(release.signatureURL?.lastPathComponent == "Paravan-1.2.0.dmg.sig")
+        #expect(release.signatureURL?.lastPathComponent == "Paravan-1.2.0.dmg.relsig")
     }
 
     @Test func checksumVerification() throws {
