@@ -172,7 +172,8 @@ extension AppModel {
             let applied = blocklist.isRuleGroup || result.format == .paravanRules
                 ? RuleOperations.applyGroupPolicy(fresh, previous: previousRules, newDisabled: blocklist.addsNewRulesDisabled, rejectAllow: blocklist.rejectsAllowRules)
                 : fresh
-            RuleOperations.replaceGroup(id, with: applied, in: &rules)
+            // Yönetici korumalı kilit açıkken grubun izin kuralları değişmez (kopyayla uyuşmayan belge açılışta geri yüklenir).
+            RuleOperations.replaceGroup(id, with: lockMarkerPresent && !canEdit ? LockSnapshot.lockedGroupUpdate(applied, previous: previousRules) : applied, in: &rules)
             if let index = blocklists.firstIndex(where: { $0.id == id }) {
                 blocklists[index].lastUpdated = Date()
                 blocklists[index].lastError = nil

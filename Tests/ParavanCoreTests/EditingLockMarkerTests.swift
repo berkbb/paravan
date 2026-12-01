@@ -20,8 +20,36 @@ import Testing
         #expect(marker.createCommand.contains("chown root:wheel"))
         #expect(!marker.createCommand.contains("\""))
         #expect(marker.removeCommand == "/bin/rm -f '/Library/Application Support/Paravan/editing-lock' '/Library/Application Support/Paravan/locked-rules.json'")
-        #expect(marker.createCommand(snapshotSource: "/tmp/x.json").contains("/bin/cp '/tmp/x.json' '/Library/Application Support/Paravan/locked-rules.json'"))
+        // Kopya dosya yoluyla değil, komutun içinde taşınır: root kullanıcının yazabildiği hiçbir yolu okumaz.
+        let content = Data("{\"rules\":[]}\n".utf8)
+        let command = marker.createCommand(snapshot: content)
+        #expect(command.contains(" && " + EditingLockMarker.embedded(content) + " > '/Library/Application Support/Paravan/locked-rules.json.new'"
+            + " && /bin/mv -f '/Library/Application Support/Paravan/locked-rules.json.new' '/Library/Application Support/Paravan/locked-rules.json'"))
+        #expect(command.hasSuffix("/usr/sbin/chown root:wheel '/Library/Application Support/Paravan/locked-rules.json' && /bin/chmod 644 '/Library/Application Support/Paravan/locked-rules.json'"))
+        #expect(!command.contains("/bin/cp") && !command.contains("/tmp") && !command.contains("/var/folders"))
+        #expect(!command.contains("\"") && !command.contains("\\") && !command.contains("$") && !command.contains("`"))
+        #expect(PacketFilter.administratorScript(command).hasSuffix("with administrator privileges"))
         #expect(PacketFilter.administratorScript(marker.createCommand).hasPrefix("do shell script"))
+    }
+
+    /// Komutun içindeki boru hattı (yetkisiz çalıştırılır) kopyayı bayt bayt geri üretir; binlerce kurallık kopya da
+    /// komut satırı sınırının altında kalır.
+    @Test func embeddedSnapshotIsReproducedByThePipeline() throws {
+        let rules = (0..<3_000).map { Rule(process: identity("App\($0)", signing: "com.example.app\($0)", team: "TEAM"), action: .allow, remote: .domain("host\($0).example.com")) }
+        let content = try EditingLockMarker.encodeSnapshot(LockSnapshot(document: RuleDocument(rules: rules)))
+        let pipeline = EditingLockMarker.embedded(content)
+        #expect(pipeline.utf8.count < 512 * 1024)
+        #expect(!pipeline.contains("\"") && !pipeline.contains("\\") && !pipeline.contains("$") && !pipeline.contains("`") && !pipeline.contains("'"))
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", pipeline]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let reproduced = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        #expect(reproduced == content)
     }
 }
 
@@ -62,6 +90,56 @@ import Testing
         #expect(!restored.rules.contains { $0.lifetime == .thirtyDays })
         #expect(!restored.rules.contains { $0.id == blocked.id }) // kopyada olmayan listenin girdisi
         #expect(restored.profiles.count == 1)
+    }
+
+    /// Kopyanın izlemediği kökenlerle (engel listesi, kimlik denetimi) yazılmış izin kuralı kilidi aşamaz: belge
+    /// kopyayla uyuşmaz sayılır ve kural geri yüklemede atılır.
+    @Test func allowRulesCannotHideBehindUnprotectedOrigins() {
+        let now = Date()
+        let list = Blocklist(name: "L", url: URL(string: "https://example.com/l")!)
+        let deny = Rule(process: app, action: .deny, remote: .domain("ads.example"))
+        let entry = Rule(process: .anyProcess, action: .deny, remote: .domain("x.example"), groupID: list.id, origin: .blocklist)
+        let original = RuleDocument(rules: [deny, entry], blocklists: [list])
+        let snapshot = LockSnapshot(document: original, now: now)
+
+        var tampered = original
+        tampered.rules.append(Rule(process: .anyProcess, action: .allow, isPriority: true, origin: .blocklist))
+        tampered.rules.append(Rule(process: app, action: .allow, isPriority: true, groupID: list.id, origin: .blocklist))
+        tampered.rules.append(Rule(process: app, action: .allow, isPriority: true, origin: .identityCheck))
+        #expect(!snapshot.matches(tampered, now: now))
+        let restored = snapshot.restore(into: tampered, now: now)
+        #expect(!restored.rules.contains { $0.action != .deny })
+        #expect(restored.rules.contains { $0.id == deny.id } && restored.rules.contains { $0.id == entry.id })
+        #expect(snapshot.matches(restored, now: now))
+
+        // Kilitliyken olağan: liste güncellemesinin ret girdileri ve kimlik denetimi reddi.
+        var normal = original
+        normal.rules.append(Rule(process: .anyProcess, action: .deny, remote: .domain("y.example"), groupID: list.id, origin: .blocklist))
+        normal.rules.append(Rule(process: app, action: .deny, direction: .any, isPriority: true, origin: .identityCheck))
+        #expect(snapshot.matches(normal, now: now))
+    }
+
+    /// Kural grubunun izin kuralları kopyaya girer; kilitliyken gelen güncelleme onları değiştiremez, ret kuralları yenilenir.
+    @Test func ruleGroupAllowRulesAreProtectedAndFrozenWhileLocked() {
+        let now = Date()
+        var group = Blocklist(name: "G", url: URL(string: "https://example.com/g")!, isRuleGroup: true)
+        group.format = .paravanRules
+        let allow = Rule(process: app, action: .allow, remote: .domain("ok.example"), groupID: group.id, origin: .blocklist)
+        let deny = Rule(process: app, action: .deny, remote: .domain("bad.example"), groupID: group.id, origin: .blocklist)
+        let original = RuleDocument(rules: [allow, deny], blocklists: [group])
+        let snapshot = LockSnapshot(document: original, now: now)
+        #expect(snapshot.rules.map(\.id) == [allow.id])
+
+        let freshAllow = Rule(process: .anyProcess, action: .allow, groupID: group.id, origin: .blocklist)
+        let freshDeny = Rule(process: app, action: .deny, remote: .domain("worse.example"), groupID: group.id, origin: .blocklist)
+        let updated = LockSnapshot.lockedGroupUpdate([freshAllow, freshDeny], previous: [allow, deny])
+        #expect(updated.map(\.id) == [allow.id, freshDeny.id])
+        #expect(snapshot.matches(RuleDocument(rules: updated, blocklists: [group]), now: now))
+        // Kilit yokken yapılacak olağan güncelleme kopyayla uyuşmaz: yeni izin kuralı açılışta atılır.
+        let unlocked = RuleDocument(rules: [freshAllow, freshDeny], blocklists: [group])
+        #expect(!snapshot.matches(unlocked, now: now))
+        let restored = snapshot.restore(into: unlocked, now: now)
+        #expect(restored.rules.map(\.id) == [allow.id, freshDeny.id])
     }
 
     @Test func expiredTimedRulesAreNotResurrected() {

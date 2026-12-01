@@ -61,11 +61,14 @@ final class FilterDataProvider: NEFilterDataProvider {
         )
         lock.withLock { flowIDs[ObjectIdentifier(flow)] = descriptor.id }
         // Sistem ad bildirmediyse ve istemci önce konuşan bir TLS bağlantı noktasıysa, ad ClientHello'dan okunur.
-        // Gelen veri süzülmez: TLS'te sunucu, istemci ClientHello'yu göndermeden yanıt vermez.
+        // Adsız hâliyle reddedilecek ve hiçbir ad kuralının kurtaramayacağı akış beklenmez, aşağıda hemen reddedilir.
+        // Beklenen akışta gelen veri de süzülür: karardan önce sürece tek bayt ulaşmaz; sunucu önce konuşursa
+        // (dürüst TLS'te olmaz) karar `handleInboundData` içinde adsız verilir.
         if descriptor.remoteHost == nil, descriptor.direction == .outgoing, descriptor.ipProtocol == .tcp,
-           let port = descriptor.remotePort, TLSClientHello.ports.contains(port) {
+           let port = descriptor.remotePort, TLSClientHello.ports.contains(port),
+           service.awaitsServerName(descriptor, signatureValid: info?.isValid ?? false) {
             lock.withLock { awaitingHello[ObjectIdentifier(flow)] = (descriptor, info?.isValid ?? false) }
-            return .filterDataVerdict(withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: TLSClientHello.peekBytes)
+            return .filterDataVerdict(withFilterInbound: true, peekInboundBytes: 1, filterOutbound: true, peekOutboundBytes: TLSClientHello.peekBytes)
         }
         return service.newFlowVerdict(service.decide(descriptor, flow: flow, provider: self, signatureValid: info?.isValid ?? false))
     }
@@ -77,6 +80,12 @@ final class FilterDataProvider: NEFilterDataProvider {
             descriptor.remoteHost = name
         }
         return service.dataVerdict(service.decide(descriptor, flow: flow, provider: self, signatureValid: waiting.signatureValid, dataPhase: true))
+    }
+
+    /// Ad beklenirken sunucu önce veri gönderdi: ad beklenmez, akış adresine ve sürecine göre değerlendirilir.
+    override func handleInboundData(from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data) -> NEFilterDataVerdict {
+        guard let waiting = lock.withLock({ awaitingHello.removeValue(forKey: ObjectIdentifier(flow)) }) else { return .allow() }
+        return service.dataVerdict(service.decide(waiting.descriptor, flow: flow, provider: self, signatureValid: waiting.signatureValid, dataPhase: true))
     }
 
     override func handle(_ report: NEFilterReport) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
 
-/// Düzenleme kilidinin koruduğu kısım: kalıcı kurallar (engel listesi girdileri ve kimlik denetimi retleri hariç),
+/// Düzenleme kilidinin koruduğu kısım: kalıcı kurallar (engel listesi ve kimlik denetimi kökenli ret kuralları hariç),
 /// profiller ve engel listesi abonelikleri. Kilitlenirken root'a ait bir kopyası alınır; açılışta kural dosyası bu
 /// kopyayla uyuşmuyorsa (kullanıcı dosyayı elle değiştirmiş) korunan kısım kopyadan geri yüklenir. Kilitliyken
 /// uyarılar yalnızca geçici kural oluşturur, sayaçlar ve liste güncellemeleri ise karşılaştırmaya girmez.
@@ -22,9 +22,18 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
     }
 
     /// Korunan kurallar: kalıcı ve süreli kurallar. Kilitliyken uyarıların oluşturabildiği oturum kuralları (program ya da
-    /// oturum kapanana dek), engel listesi girdileri ve kimlik denetimi retleri hariç.
+    /// oturum kapanana dek), engel listesi girdileri ve kimlik denetimi retleri hariç. Bu iki kökenden yalnızca ret
+    /// kuralları dışarıda kalır: izin (ya da sor) kuralı hangi kökeni taşırsa taşısın korunur; kural dosyasına elle
+    /// "engel listesi" ya da "kimlik denetimi" kökeniyle yazılan izin kuralı kopyada olmadığından geri yüklemede atılır.
     public static func isProtected(_ rule: Rule) -> Bool {
-        !rule.lifetime.isSession && rule.origin != .blocklist && rule.origin != .identityCheck
+        guard !rule.lifetime.isSession else { return false }
+        return (rule.origin != .blocklist && rule.origin != .identityCheck) || rule.action != .deny
+    }
+
+    /// Kilitliyken güncellenen kural grubu: korunan kurallar (grubun izin kuralları) kopyadaki hâliyle kalır, yalnızca
+    /// korunmayan ret kuralları indirilenle yenilenir. Yeni izin kuralları kilit açılınca (bir sonraki güncellemede) gelir.
+    public static func lockedGroupUpdate(_ fresh: [Rule], previous: [Rule]) -> [Rule] {
+        previous.filter(isProtected) + fresh.filter { !isProtected($0) }
     }
 
     /// Kilitliyken kendiliğinden değişen alanlar karşılaştırma dışıdır.

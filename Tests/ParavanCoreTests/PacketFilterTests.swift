@@ -38,6 +38,42 @@ import Testing
         #expect(plan.ruleText.contains("block drop in quick proto tcp from { 2001:db8::10, 203.0.113.10, fe80::1 } port 443 to any"))
     }
 
+    /// Kural dosyasından gelen adres metni pf metnine hiçbir zaman olduğu gibi girmez: satır sonu, boşluk ya da NUL ile
+    /// kural eklenemez; geçerli adresler ayrıştırılan değerden yeniden yazılır.
+    @Test func addressesAreRebuiltFromTheParsedValue() {
+        let injected = [
+            Rule(process: .anyProcess, action: .deny, remote: .address("fe80::1%en0\npass out quick all")),
+            Rule(process: .anyProcess, action: .deny, remote: .addressRange("fe80::1%en0\npass out quick all/64")),
+            Rule(process: .anyProcess, action: .deny, remote: .address("198.51.100.7\0\npass out quick all")),
+            Rule(process: .anyProcess, action: .deny, remote: .address("198.51.100.7 pass")),
+        ]
+        let rejected = PacketFilter.plan(for: injected, activeProfile: nil, resolve: resolver)
+        #expect(rejected.isEmpty)
+        #expect(!rejected.ruleText.contains("pass"))
+
+        let accepted = [
+            Rule(process: .anyProcess, action: .deny, remote: .address("FE80:0:0:0:0:0:0:1%en0")),
+            Rule(process: .anyProcess, action: .deny, remote: .addressRange("2001:DB8:0:0::/48")),
+            Rule(process: .anyProcess, action: .deny, remote: .address(" 198.51.100.7")),
+        ]
+        let plan = PacketFilter.plan(for: accepted, activeProfile: nil, resolve: resolver)
+        #expect(plan.appliedRuleIDs == accepted.map(\.id))
+        #expect(plan.ruleText.contains("block drop out quick from any to fe80::1\n"))
+        #expect(plan.ruleText.contains("block drop out quick from any to 2001:db8::/48\n"))
+        #expect(plan.ruleText.contains("block drop out quick from any to 198.51.100.7\n"))
+        for line in plan.ruleText.split(separator: "\n") {
+            #expect(line.hasPrefix("# ") || line.hasPrefix("block drop "))
+        }
+
+        // Ayrıştırıcı denetim karakteri ve boşluk taşıyan metni adres saymaz.
+        #expect(IPAddress.parse("fe80::1%en0") != nil)
+        #expect(IPAddress.parse("fe80::1%en0\npass") == nil)
+        #expect(IPAddress.parse("fe80::1%en 0") == nil)
+        #expect(IPAddress.parse("198.51.100.7\0x") == nil)
+        #expect(IPAddress.parseCIDR("10.0.0.0\0/8") == nil)
+        #expect(RuleGroupFile.address("fe80::1%en0\nblock drop quick all") == nil)
+    }
+
     @Test func portsWithoutProtocolUseTCPAndUDPAndLocalPortsForIncoming() {
         let rule = Rule(process: .anyProcess, action: .deny, direction: .incoming, localPorts: .range(8000...8080), remote: .addressRange("192.0.2.0/24"))
         let lines = PacketFilter.lines(for: rule, addresses: ["192.0.2.0/24"])

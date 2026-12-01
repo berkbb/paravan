@@ -80,22 +80,25 @@ public struct MMDBReader: Sendable {
         }
         var decoder = Decoder(data: data, base: markerRange.upperBound - data.startIndex, limit: data.count)
         guard case .map(let map)? = try decoder.decode(at: markerRange.upperBound - data.startIndex) else { throw Failure.badMetadata }
-        guard let nodes = map["node_count"]?.unsigned, let record = map["record_size"]?.unsigned, let version = map["ip_version"]?.unsigned else {
+        // Sayılar dosyadan gelir: Int'e sığmayan ya da dosyadan büyük bir ağaç bildiren üst veri reddedilir (dönüşüm ve
+        // çarpma tuzağa düşmesin).
+        guard let nodes = map["node_count"]?.unsigned.flatMap(Int.init(exactly:)), let record = map["record_size"]?.unsigned.flatMap(Int.init(exactly:)),
+              let version = map["ip_version"]?.unsigned.flatMap(Int.init(exactly:)), nodes <= data.count else {
             throw Failure.badMetadata
         }
-        guard [24, 28, 32].contains(Int(record)) else { throw Failure.unsupportedRecordSize(Int(record)) }
+        guard [24, 28, 32].contains(record) else { throw Failure.unsupportedRecordSize(record) }
         let description = map["description"]?["en"]?.string
         metadata = Metadata(
-            nodeCount: Int(nodes), recordSize: Int(record), ipVersion: Int(version), databaseType: map["database_type"]?.string ?? "",
+            nodeCount: nodes, recordSize: record, ipVersion: version, databaseType: map["database_type"]?.string ?? "",
             buildDate: map["build_epoch"]?.unsigned.map { Date(timeIntervalSince1970: TimeInterval($0)) }, description: description
         )
-        treeSize = Int(nodes) * Int(record) / 4
+        treeSize = nodes * record / 4
         dataStart = treeSize + 16
         guard dataStart <= markerRange.lowerBound - data.startIndex else { throw Failure.corrupt }
         // IPv6 ağacında IPv4 adresleri ::/96 altındadır: 96 kez sol dal izlenir.
         var node = 0
         if version == 6 {
-            for _ in 0..<96 where node < Int(nodes) { node = try Self.record(in: data, node: node, bit: 0, recordSize: Int(record)) }
+            for _ in 0..<96 where node < nodes { node = try Self.record(in: data, node: node, bit: 0, recordSize: record) }
         }
         ipv4Start = node
     }

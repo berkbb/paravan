@@ -33,16 +33,28 @@ public struct EditingLockMarker: Sendable {
     }
 
     /// İşareti oluşturan komut (yönetici yetkisiyle çalışır). Yol tek tırnakla korunur; çift tırnak ve ters bölü içermez.
-    /// `snapshotSource` verilirse korunan kısmın kopyası da root'a ait olarak yerine konur.
-    public func createCommand(snapshotSource: String? = nil) -> String {
+    /// `snapshot` verilirse korunan kısmın kopyası da root'a ait olarak yerine konur. İçerik komutun içinde taşınır
+    /// (pf kuralları gibi): root, kullanıcının değiştirebileceği bir dosyayı açıp kopyalamaz. Kopya önce root'a ait
+    /// klasörde `.new` adıyla yazılır; çözme başarısız olursa eski kopya yerinde kalır.
+    public func createCommand(snapshot content: Data? = nil) -> String {
         let folder = Self.quoted(fileURL.deletingLastPathComponent().path), file = Self.quoted(fileURL.path)
         var command = "/bin/mkdir -p " + folder + " && /usr/sbin/chown root:wheel " + folder + " && /bin/chmod 755 " + folder
             + " && /usr/bin/touch " + file + " && /usr/sbin/chown root:wheel " + file + " && /bin/chmod 644 " + file
-        if let snapshotSource {
-            let snapshot = Self.quoted(snapshotURL.path)
-            command += " && /bin/cp " + Self.quoted(snapshotSource) + " " + snapshot + " && /usr/sbin/chown root:wheel " + snapshot + " && /bin/chmod 644 " + snapshot
+        if let content {
+            let snapshot = Self.quoted(snapshotURL.path), staged = Self.quoted(snapshotURL.path + ".new")
+            command += " && " + Self.embedded(content) + " > " + staged + " && /bin/mv -f " + staged + " " + snapshot
+                + " && /usr/sbin/chown root:wheel " + snapshot + " && /bin/chmod 644 " + snapshot
         }
         return command
+    }
+
+    /// İçeriği standart çıktıya yeniden üreten boru hattı: base64 (tırnak ve kabuk karakteri içermez). Komut satırının
+    /// uzunluğu sınırlı olduğundan (yaklaşık 1 MB) içerik önce zlib ile küçültülür; küçültülemezse olduğu gibi taşınır.
+    static func embedded(_ content: Data) -> String {
+        if let packed = try? (content as NSData).compressed(using: .zlib) as Data {
+            return "/bin/echo " + packed.base64EncodedString() + " | /usr/bin/base64 -D | /usr/bin/compression_tool -decode -a zlib"
+        }
+        return "/bin/echo " + content.base64EncodedString() + " | /usr/bin/base64 -D"
     }
 
     public var createCommand: String { createCommand() }

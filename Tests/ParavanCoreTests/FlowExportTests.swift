@@ -75,6 +75,23 @@ import Testing
         #expect(decoder.templateCount <= FlowExportDecoder.templateLimit)
     }
 
+    /// Dışa aktarıcının verdiği sayaçlar taşma yerine doyar (tek bir datagram uygulamayı çökertemez).
+    @Test func hugeCountersSaturateInsteadOfTrapping() {
+        let fields: [[UInt8]] = [u16(8) + u16(4), u16(12) + u16(4), u16(1) + u16(8), u16(85) + u16(8), u16(2) + u16(8), u16(86) + u16(8)]
+        let templateRecord = u16(256) + u16(fields.count) + fields.flatMap { $0 }
+        let template = u16(2) + u16(4 + templateRecord.count) + templateRecord
+        let huge: [UInt8] = [0x7F] + Array(repeating: 0xFF, count: 7)
+        let all: [UInt8] = Array(repeating: 0xFF, count: 8)
+        let record: [UInt8] = [192, 168, 1, 20] + [93, 184, 216, 34] + huge + huge + all + all
+        let data = u16(256) + u16(4 + record.count) + record
+        var decoder = FlowExportDecoder()
+        let flows = decoder.decode(ipfixMessage(template + data), from: "192.168.1.1")
+        #expect(flows.count == 1 && flows.first?.bytes == .max && flows.first?.packets == .max)
+        var table: [String: FlowAggregate] = [:]
+        FlowAggregate.merge(flows + flows, into: &table)
+        #expect(table.values.first?.flow.bytes == .max && table.values.first?.flow.packets == .max && table.values.first?.records == 2)
+    }
+
     @Test func aggregatesFlows() {
         let flow = ExportedFlow(source: "a", destination: "b", sourcePort: 1, destinationPort: 2, ipProtocol: .tcp, bytes: 10, packets: 1, start: nil, end: nil, exporter: "r")
         var table: [String: FlowAggregate] = [:]

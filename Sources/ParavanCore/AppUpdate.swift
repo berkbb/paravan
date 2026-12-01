@@ -8,9 +8,9 @@ public struct AppRelease: Sendable, Equatable {
     public let pageURL: URL
     /// .dmg varsa onun, yoksa .zip'in doğrudan indirme adresi.
     public let downloadURL: URL?
-    /// `SHA256SUMS.txt` (indirilen dosya bununla doğrulanır).
+    /// `SHA256SUMS.txt` (yayımlandıysa indirilen dosya bununla da doğrulanır; tek başına yetmez).
     public let checksumsURL: URL?
-    /// Ed25519 imzası (`<dosya>.sig`); yayımlandıysa doğrulanması zorunludur.
+    /// Ed25519 imzası (`<dosya>.sig`); uygulama içi indirme için zorunludur.
     public let signatureURL: URL?
 
     public init(version: String, pageURL: URL, downloadURL: URL?, checksumsURL: URL? = nil, signatureURL: URL? = nil) {
@@ -21,9 +21,10 @@ public struct AppRelease: Sendable, Equatable {
         self.signatureURL = signatureURL
     }
 
-    /// Sürüm uygulama içinde indirilip doğrulanabilir mi? (indirme adresi ve en az bir doğrulama dosyası)
+    /// Sürüm uygulama içinde indirilip doğrulanabilir mi? (indirme adresi ve Ed25519 imzası; özet dosyası arşivle aynı
+    /// yerden geldiği için tek başına doğrulama sayılmaz)
     public var canDownloadAndVerify: Bool {
-        downloadURL != nil && (signatureURL != nil || checksumsURL != nil)
+        downloadURL != nil && signatureURL != nil
     }
 }
 
@@ -191,7 +192,7 @@ public enum AppUpdateChecker {
         return try parse(data, repository: repository)
     }
 
-    /// Sürüm arşivini geçici bir dosyaya indirir; varsa SHA-256 özetini ve Ed25519 `.sig` imzasını doğruladıktan sonra hedef klasöre taşır.
+    /// Sürüm arşivini geçici bir dosyaya indirir; Ed25519 `.sig` imzasını (zorunlu) ve varsa SHA-256 özetini doğruladıktan sonra hedef klasöre taşır.
     /// Dosyayı uygulama kendisi indirdiği için karantina özniteliği taşımaz; bütünlük denetimi yalnızca bu doğrulamadır.
     public static func downloadAndVerify(
         release: AppRelease,
@@ -202,7 +203,8 @@ public enum AppUpdateChecker {
         guard let downloadURL = release.downloadURL else {
             throw VerifiedDownloadError.noDownloadURL
         }
-        guard release.signatureURL != nil || release.checksumsURL != nil else {
+        // İmzasız sürüm indirilmez: `SHA256SUMS.txt` sürüm dosyalarını değiştirebilen birine karşı hiçbir şey kanıtlamaz.
+        guard release.signatureURL != nil else {
             throw VerifiedDownloadError.missingVerificationMetadata
         }
 
@@ -262,7 +264,7 @@ public enum AppUpdateChecker {
             signatureVerified = true
         }
 
-        guard checksumVerified || signatureVerified else {
+        guard signatureVerified else {
             throw VerifiedDownloadError.missingVerificationMetadata
         }
 

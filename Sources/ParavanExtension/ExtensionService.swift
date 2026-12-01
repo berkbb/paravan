@@ -102,9 +102,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
     /// Önbellekte sonuç yoksa çözüm arka planda yapılır ve akış o süre bekletilir; ağ uzantısının akış kuyruğu
     /// engellenmez (çözümün kendi DNS akışı da bu kuyruktan geçer).
     func decide(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool, dataPhase: Bool = false) -> Outcome {
-        let (config, engine) = withState { ($0.configuration, $0.engine) }
+        let (config, engine, index) = withState { ($0.configuration, $0.engine, $0.index) }
         guard config.verifyServerNames, let host = descriptor.remoteHost,
-              ServerNameVerifier.decisionDependsOnName(descriptor, rules: config.rules, engine: engine, activeProfile: config.activeProfileID) else {
+              ServerNameVerifier.decisionDependsOnName(descriptor, index: index, engine: engine, activeProfile: config.activeProfileID) else {
             return evaluate(descriptor, flow: flow, provider: provider, signatureValid: signatureValid, dataPhase: dataPhase)
         }
         if let verified = nameVerifier.cachedResult(host: host, address: descriptor.remoteAddress) {
@@ -117,6 +117,17 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             if outcome != .pause { resume(flow, provider: provider, allow: outcome == .allow, dataPhase: dataPhase) }
         }
         return .pause
+    }
+
+    /// Adı bilinmeyen TLS akışında sunucu adı (SNI) beklenmeli mi? Adsız hâliyle reddedilecek ve hiçbir ad kuralının
+    /// kurtaramayacağı akış beklenmez: `decide` onu hemen reddeder (bağlantı kurulmadan, veri geçmeden).
+    func awaitsServerName(_ descriptor: FlowDescriptor, signatureValid: Bool) -> Bool {
+        withState { state in
+            let config = state.configuration
+            let deniesWithoutRule = config.operationMode == .silentDeny
+                || (config.denyUnsignedProcesses && !signatureValid && !descriptor.process.isAppleSystem)
+            return state.engine.shouldAwaitServerName(descriptor, index: state.index, activeProfile: config.activeProfileID, deniesWithoutRule: deniesWithoutRule)
+        }
     }
 
     /// Kararı akışın aşamasına uygun nesneyle verir.
@@ -249,8 +260,9 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
 
     private func markRuleUsed(_ ruleID: UUID?) {
         guard let ruleID else { return }
+        // Kullanım sayaçlarını uygulama tutar (olayla bildirilir). Uzantıdaki kopyada sayaç güncellenmez: yapılandırmayı
+        // değiştirmek, kural karar verdiği her akışta dizinin baştan kurulmasına yol açardı.
         withState { state in
-            RuleOperations.recordUse(of: ruleID, in: &state.configuration.rules)
             state.queue.append(.ruleUsed(ruleID, Date()))
         }
     }

@@ -35,6 +35,11 @@ public enum IPAddress {
 
     public static func parse(_ text: String) -> Value? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
+        // Yalnızca adres karakterleri (ve arayüz son eki): denetim karakteri, boşluk ya da NUL taşıyan metin adres
+        // sayılmaz (`inet_pton` NUL'da durur, son ek ise hiç denetlenmezdi).
+        guard trimmed.utf8.allSatisfy({ byte in
+            (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 58 || byte == 46 || byte == 37 || byte == 95 || byte == 45
+        }) else { return nil }
         var v4 = in_addr()
         if inet_pton(AF_INET, trimmed, &v4) == 1 {
             return Value(bytes: withUnsafeBytes(of: v4.s_addr) { Array($0) })
@@ -46,6 +51,14 @@ public enum IPAddress {
             return Value(bytes: withUnsafeBytes(of: v6) { Array($0) })
         }
         return nil
+    }
+
+    /// Ayrıştırılmış adresin kurallı metni (`inet_ntop`; arayüz son eki yok). Ayrıcalıklı komutlara giden metin girdiden
+    /// kopyalanmaz, bununla yeniden yazılır.
+    public static func canonicalText(_ value: Value) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        let result = value.bytes.withUnsafeBytes { inet_ntop(value.isIPv4 ? AF_INET : AF_INET6, $0.baseAddress, &buffer, socklen_t(buffer.count)) }
+        return result == nil ? "" : String(cString: buffer)
     }
 
     public static func parseCIDR(_ text: String) -> Range? {

@@ -53,4 +53,13 @@ public final class ServerNameVerifier: @unchecked Sendable {
         return engine.evaluate(flow, rules: rules, activeProfile: activeProfile, now: now)
             != engine.evaluate(anonymous, rules: rules, activeProfile: activeProfile, now: now)
     }
+
+    /// Aynı denetim, dizinle: sonuç aynıdır ama büyük engel listelerinde her akışta bütün kurallar iki kez taranmaz.
+    public static func decisionDependsOnName(_ flow: FlowDescriptor, index: RuleIndex, engine: RuleEngine, activeProfile: UUID?, now: Date = Date()) -> Bool {
+        guard let host = flow.remoteHost, !host.isEmpty, IPAddress.parse(host) == nil else { return false }
+        var anonymous = flow
+        anonymous.remoteHost = nil
+        return engine.evaluate(flow, index: index, activeProfile: activeProfile, now: now)
+            != engine.evaluate(anonymous, index: index, activeProfile: activeProfile, now: now)
+    }
 }

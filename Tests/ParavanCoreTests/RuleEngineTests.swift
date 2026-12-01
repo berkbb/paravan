@@ -321,3 +321,104 @@ import Testing
         #expect(PacketFilter.portText(spec) == "port { 20:30 80 443 }")
     }
 }
+
+/// Uzantının akış yolundaki dizinli değerlendirme ve adı sonradan gelen (SNI) akışlar.
+@Suite struct IndexedFlowDecisionTests {
+    let engine = RuleEngine()
+    let tool = identity("Tool", signing: "com.example.tool", team: "TEAM")
+    let other = identity("Other", signing: "com.example.other", team: "TEAM")
+
+    /// Karışık kural kümesi: engel listesi girdileri, süreç kuralları, adres, aralık, çok karşı uçlu, öncelikli, kapalı,
+    /// profile bağlı ve kimlik denetimi kuralları.
+    func mixedRules(profile: UUID) -> [Rule] {
+        var rules: [Rule] = (0..<300).map { Rule(process: .anyProcess, action: .deny, remote: .domain("ads\($0).example"), groupID: profile, origin: .blocklist) }
+        rules += (0..<50).map { Rule(process: .anyProcess, action: .deny, remote: .host("t\($0).tracker.example"), origin: .blocklist) }
+        var several = Rule(process: tool, action: .allow, remote: .domain("a.example"))
+        several.setRemotes([.domain("a.example"), .host("www.b.example"), .address("198.51.100.7")])
+        rules += [
+            Rule(process: tool, action: .deny),
+            Rule(process: tool, action: .allow, remote: .domain("ok.example")),
+            Rule(process: tool, action: .allow, remote: .host("ads7.example")),
+            Rule(process: other, action: .allow),
+            Rule(process: other, action: .deny, remote: .domain("ok.example"), isPriority: true),
+            Rule(process: .anyProcess, action: .deny, remote: .address("203.0.113.5")),
+            Rule(process: .anyProcess, action: .allow, ipProtocol: .tcp, ports: .single(443), remote: .addressRange("203.0.113.0/24")),
+            Rule(process: .anyProcess, action: .ask, remote: .domain("ask.example")),
+            Rule(process: other, action: .allow, remote: .domain("off.example"), isEnabled: false),
+            Rule(process: tool, action: .allow, remote: .domain("work.example"), profileID: profile),
+            Rule(process: other, action: .deny, direction: .any, isPriority: true, origin: .identityCheck),
+            several,
+        ]
+        return rules
+    }
+
+    func flows() -> [FlowDescriptor] {
+        let hosts: [String?] = [
+            nil, "ads7.example", "x.ads7.example", "ADS12.example.", "t3.tracker.example", "sub.t3.tracker.example", "ok.example", "www.ok.example",
+            "ask.example", "off.example", "work.example", "a.example", "www.b.example", "unknown.example", "203.0.113.5",
+        ]
+        let addresses = ["203.0.113.5", "203.0.113.9", "198.51.100.7", "192.0.2.1"]
+        var result: [FlowDescriptor] = []
+        for process in [tool, other, identity("Third", signing: "com.example.third", team: "TEAM")] {
+            for host in hosts {
+                for address in addresses {
+                    result.append(flow(process, host: host, address: address, port: 443))
+                    result.append(flow(process, proto: .udp, host: host, address: address, port: 53))
+                }
+            }
+        }
+        return result
+    }
+
+    /// Dizinli yol (uzantının kullandığı) her akışta doğrusal taramayla aynı kararı ve aynı "ada bağlı mı" yanıtını verir.
+    @Test func indexedDecisionsMatchTheLinearScanOnAMixedRuleSet() {
+        let profile = UUID()
+        let rules = mixedRules(profile: profile)
+        let index = RuleIndex(rules)
+        let now = Date()
+        var verdicts: Set<Verdict> = []
+        for active in [nil, profile] as [UUID?] {
+            for item in flows() {
+                let linear = engine.evaluate(item, rules: rules, activeProfile: active, now: now)
+                #expect(engine.evaluate(item, index: index, activeProfile: active, now: now) == linear)
+                #expect(ServerNameVerifier.decisionDependsOnName(item, index: index, engine: engine, activeProfile: active, now: now)
+                    == ServerNameVerifier.decisionDependsOnName(item, rules: rules, engine: engine, activeProfile: active, now: now))
+                verdicts.insert(linear)
+            }
+        }
+        // Küme gerçekten karışık: izin, ret ve "sor" kararlarının hepsi görüldü.
+        #expect(verdicts.contains(.ask) && verdicts.contains { $0.isAllowed } && verdicts.contains { if case .deny = $0 { true } else { false } })
+    }
+
+    /// Adı bilinmeyen TLS akışı: adsız hâliyle reddedilecekse ve hiçbir ad kuralı kurtaramıyorsa ad beklenmez.
+    @Test func namelessFlowsThatWouldBeDeniedAreNotLeftWaitingForAName() {
+        let blocklist = Rule(process: .anyProcess, action: .deny, remote: .domain("ads.example"), origin: .blocklist)
+        let denyTool = Rule(process: tool, action: .deny)
+        let denyAddress = Rule(process: .anyProcess, action: .deny, remote: .address("203.0.113.5"))
+        let nameless = flow(tool, host: nil, address: "203.0.113.5", port: 443)
+        func awaits(_ rules: [Rule], _ item: FlowDescriptor, deniesWithoutRule: Bool = false) -> Bool {
+            engine.shouldAwaitServerName(item, index: RuleIndex(rules), deniesWithoutRule: deniesWithoutRule)
+        }
+        // Süreç ya da adres ret kuralı: hemen reddedilir (engel listesindeki ret kuralları bunu değiştirmez).
+        #expect(!awaits([denyTool, blocklist], nameless))
+        #expect(!awaits([denyAddress, blocklist], flow(other, host: nil, address: "203.0.113.5", port: 443)))
+        // Kuralsız süreç sessiz reddetme kipinde ya da imzasız süreç ayarıyla: hemen reddedilir.
+        #expect(!awaits([blocklist], nameless, deniesWithoutRule: true))
+        // Reddetmeyen adsız karar: ad beklenir (engel listesi ada göre reddedebilir).
+        #expect(awaits([blocklist], nameless))
+        #expect(awaits([Rule(process: tool, action: .allow), blocklist], nameless))
+        // Ada bağlı izin (ya da sor) kuralı bu akışa uyabiliyorsa ad beklenir: "yalnızca şu alan adına izin ver".
+        let allowName = Rule(process: tool, action: .allow, remote: .domain("ok.example"))
+        #expect(awaits([denyTool, allowName], nameless))
+        #expect(awaits([allowName], nameless, deniesWithoutRule: true))
+        #expect(awaits([denyTool, Rule(process: .anyProcess, action: .ask, remote: .host("ask.example"))], nameless))
+        var several = Rule(process: tool, action: .allow, remote: .address("198.51.100.7"))
+        several.setRemotes([.address("198.51.100.7"), .host("www.b.example")])
+        #expect(awaits([denyTool, several], nameless))
+        // Başka sürecin, başka bağlantı noktasının, kapalı ya da etkin olmayan profilin ad kuralı kurtarmaz.
+        #expect(!awaits([denyTool, Rule(process: other, action: .allow, remote: .domain("ok.example"))], nameless))
+        #expect(!awaits([denyTool, Rule(process: tool, action: .allow, ports: .single(8443), remote: .domain("ok.example"))], nameless))
+        #expect(!awaits([denyTool, Rule(process: tool, action: .allow, remote: .domain("ok.example"), isEnabled: false)], nameless))
+        #expect(!awaits([denyTool, Rule(process: tool, action: .allow, remote: .domain("ok.example"), profileID: UUID())], nameless))
+    }
+}

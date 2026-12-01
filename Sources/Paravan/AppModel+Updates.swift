@@ -50,7 +50,7 @@ extension AppModel {
         }
     }
 
-    /// Sürüm uygulama içinde doğrulanabiliyorsa indirip doğrular; doğrulama dosyası olmayan eski sürümlerde yalnızca
+    /// Sürüm uygulama içinde doğrulanabiliyorsa indirip doğrular; Ed25519 imzası olmayan sürümlerde yalnızca
     /// sürüm sayfası açılır.
     func openAppDownload() {
         guard case .available(let release) = appUpdateState else { return }
@@ -61,7 +61,7 @@ extension AppModel {
         Task { await downloadAndVerifyAppUpdate(release: release) }
     }
 
-    /// Sürümü uygulamanın kendisi indirir; yayımlanan SHA256SUMS.txt ve Ed25519 imzası doğrulanmadan dosya
+    /// Sürümü uygulamanın kendisi indirir; Ed25519 imzası (zorunlu) ve yayımlanan SHA256SUMS.txt doğrulanmadan dosya
     /// İndirilenler'e taşınmaz (Verificator ile aynı mantık). Doğrulanan dosya Finder'da gösterilir.
     func downloadAndVerifyAppUpdate(
         release: AppRelease? = nil,

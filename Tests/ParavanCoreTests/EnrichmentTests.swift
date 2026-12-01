@@ -272,10 +272,22 @@ import Testing
         #expect(PacketCapture.filter(address: "93.184.216.34", port: 443) == "host 93.184.216.34 and port 443")
         #expect(PacketCapture.filter(address: "2001:db8::1", port: nil) == "ip6 host 2001:db8::1")
         #expect(PacketCapture.filter(address: "1.2.3.4; rm -rf /", port: nil) == nil)
-        let command = PacketCapture.command(filter: "host 1.2.3.4", file: "/Users/x/Downloads/Paravan-1.pcap", seconds: 30, owner: 501)
-        #expect(command == "/usr/sbin/tcpdump -i any -n -G 30 -W 1 -w '/Users/x/Downloads/Paravan-1.pcap' host 1.2.3.4 2>/dev/null ; /usr/sbin/chown 501 '/Users/x/Downloads/Paravan-1.pcap'")
-        #expect(PacketCapture.command(filter: "host 1.2.3.4", file: "/tmp/a'b.pcap", seconds: 30, owner: 501) == nil)
-        #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", file: "/tmp/a.pcap", seconds: 30, owner: 501) == nil)
+        // Root yalnızca kendi oluşturduğu klasöre yazar; kullanıcının klasörlerindeki hiçbir yol komuta girmez.
+        let command = PacketCapture.command(filter: "host 1.2.3.4", seconds: 30, owner: 501)
+        #expect(command == "D=$(/usr/bin/mktemp -d /private/var/tmp/paravan-capture.XXXXXXXXXXXX) || exit 1; "
+            + "/usr/sbin/tcpdump -i any -n -G 30 -W 1 -w $D/capture.pcap host 1.2.3.4 2>/dev/null ; "
+            + "/usr/sbin/chown -h 501 $D/capture.pcap ; /usr/sbin/chown -h 501 $D && /bin/echo $D")
+        #expect(command?.contains("/Users/") == false && command?.contains("Downloads") == false)
+        #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", seconds: 30, owner: 501) == nil)
+        #expect(PacketFilter.administratorScript(command ?? "\"").hasSuffix("with administrator privileges"))
+    }
+
+    @Test func capturedFolderIsAcceptedOnlyFromTheExpectedPlace() {
+        #expect(PacketCapture.capturedFolder(output: "/private/var/tmp/paravan-capture.aB3dE9xYz012\n")?.path == "/private/var/tmp/paravan-capture.aB3dE9xYz012")
+        #expect(PacketCapture.capturedFolder(output: "/private/var/tmp/paravan-capture.") == nil)
+        #expect(PacketCapture.capturedFolder(output: "/private/var/tmp/paravan-capture.ab/../../../etc") == nil)
+        #expect(PacketCapture.capturedFolder(output: "/Users/x/Downloads") == nil)
+        #expect(PacketCapture.capturedFolder(output: "") == nil)
     }
 }
 

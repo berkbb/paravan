@@ -77,21 +77,21 @@ public enum PacketFilter {
         )
     }
 
-    /// Karşı ucun pf'ye yazılacak adresleri; yalnızca ayrıştırılabilen IP ve CIDR metinleri (pf metnine başka hiçbir şey
-    /// girmez).
+    /// Karşı ucun pf'ye yazılacak adresleri; yalnızca ayrıştırılabilen IP ve CIDR metinleri. Metin kuraldan kopyalanmaz,
+    /// ayrıştırılan değerden yeniden yazılır (pf metnine başka hiçbir şey girmez).
     static func addresses(for remote: RemoteSpec, resolve: (String) -> [String]) -> [String] {
         switch remote {
         case .address(let text):
-            return IPAddress.parse(text) != nil ? [text] : []
+            return IPAddress.parse(text).map { [IPAddress.canonicalText($0)] } ?? []
         case .addressRange(let text):
-            return IPAddress.parseCIDR(text) != nil ? [text] : []
+            return IPAddress.parseCIDR(text).map { [IPAddress.canonicalText($0.network) + "/" + String($0.prefix)] } ?? []
         case .domain(let name), .host(let name):
             guard DomainName.isValid(name) else { return [] }
             var seen: Set<String> = []
             var result: [String] = []
             for raw in resolve(name) {
-                let text = raw.split(separator: "%").first.map(String.init) ?? raw
-                guard IPAddress.parse(text) != nil, seen.insert(text).inserted else { continue }
+                guard let text = IPAddress.parse(raw.split(separator: "%").first.map(String.init) ?? raw).map(IPAddress.canonicalText),
+                      seen.insert(text).inserted else { continue }
                 result.append(text)
                 if result.count == addressesPerName { break }
             }

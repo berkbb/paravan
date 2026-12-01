@@ -282,13 +282,18 @@ public struct RuleIndex: Sendable {
     let general: [(offset: Int, rule: Rule)]
     let domains: [String: [(offset: Int, rule: Rule)]]
     let hosts: [String: [(offset: Int, rule: Rule)]]
+    /// Karşı uçlarından biri ada bağlı olan ve reddetmeyen kurallar: adı henüz bilinmeyen bir akışın reddini yalnızca
+    /// bunlar değiştirebilir (engel listeleri reddettiği için burada yer almaz; liste kısa kalır).
+    let namedNonDeny: [Rule]
     public let count: Int
 
     public init(_ rules: [Rule]) {
         var general: [(Int, Rule)] = []
         var domains: [String: [(Int, Rule)]] = [:]
         var hosts: [String: [(Int, Rule)]] = [:]
+        var namedNonDeny: [Rule] = []
         for (offset, rule) in rules.enumerated() {
+            if rule.action != .deny, rule.remotes.contains(where: { Self.name(of: $0) != nil }) { namedNonDeny.append(rule) }
             // Birden çok karşı uçlu kurallar genel listede kalır (her akışta denenir).
             if rule.extraRemotes?.isEmpty == false {
                 general.append((offset, rule))
@@ -303,7 +308,16 @@ public struct RuleIndex: Sendable {
         self.general = general
         self.domains = domains
         self.hosts = hosts
+        self.namedNonDeny = namedNonDeny
         count = rules.count
+    }
+
+    /// Ada bağlı karşı ucun adı (alan adı ya da ana makine); ötekiler için nil.
+    static func name(of remote: RemoteSpec) -> String? {
+        switch remote {
+        case .domain(let name), .host(let name): name
+        default: nil
+        }
     }
 
     /// Akışa uyabilecek kurallar, özgün sırasıyla.
@@ -325,5 +339,25 @@ extension RuleEngine {
     /// Dizinle değerlendirme: `evaluate(_:rules:)` ile aynı sonuç, büyük kural listelerinde çok daha hızlı.
     public func evaluate(_ flow: FlowDescriptor, index: RuleIndex, activeProfile: UUID? = nil, now: Date = Date()) -> Verdict {
         evaluate(flow, rules: index.candidates(for: flow), activeProfile: activeProfile, now: now)
+    }
+
+    /// Sunucu adı henüz bilinmeyen akışta (ad ilk giden baytlardaki SNI'den okunacak) adı beklemek kararı değiştirebilir
+    /// mi? Adsız değerlendirme reddetmiyorsa evet (ad bir ret kuralına, ör. engel listesine uyabilir). Reddediyorsa — bir
+    /// ret kuralı ya da `deniesWithoutRule` (sessiz reddetme kipi, imzasız süreç ayarı) — yalnızca ada bağlı bir izin ya
+    /// da sor kuralı bu akışa uyabiliyorsa evet; değilse akış ad beklenmeden, hiç veri geçmeden reddedilir.
+    public func shouldAwaitServerName(_ flow: FlowDescriptor, index: RuleIndex, activeProfile: UUID? = nil, deniesWithoutRule: Bool, now: Date = Date()) -> Bool {
+        switch evaluate(flow, index: index, activeProfile: activeProfile, now: now) {
+        case .allow: return true
+        case .ask where !deniesWithoutRule: return true
+        case .ask, .deny: break
+        }
+        return index.namedNonDeny.contains { rule in
+            rule.isActive(at: now, profileID: activeProfile) && rule.remotes.contains { remote in
+                guard let name = RuleIndex.name(of: remote) else { return false }
+                var named = flow
+                named.remoteHost = name
+                return matches(rule, named)
+            }
+        }
     }
 }

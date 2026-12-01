@@ -87,6 +87,22 @@ enum TinyMMDB {
         #expect((try? MMDBReader(data: Data(truncatedTree)).lookup("1.2.3.4")) == nil)
     }
 
+    /// Üst verideki aşırı büyük sayılar çökme yerine hata verir.
+    @Test func oversizedMetadataIntegersThrow() {
+        let huge: [UInt8] = [UInt8(0 << 5 | 8), 2] + Array(repeating: 0xFF, count: 8)
+        func database(nodes: [UInt8], record: [UInt8], version: [UInt8]) -> Data {
+            let metadata = TinyMMDB.map([("node_count", nodes), ("record_size", record), ("ip_version", version)])
+            return Data(Array(repeating: 0, count: 64) + MMDBReader.marker + metadata)
+        }
+        let size = TinyMMDB.uint16(24), version = TinyMMDB.uint16(4)
+        #expect(throws: MMDBReader.Failure.badMetadata) { try MMDBReader(data: database(nodes: huge, record: size, version: version)) }
+        #expect(throws: MMDBReader.Failure.badMetadata) { try MMDBReader(data: database(nodes: TinyMMDB.uint32(1), record: huge, version: version)) }
+        #expect(throws: MMDBReader.Failure.badMetadata) { try MMDBReader(data: database(nodes: TinyMMDB.uint32(1), record: size, version: huge)) }
+        // Int'e sığan ama çarpımı taşıran düğüm sayısı.
+        #expect(throws: MMDBReader.Failure.badMetadata) { try MMDBReader(data: database(nodes: TinyMMDB.uint64(Int.max / 2), record: size, version: version)) }
+        #expect(throws: Never.self) { try MMDBReader(data: database(nodes: TinyMMDB.uint32(1), record: size, version: version)) }
+    }
+
     /// İsteğe bağlı: `PARAVAN_MMDB_SAMPLE` gerçek bir dosyayı gösteriyorsa okunur (depoya dosya konmaz).
     @Test func realDatabaseIfProvided() throws {
         guard let path = ProcessInfo.processInfo.environment["PARAVAN_MMDB_SAMPLE"] else { return }

@@ -23,9 +23,14 @@ public enum ProcessTree {
 }
 
 /// Trafik yakalama (`tcpdump`, yönetici yetkisiyle): bir bağlantının paketleri belirli bir süre `.pcap` dosyasına yazılır.
-/// Komut sabit parçalardan kurulur; adres ve bağlantı noktası doğrulanır, dosya yolu tırnaklanır.
+/// Komut sabit parçalardan kurulur; adres ve bağlantı noktası doğrulanır. Root, kullanıcının değiştirebileceği ya da
+/// önceden oluşturabileceği hiçbir yola yazmaz: yakalama, root'un `mktemp -d` ile kendi oluşturduğu (0700, adı tahmin
+/// edilemeyen) klasöre yapılır; klasör sonra kullanıcıya devredilir ve dosyayı İndirilenler'e uygulama kendisi taşır.
 public enum PacketCapture {
     public static let tcpdump = "/usr/sbin/tcpdump"
+    /// Yakalama klasörlerinin ön eki (`mktemp` sonuna rastgele harfler ekler) ve içindeki dosyanın adı.
+    public static let folderPrefix = "/private/var/tmp/paravan-capture."
+    public static let fileName = "capture.pcap"
 
     /// Süzgeç ifadesi: adres (ve varsa bağlantı noktası); geçersiz adres için nil.
     public static func filter(address: String, port: UInt16?) -> String? {
@@ -34,12 +39,25 @@ public enum PacketCapture {
         return port.map { host + " and port " + String($0) } ?? host
     }
 
-    /// `seconds` saniye yakalayıp çıkan ve dosyayı kullanıcıya veren komut.
-    public static func command(filter: String, file: String, seconds: Int, owner: uid_t) -> String? {
-        guard !file.contains("'"), !file.contains("\""), !file.contains("\\"), filter.allSatisfy({ $0.isLetter || $0.isNumber || " .:".contains($0) }) else {
+    /// `seconds` saniye yakalayıp çıkan komut. Dosya root'un yeni oluşturduğu klasöre yazılır; dosya ve klasör
+    /// (`chown -h`: simgesel bağ izlenmez) kullanıcıya devredilir ve klasörün yolu yazdırılır.
+    public static func command(filter: String, seconds: Int, owner: uid_t) -> String? {
+        guard filter.allSatisfy({ $0.isLetter || $0.isNumber || " .:".contains($0) }) else {
             return nil
         }
-        let quoted = "'" + file + "'"
-        return tcpdump + " -i any -n -G " + String(max(1, seconds)) + " -W 1 -w " + quoted + " " + filter + " 2>/dev/null ; /usr/sbin/chown " + String(owner) + " " + quoted
+        let chown = "/usr/sbin/chown -h " + String(owner) + " "
+        return "D=$(/usr/bin/mktemp -d " + folderPrefix + "XXXXXXXXXXXX) || exit 1; "
+            + tcpdump + " -i any -n -G " + String(max(1, seconds)) + " -W 1 -w $D/" + fileName + " " + filter + " 2>/dev/null ; "
+            + chown + "$D/" + fileName + " ; " + chown + "$D && /bin/echo $D"
+    }
+
+    /// Komutun yazdırdığı klasör yolu; yalnızca beklenen ön ek ve `mktemp`in eklediği harf ve rakamlar kabul edilir.
+    public static func capturedFolder(output: String) -> URL? {
+        let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = path.dropFirst(folderPrefix.count)
+        guard path.hasPrefix(folderPrefix), !suffix.isEmpty, suffix.utf8.allSatisfy({ byte in
+            (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+        }) else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 }

@@ -195,8 +195,9 @@ public struct FlowExportDecoder: Sendable {
                 case 7: sourcePort = UInt16(truncatingIfNeeded: Self.number(value))
                 case 11: destinationPort = UInt16(truncatingIfNeeded: Self.number(value))
                 case 4: proto = IPProtocol.from(number: Int32(truncatingIfNeeded: Self.number(value))) ?? .any
-                case 1, 85, 231, 232: bytes += Int64(truncatingIfNeeded: Self.number(value)) // octet delta/total, initiator/responder octets
-                case 2, 86: packets += Int64(truncatingIfNeeded: Self.number(value))
+                // Sayaçlar gönderenden gelir ve bir kayıtta birden çok kez bulunabilir: taşma yerine doyar.
+                case 1, 85, 231, 232: bytes = Self.saturatingSum(bytes, Int64(clamping: Self.number(value))) // octet delta/total, initiator/responder octets
+                case 2, 86: packets = Self.saturatingSum(packets, Int64(clamping: Self.number(value)))
                 case 150: start = Date(timeIntervalSince1970: TimeInterval(Self.number(value)))
                 case 151: finish = Date(timeIntervalSince1970: TimeInterval(Self.number(value)))
                 case 152: start = Date(timeIntervalSince1970: TimeInterval(Self.number(value)) / 1000)
@@ -218,6 +219,12 @@ public struct FlowExportDecoder: Sendable {
     }
 
     // MARK: - Yardımcılar
+
+    /// Taşmada tuzağa düşmek yerine sınırda kalan toplam.
+    static func saturatingSum(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+        let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? (rhs < 0 ? .min : .max) : sum
+    }
 
     static func number(_ bytes: [UInt8]) -> UInt64 {
         bytes.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
@@ -287,8 +294,8 @@ public struct FlowAggregate: Identifiable, Equatable, Sendable {
         for flow in flows {
             let key = Self.key(of: flow)
             if var existing = table[key] {
-                existing.flow.bytes += flow.bytes
-                existing.flow.packets += flow.packets
+                existing.flow.bytes = FlowExportDecoder.saturatingSum(existing.flow.bytes, flow.bytes)
+                existing.flow.packets = FlowExportDecoder.saturatingSum(existing.flow.packets, flow.packets)
                 existing.flow.end = flow.end ?? existing.flow.end
                 existing.records += 1
                 existing.lastSeen = now

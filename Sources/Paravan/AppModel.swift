@@ -453,15 +453,15 @@ final class AppModel {
     @discardableResult
     func protectLock() async -> Bool {
         guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return false }
-        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("paravan-lock-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: temporary) }
+        // Kopya geçici dosyaya yazılmaz: parola penceresi açıkken kullanıcının süreçleri dosyayı değiştirebilirdi.
+        let snapshot: Data
         do {
-            try EditingLockMarker.encodeSnapshot(LockSnapshot(document: document)).write(to: temporary, options: .atomic)
+            snapshot = try EditingLockMarker.encodeSnapshot(LockSnapshot(document: document))
         } catch {
             log.error(.app, "Lock snapshot could not be prepared", detail: error.localizedDescription)
             return false
         }
-        guard await runAsAdministrator(lockMarker.createCommand(snapshotSource: temporary.path), failure: .securityLockFailed) != nil else { return false }
+        guard await runAsAdministrator(lockMarker.createCommand(snapshot: snapshot), failure: .securityLockFailed) != nil else { return false }
         lockMarkerPresent = lockMarker.isPresent
         if lockMarkerPresent { log.info(.app, "Editing lock protected by an administrator marker and rule snapshot") }
         return lockMarkerPresent

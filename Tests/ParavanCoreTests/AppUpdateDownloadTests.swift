@@ -30,6 +30,10 @@ private func releaseJSON(tag: String, assets: [String]) -> Data {
     let bare = try AppUpdateChecker.parse(releaseJSON(tag: "v9.9.0", assets: ["Paravan-9.9.0.dmg"]), repository: repository)
     #expect(bare.signatureURL == nil && bare.checksumsURL == nil)
     #expect(!bare.canDownloadAndVerify)
+    // Yalnızca SHA256SUMS.txt yayımlayan sürüm uygulama içinde indirilmez: Ed25519 imzası zorunludur.
+    let unsigned = try AppUpdateChecker.parse(releaseJSON(tag: "v9.9.0", assets: ["Paravan-9.9.0.dmg", "SHA256SUMS.txt"]), repository: repository)
+    #expect(unsigned.checksumsURL != nil && unsigned.signatureURL == nil)
+    #expect(!unsigned.canDownloadAndVerify)
 }
 
 /// Ağ yerine sabit yanıtlar döndürür; yalnızca `updateDownloadIsVerifiedBeforeItReachesTheDestination` kullanır.
@@ -117,5 +121,12 @@ private final class MockUpdateURLProtocol: URLProtocol {
     MockUpdateURLProtocol.responses[dmgURL] = (404, Data())
     await expectRejected(.downloadFailed(404), full)
     await expectRejected(.missingVerificationMetadata, AppRelease(version: "9.9.0", pageURL: dmgURL, downloadURL: dmgURL))
+    // İmzasız sürüm, özeti tutsa bile reddedilir (özet dosyası arşivle aynı yerden gelir; tek başına kanıt değildir).
+    MockUpdateURLProtocol.responses = [dmgURL: (200, payload), sumURL: (200, checksums)]
+    await expectRejected(.missingVerificationMetadata, AppRelease(version: "9.9.0", pageURL: dmgURL, downloadURL: dmgURL, checksumsURL: sumURL))
+    // Yalnızca imza yayımlayan sürüm kabul edilir.
+    MockUpdateURLProtocol.responses = [dmgURL: (200, payload), sigURL: (200, signature)]
+    let signedOnly = try await verify(AppRelease(version: "9.9.0", pageURL: dmgURL, downloadURL: dmgURL, signatureURL: sigURL))
+    #expect(signedOnly.signatureVerified && !signedOnly.checksumVerified)
     await expectRejected(.noDownloadURL, AppRelease(version: "9.9.0", pageURL: dmgURL, downloadURL: nil, signatureURL: sigURL))
 }

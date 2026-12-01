@@ -152,13 +152,19 @@ extension AppModel {
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.homeDirectoryForCurrentUser
         let file = downloads.appendingPathComponent("Paravan-" + formatter.string(from: Date()) + ".pcap")
-        guard let command = PacketCapture.command(filter: filter, file: file.path, seconds: seconds, owner: getuid()) else { return }
+        guard let command = PacketCapture.command(filter: filter, seconds: seconds, owner: getuid()) else { return }
         captureRunning = true
         showToast(t(.captureStarted, seconds), systemImage: "record.circle")
         Task {
             defer { captureRunning = false }
-            guard await runAsAdministrator(command, failure: .captureFailed) != nil else { return }
-            if FileManager.default.fileExists(atPath: file.path) {
+            guard let output = await runAsAdministrator(command, failure: .captureFailed) else { return }
+            // Dosyayı İndirilenler'e uygulama (kullanıcı yetkisiyle) taşır; hedefte aynı adda bir şey varsa taşıma olmaz.
+            var moved = false
+            if let folder = PacketCapture.capturedFolder(output: output) {
+                moved = (try? FileManager.default.moveItem(at: folder.appendingPathComponent(PacketCapture.fileName), to: file)) != nil
+                try? FileManager.default.removeItem(at: folder)
+            }
+            if moved {
                 log.info(.monitor, "Traffic captured", detail: file.lastPathComponent)
                 NSWorkspace.shared.activateFileViewerSelecting([file])
             } else {
