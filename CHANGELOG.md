@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-02
+
+### Changed
+
+- **Apple Silicon (`arm64`) only:** Dropped Intel (`x86_64`) universal builds; `Scripts/build_app.sh`, `Scripts/package.sh`, and `Scripts/verify_bundle.sh` now build and verify `arm64`-only binaries.
+- **Repository renamed to `berkbb/paravan`:** Updated `ParavanRepository` in `Support/Info.plist`, `AppModelTypes`, `InternetAccessPolicy.plist`, tests, and documentation from `berkbb/paravan-mac-universal` to `berkbb/paravan`.
+
 ## [1.1.5] - 2026-12-01
 
 ### Security
