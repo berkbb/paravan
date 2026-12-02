@@ -1,6 +1,6 @@
 # Paravan
 
-Paravan (Romanian *paravan* = screen, shield) is a native network monitor and application firewall for macOS 26 (Tahoe) and later, written in **Swift 6.2** with **SwiftUI (Liquid Glass)** as a universal binary (`arm64` + `x86_64`). It shows which process connects where, asks you about new connections, and applies your rules through a NetworkExtension content filter.
+Paravan (Romanian *paravan* = screen, shield) is a native network monitor and application firewall for macOS 26 (Tahoe) and later, written in **Swift 6.2** with **SwiftUI (Liquid Glass)** for Apple Silicon (`arm64`). It shows which process connects where, asks you about new connections, and applies your rules through a NetworkExtension content filter.
 
 <p align="center"><img src="docs/screenshots/overview.png" width="900" alt="Paravan overview: observation mode, live traffic, top processes and network profile"></p>
 
@@ -63,9 +63,9 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 
 ## Installation
 
-**Requires:** macOS 26 (Tahoe) or later. Universal binary for Apple Silicon (`arm64`) and Intel (`x86_64`).
+**Requires:** macOS 26 (Tahoe) or later on Apple Silicon (`arm64`).
 
-1. Download the latest `Paravan-<version>.dmg` from the [Releases](https://github.com/berkbb/paravan-mac-universal/releases) page.
+1. Download the latest `Paravan-<version>.dmg` from the [Releases](https://github.com/berkbb/paravan/releases) page.
 2. (Optional) Verify the SHA-256 checksum:
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
@@ -97,7 +97,7 @@ macOS loads network filter system extensions only when the app and the extension
 # Run the test suites (Swift Testing)
 swift test
 
-# Build the universal app bundle (observation mode, ad-hoc signed) and verify it
+# Build the arm64 app bundle (observation mode, ad-hoc signed) and verify it
 ./Scripts/build_app.sh && ./Scripts/verify_bundle.sh
 
 # Build with a provisioning profile so the network filter can load

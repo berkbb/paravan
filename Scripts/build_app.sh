@@ -1,10 +1,10 @@
 #!/bin/bash
-# Paravan.app paketini derler ve hazırlar (varsayılan: evrensel arm64 + x86_64). Ağ uzantısı
+# Paravan.app paketini derler ve hazırlar (arm64). Ağ uzantısı
 # Contents/Library/SystemExtensions/com.babadogantech.paravan.extension.systemextension içine yerleştirilir.
 #
 # Ortam değişkenleri:
 #   CONFIG          debug | release (varsayılan: release)
-#   ARCHS           Derlenecek mimariler (varsayılan: "arm64 x86_64"; yalnızca bu Mac için: ARCHS=native)
+#   ARCHS           Derlenecek mimariler (varsayılan: "arm64"; yalnızca bu Mac için: ARCHS=native)
 #   SIGN_IDENTITY   İmza kimliği (varsayılan: "-", ad-hoc). Ad-hoc derleme yalnızca gözlem kipinde çalışır: macOS, ağ
 #                   süzgeci uzantısını ancak Apple Developer sağlama profiliyle imzalanmışsa yükler.
 #   TEAM_ID         Sağlama profilindeki takım kimliği; yetki dosyalarındaki TEAM_IDENTIFIER yerine konur.
@@ -14,7 +14,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${CONFIG:-release}"
-ARCHS="${ARCHS:-arm64 x86_64}"
+ARCHS="${ARCHS:-arm64}"
 BUILD_DIR="$ROOT/build"
 APP="$BUILD_DIR/Paravan.app"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"

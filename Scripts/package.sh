@@ -1,5 +1,5 @@
 #!/bin/bash
-# Paravan'ı dağıtıma hazır paketler: evrensel .app ve .dmg.
+# Paravan'ı dağıtıma hazır paketler: arm64 .app ve .dmg.
 #
 # Kullanım: package.sh [--skip-tests]
 #   --skip-tests   Testleri çalıştırmadan paketle

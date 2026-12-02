@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import ParavanCore
 
-private let repository = "berkbb/paravan-mac-universal"
+private let repository = "berkbb/paravan"
 
 private func releaseJSON(tag: String, assets: [String]) -> Data {
     let assetObjects = assets.map {

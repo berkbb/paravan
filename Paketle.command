@@ -1,5 +1,5 @@
 #!/bin/bash
-# Finder'da çift tıklayınca Paravan'ı paketler (.app, .dmg; evrensel).
+# Finder'da çift tıklayınca Paravan'ı paketler (.app, .dmg; arm64).
 cd "$(dirname "$0")" || exit 1
 ./Scripts/package.sh "$@"
 STATUS=$?

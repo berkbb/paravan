@@ -37,9 +37,12 @@ for LPROJ in "$ROOT/Resources/"*.lproj; do
   check_file "$SYSEXT/Contents/Resources/$LANG_DIR/InfoPlist.strings"
 done
 
-for BIN in "$APP/Contents/MacOS/Paravan" "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension"; do
+for BIN in "$APP/Contents/MacOS/Paravan" "$APP/Contents/MacOS/paravan-cli" "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension"; do
   if [ -f "$BIN" ]; then
-    lipo -archs "$BIN" | grep -q arm64 || fail "arm64 yok: ${BIN#"$APP/"}"
+    ARCHS="$(lipo -archs "$BIN" 2>/dev/null || echo "")"
+    [ "$ARCHS" = "arm64" ] || fail "Yalnızca arm64 değil ($ARCHS): ${BIN#"$APP/"}"
+  else
+    fail "Eksik ya da çalıştırılamaz: ${BIN#"$APP/"}"
   fi
 done
 

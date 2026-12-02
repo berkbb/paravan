@@ -103,7 +103,7 @@ import Testing
 
 @Suite struct AppUpdateTests {
     @Test func parsesReleaseAndRejectsForeignURLs() throws {
-        let repo = "berkbb/paravan-mac-universal"
+        let repo = "berkbb/paravan"
         let json = """
         {"tag_name":"v1.2.0","html_url":"https://github.com/\(repo)/releases/tag/v1.2.0","draft":false,"prerelease":false,
          "assets":[{"name":"Paravan-1.2.0.dmg","browser_download_url":"https://github.com/\(repo)/releases/download/v1.2.0/Paravan-1.2.0.dmg"},

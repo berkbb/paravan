@@ -1,7 +1,7 @@
 # AGENTS.md — Primary Constitution & L3 Persona Governance (`Paravan`)
 
-> **Repository:** `paravan-mac-universal` (`com.babadogantech.paravan`)
-> **Platform:** macOS 26 (Tahoe) and later — Universal Binary (`arm64` + `x86_64`)
+> **Repository:** `paravan` (`com.babadogantech.paravan`)
+> **Platform:** macOS 26 (Tahoe) and later — Apple Silicon (`arm64`)
 > **Language & Stack:** Swift 6.2 (`swift-tools-version: 6.2`), SwiftUI (Liquid Glass), AppKit, NetworkExtension, SystemExtensions
 > **Core Engine:** Apple `NEFilterDataProvider` content filter in the bundled system extension `com.babadogantech.paravan.extension`; `lsof` + `nettop` sampling as the observation fallback
 > **License:** GPL-3.0-only

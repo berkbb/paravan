@@ -117,7 +117,7 @@
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>This extension is required for Paravan to monitor and filter network connections.</string>
 	<key>ParavanRepository</key>
-	<string>berkbb/paravan-mac-universal</string>
+	<string>berkbb/paravan</string>
 	<key>ParavanUpdatePublicEDKey</key>
 	<string>dGC90ItErEScOwhEFsBe1sGQinJVnZouWZtTtdjwWZs=</string>
 	<key>UTExportedTypeDeclarations</key>

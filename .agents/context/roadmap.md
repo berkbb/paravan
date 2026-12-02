@@ -7,7 +7,7 @@
 
 ## 1. Delivered in v1.0
 
-- [x] **Universal macOS 26 Liquid Glass App (`arm64` + `x86_64`)** with Swift 6.2 strict concurrency.
+- [x] **Apple Silicon (`arm64`) macOS 26 Liquid Glass App** with Swift 6.2 strict concurrency.
 - [x] **Rule model and engine** with code-signature identity, specificity precedence, priority rules, lifetimes, profiles, approval state and factory rules.
 - [x] **Network system extension** (`NEFilterDataProvider`) with paused flows for alerts, XPC decisions, traffic reports and persisted configuration.
 - [x] **Connection alert** panel with scope/lifetime pickers, auto-confirm, deny-consequences warning and details.

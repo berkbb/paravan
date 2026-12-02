@@ -321,7 +321,7 @@ enum AppInfo {
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
     /// GitHub deposu ("sahip/ad"); tek kaynağı Info.plist'teki ParavanRepository anahtarıdır.
     static var repository: String {
-        Bundle.main.object(forInfoDictionaryKey: "ParavanRepository") as? String ?? "berkbb/paravan-mac-universal"
+        Bundle.main.object(forInfoDictionaryKey: "ParavanRepository") as? String ?? "berkbb/paravan"
     }
     static var currentYear: String { String(Calendar.current.component(.year, from: .now)) }
     static var architecture: String {

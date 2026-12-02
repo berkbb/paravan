@@ -79,7 +79,7 @@ private func makeModel() throws -> (AppModel, TestDefaults, URL) {
             defaults.remove()
             try? FileManager.default.removeItem(at: folder)
         }
-        let page = URL(string: "https://github.com/berkbb/paravan-mac-universal/releases/tag/v9.9.0")!
+        let page = URL(string: "https://github.com/berkbb/paravan/releases/tag/v9.9.0")!
         let release = AppRelease(version: "9.9.0", pageURL: page, downloadURL: page, signatureURL: page)
 
         await model.downloadAndVerifyAppUpdate(release: release) { _ in
