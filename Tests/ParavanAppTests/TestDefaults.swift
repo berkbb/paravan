@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import Darwin
 import Foundation
+import os
+
+private let trackedParavanDefaults = OSAllocatedUnfairLock(initialState: [(suite: String, folder: URL)]())
+private let installParavanDefaultsCleanup: Void = {
+    atexit {
+        for entry in trackedParavanDefaults.withLock({ $0 }) {
+            guard FileManager.default.fileExists(atPath: entry.folder.path) else { continue }
+            CFPreferencesAppSynchronize(entry.suite as CFString)
+            try? FileManager.default.removeItem(at: entry.folder)
+        }
+    }
+}()
 
 /// Bir testin ayar alanı (`UserDefaults`): kullanıcının `~/Library/Preferences` klasörüne hiçbir şey yazmaz.
 /// Alanın adı geçici bir klasörde mutlak bir yoldur: cfprefsd dosyayı `<yol>.plist` olarak o klasöre yazar.
@@ -25,11 +38,17 @@ final class TestDefaults: @unchecked Sendable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
         self.defaults = defaults
+        _ = installParavanDefaultsCleanup
+        trackedParavanDefaults.withLock { $0.append((suite, folder)) }
     }
 
     func remove() {
         defaults.removePersistentDomain(forName: suite)
         CFPreferencesAppSynchronize(suite as CFString)
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    deinit {
+        remove()
     }
 }
