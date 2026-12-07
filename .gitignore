@@ -13,3 +13,5 @@ graphify-out/
 Resources/GeoIP/*.csv
 # Başka ajan araçlarının bıraktığı yetenek dosyaları (projeye ait değil; .agents/skills/ ayrıdır).
 /skills/
+# İnceleme için indirilen upstream referans kopyası (Scripts/sync_upstream.sh); derlemeye girmez.
+/lulu-master/

@@ -15,6 +15,9 @@ graphify-out/
 # Reference application copies at the repository root (not part of the project)
 *.app/
 
+# Upstream study reference downloaded by Scripts/sync_upstream.sh (not part of the project)
+lulu-master/
+
 # Secrets, credentials, and private data
 .secrets/
 .env
