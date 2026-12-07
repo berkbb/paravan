@@ -48,7 +48,7 @@
 2. **Graph-First Code Navigation:** When `graphify-out/graph.json` exists, run `graphify query "<question>"` before grepping or reading sources; after code changes run `graphify update .`.
 3. **Context & Symbol Lookup:** Consult `context/domain_wiki.md` (rule semantics, extension lifecycle, observation mode), `context/code_graph_wiki.md` (symbols and dependencies) and `context/symbolic_memory_graph.md` (state graph) for architectural work.
 4. **Rule Verification:** Check `rules/about_rules.md` (index), `rules/ui_rules.md` (localization, accessibility, Liquid Glass), `rules/math_rules.md` (rule precedence, IP math, traffic aggregation) and the relevant core standards before implementing.
-5. **Skill Execution:** Use `skills/sentinel_test_skill.md` for test and bundle verification, `skills/extension_maintenance_skill.md` for anything touching the system extension, entitlements or signing, and `skills/snapshot_audit_skill.md` for rule document schema changes.
+5. **Skill Execution:** Use `skills/sentinel_test_skill.md` for test and bundle verification, `skills/extension_maintenance_skill.md` for anything touching the system extension, entitlements or signing, `skills/snapshot_audit_skill.md` for rule document schema changes, and `skills/upstream_sync_skill.md` only when the owner asks to check the tracked upstream (`docs/upstream-references.md`).
 6. **Roadmap & Rejected Specs:** Read `context/roadmap.md` and `context/user_rejected_spec.md` before proposing features; remove finished items from the roadmap only.
 
 ---
@@ -63,9 +63,9 @@
 | `Sources/ParavanExtension/` | System extension entry point, `FilterDataProvider`, `ExtensionService`. |
 | `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `tr.lproj`, `en.lproj`, `ro.lproj`. |
 | `Support/` | `Info.plist`, `Extension-Info.plist`, entitlements for app and extension (`TEAM_IDENTIFIER` placeholder replaced by `build_app.sh`). |
-| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `make_icon.swift`, `update_signing.swift`. |
+| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `sync_upstream.sh`, `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | `ParavanCoreTests` (engine, parsing, document, blocklists, sampling, localization, guards, log, update, IPC) and `ParavanAppTests` (settings, model flows, views). |
-| `docs/` | `reference-architecture-analysis.md`, screenshots. |
+| `docs/` | `reference-architecture-analysis.md`, `upstream-references.md`, `upstream-ledger.json`, screenshots. |
 
 ---
 
