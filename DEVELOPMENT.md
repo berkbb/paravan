@@ -17,9 +17,9 @@
 | `Sources/ParavanCLI/` | `main.swift`: wires `CommandLineTool` (Core) to the rule store, the preferences and the editing lock; built into `Paravan.app/Contents/MacOS/paravan-cli`. |
 | `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `GeoIP/` (`ipv4.csv`, `ipv6.csv` downloaded by `Scripts/update-geoip.sh`, git-ignored; `SOURCE.txt`), `tr.lproj`, `en.lproj`, `ro.lproj` (`Localizable.strings`, `InfoPlist.strings`, `InternetAccessPolicy.strings`, `ServicesMenu.strings`). |
 | `Support/` | `Info.plist`, `Extension-Info.plist`, `Paravan.entitlements`, `ParavanExtension.entitlements`. |
-| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `update-geoip.sh`, `make_icon.swift`, `update_signing.swift`. |
+| `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `update-geoip.sh`, `sync_upstream.sh` (developer-only upstream tracker), `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | Swift Testing suites for Core and App. |
-| `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), screenshots. |
+| `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), `upstream-references.md` and `upstream-ledger.json` (tracked open-source study reference and its review position), screenshots. |
 | `.agents/` | Agent constitution, context, rules and skills (English only). |
 
 ## Architecture
