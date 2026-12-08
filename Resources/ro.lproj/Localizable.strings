@@ -152,7 +152,7 @@
 "editorPortPrompt" = "any, 443, 8000-8080 sau 20-30, 80, 443";
 "validationRemoteRequired" = "Introduceți un domeniu, un nume de gazdă, o adresă IP sau un interval de adrese.";
 "validationPortInvalid" = "Introduceți un port între 0 și 65535 sau un interval precum 8000-8080.";
-"validationAddressInvalid" = "Introduceți o adresă IPv4 sau IPv6 validă ori un interval CIDR precum 10.0.0.0/8.";
+"validationAddressInvalid" = "Introduceți o adresă IPv4 sau IPv6 validă, un interval CIDR precum 10.0.0.0/8 sau un interval precum 10.0.0.5-10.0.0.90.";
 "validationDomainInvalid" = "Introduceți un domeniu sau un nume de gazdă valid, precum example.com.";
 
 "inspectorInformation" = "Informații";
@@ -1416,3 +1416,19 @@
 "networksShowMap" = "Hartă";
 "networksNoLocations" = "Nicio rețea nu are încă o locație cunoscută. Activați Setări › Monitor › Servicii de localizare; Paravan reține apoi unde era când v-ați conectat la fiecare rețea.";
 "networksLocation" = "Locație";
+"remotePattern" = "modelul %@";
+"remoteKindPattern" = "Model cu *";
+"editorPatternNote" = "Folosiți * pentru orice șir de caractere, de exemplu api-*.example.com sau 85.140.*.*. Modelul este comparat cu numele serverului sau, când numele nu este cunoscut, cu adresa. Separați mai multe modele prin virgule.";
+"validationPatternInvalid" = "Introduceți un model care conține cel puțin un *, de exemplu api-*.example.com.";
+"identityLevelFolder" = "Dosar (fără verificarea identității)";
+"editorChooseFolder" = "Alege dosarul…";
+"editorFolderNote" = "Regulă de dosar: se aplică fiecărui program din acest dosar și din subdosarele lui, indiferent de semnătura de cod. Orice poate scrie în dosar poate folosi regula.";
+"ruleFolderScope" = "fiecare program din dosar";
+"editorIncludesChildren" = "Aplică și programelor pe care le pornește";
+"editorIncludesChildrenNote" = "Regula se aplică și proceselor pornite de acest program și celor pornite de ele (de exemplu instrumente rulate dintr-un terminal). Programul este recunoscut după semnătura de cod. O regulă creată pentru programul pornit are prioritate.";
+"ruleIncludesChildren" = "și programele pe care le pornește";
+"inspectorProcessScope" = "Se aplică";
+"inspectorArguments" = "Argumente";
+"warningNetworkTool" = "%@ este un instrument de uz general livrat cu macOS: se conectează în numele celui care l-a pornit, nu pentru sine. Verificați procesul părinte și argumentele înainte de a permite.";
+"securityAskNetworkTools" = "Exclude instrumentele macOS de uz general din regulile generale de permitere";
+"securityAskNetworkToolsNote" = "Regulile de permitere pentru „Orice proces” și „Orice proces macOS” nu se aplică pentru curl, ssh, shell-uri și interpretoare de scripturi livrate cu macOS, deoarece orice program le poate rula. Conexiunile lor sunt tratate ca fără regulă; regulile create pentru instrumentul însuși și regulile din fabrică rămân valabile.";

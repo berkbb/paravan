@@ -96,7 +96,7 @@ extension AppModel {
         }, includeLocal: includeLocal, extraLocalRanges: settings.parsedExtraLocalRanges, socketCounters: socketCounters)
         identityCache = cache
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         for var record in update.records {
             let verdict = Insights.shadowVerdict(for: record, index: ruleIndex, engine: engine, activeProfile: activeProfileID)
             record.shadowOutcome = Insights.outcome(of: verdict, mode: settings.operationMode)
@@ -515,7 +515,7 @@ extension AppModel {
     /// Bu bağlantıya uyan kurallar.
     func matchingRules(for record: ConnectionRecord) -> [Rule] {
         let flow = Insights.flow(for: record)
-        return RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges).matchingRules(for: flow, in: rules, activeProfile: activeProfileID)
+        return settings.ruleEngine.matchingRules(for: flow, in: rules, activeProfile: activeProfileID)
     }
 
     /// Menü çubuğu simgesinin durumu.
@@ -534,7 +534,7 @@ extension AppModel {
     /// Kurallar değişince: gözlem kipinde gölge kararlar yeniden hesaplanır; süzgeç kipinde "onaylanmamış" (kuralsız
     /// izin verilmiş) kayıtlar artık bir kurala uyuyorsa onaylı sayılır.
     func refreshShadowOutcomes() {
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         let lookup = ruleIndex
         var records = connections.records
         var changed = false
@@ -646,7 +646,7 @@ extension AppModel {
     func rowRuleState(_ record: ConnectionRecord) -> RowRuleState {
         if record.outcome == .pending { return .pending }
         let flow = Insights.flow(for: record)
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         let verdict = engine.evaluate(flow, index: ruleIndex, activeProfile: activeProfileID)
         // Süzgeç kipinde kararı verilmiş bağlantı: kural şimdi tersini söylüyorsa çakışma.
         if monitorMode != .sampling, record.isOpen, let id = verdict.ruleID, record.outcome == .allowed || record.outcome == .denied,

@@ -424,6 +424,7 @@ final class AppSettings {
         static let securityLockEditing = "securityLockEditing"
         static let securityDenyUnsigned = "securityDenyUnsigned"
         static let securityVerifyServerNames = "securityVerifyServerNames"
+        static let securityAskNetworkTools = "securityAskNetworkTools"
         static let signatureChangeResponse = "signatureChangeResponse"
         static let setupCompleted = "setupCompleted"
         static let pfEnabled = "pfEnabled"
@@ -456,7 +457,7 @@ final class AppSettings {
             monitorAutoLocation, geoAutoUpdate, geoLastChecked, geoCityEnabled, geoCityLastChecked, geoASNEnabled, geoASNLastChecked, monitorReverseDNS, monitorFavorites, notifyFlagged, notifyFavorites,
             notifyProcessTrafficMB, notifyRateMBps, webhookEnabled, webhookURL, flowCollectorEnabled, flowCollectorPort, ipfixExportEnabled, ipfixExportHost, ipfixExportPort, securityAdminForGlobalRules, monitorShowOtherUsers, monitorShowNetworkExtensions, securityBlockSimulatedInput, appUpdateLastChecked, updateIncludePrereleases, rulesShowDisabled, soundRulesEnabled, monitorTreeView, ccDeniedCollapsed, alertCorner, lockAllowsProfileSwitching, lockCoversSettings, lockCoversCommandLine, monitorTreeShape, monitorAutoSort, monitorRowMeter, logNewestAtBottom, mapManualLocation, mapManualLocationName, trafficGraphShape, notificationsMuted,
             privacyHideFromOtherUsers,
-            securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, dnsEncryption, notifySilentModeConnections,
+            securityLockEditing, securityDenyUnsigned, securityVerifyServerNames, securityAskNetworkTools, dnsEncryption, notifySilentModeConnections,
             notifyAlertTimeout, notifyBlocklistUpdates, notifyBlocklistFailures, notifyProfileSwitch, markNewRulesUnapproved,
             markBlocklistEntriesUnapproved, approveOnSelection, trafficUnit, extraLocalRanges, lastSelectedSection,
             alertMinimized, monitorHiddenProcesses, monitorShowHidden, monitorPersistHistory, monitorHistoryDays,
@@ -618,6 +619,8 @@ final class AppSettings {
     var securityLockEditing: Bool { didSet { defaults.set(securityLockEditing, forKey: Key.securityLockEditing) } }
     var securityDenyUnsigned: Bool { didSet { defaults.set(securityDenyUnsigned, forKey: Key.securityDenyUnsigned) } }
     var securityVerifyServerNames: Bool { didSet { defaults.set(securityVerifyServerNames, forKey: Key.securityVerifyServerNames) } }
+    /// Toplu izin kuralları macOS'un genel amaçlı ağ araçlarına (curl, ssh, kabuklar …) uygulanmasın.
+    var securityAskNetworkTools: Bool { didSet { defaults.set(securityAskNetworkTools, forKey: Key.securityAskNetworkTools) } }
     /// Kod imzası değişen programlar için davranış (varsayılan: sor).
     /// Karşılama sihirbazı tamamlandı mı?
     var setupCompleted: Bool { didSet { defaults.set(setupCompleted, forKey: Key.setupCompleted) } }
@@ -751,6 +754,7 @@ final class AppSettings {
         securityLockEditing = defaults.object(forKey: Key.securityLockEditing) as? Bool ?? false
         securityDenyUnsigned = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool ?? true
         securityVerifyServerNames = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool ?? true
+        securityAskNetworkTools = defaults.bool(forKey: Key.securityAskNetworkTools)
         setupCompleted = defaults.object(forKey: Key.setupCompleted) as? Bool ?? false
         signatureChangeResponse = SignatureChangeResponse(rawValue: defaults.string(forKey: Key.signatureChangeResponse) ?? "") ?? .ask
         pfEnabled = defaults.object(forKey: Key.pfEnabled) as? Bool ?? false
@@ -864,6 +868,7 @@ final class AppSettings {
         securityLockEditing = false
         securityDenyUnsigned = true
         securityVerifyServerNames = true
+        securityAskNetworkTools = false
         signatureChangeResponse = .ask
         setupCompleted = false
         // pf durumu (belirteç, uygulama anı) sıfırlanmaz: kurallar sistemde yüklü kalır ve kaldırılabilmeleri gerekir.
@@ -914,6 +919,11 @@ final class AppSettings {
 
     /// Ayarlardaki ek yerel aralıklar, ayrıştırılmış.
     var parsedExtraLocalRanges: [IPAddress.Range] { IPAddress.parseRangeList(extraLocalRanges) }
+
+    /// Ayarlara göre kurulmuş kural motoru (gölge süzme, çözümleme ve kural listeleri için).
+    var ruleEngine: RuleEngine {
+        RuleEngine(extraLocalRanges: parsedExtraLocalRanges, asksForNetworkTools: securityAskNetworkTools, ancestors: ProcessAncestry.shared.resolver)
+    }
 
     /// Tüm pencerelere (Ayarlar ve Hakkında dahil) seçilen görünümü uygular.
     func applyAppearance() {

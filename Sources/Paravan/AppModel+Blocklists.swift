@@ -230,7 +230,7 @@ extension AppModel {
         let lists = Dictionary(uniqueKeysWithValues: blocklists.map { ($0.id, $0.name) })
         let blocklistRules = Dictionary(rules.filter { $0.origin == .blocklist }.map { ($0.id, $0.groupID) }, uniquingKeysWith: { first, _ in first })
         guard !blocklistRules.isEmpty else { return [] }
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         var table: [String: (count: Int, list: String)] = [:]
         for record in deniedRecords(since: now.addingTimeInterval(-Self.widgetWindow)) {
             let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), index: ruleIndex, activeProfile: activeProfileID).ruleID

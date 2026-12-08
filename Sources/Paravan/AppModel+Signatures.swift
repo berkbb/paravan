@@ -76,7 +76,7 @@ extension AppModel {
         guard let change = pendingSignatureChange(for: flow) else { return }
         trustSignatureChange(change)
         guard pendingFlows.contains(where: { $0.id == flow.id }) else { return }
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         switch engine.evaluate(flow, rules: rules, activeProfile: activeProfileID) {
         case .allow: decide(flow, action: .allow, template: nil, once: true)
         case .deny: decide(flow, action: .deny, template: nil, once: true)
@@ -90,7 +90,7 @@ extension AppModel {
         guard requireEditing(), let change = pendingSignatureChange(for: flow) else { return }
         acceptModification(for: flow)
         var changed = 0
-        for index in rules.indices where rules[index].process.path == change.path && !rules[index].isLocked {
+        for index in rules.indices where rules[index].process.path == change.path && !rules[index].isLocked && rules[index].identityLevel != .folder {
             rules[index].identityLevel = .path
             changed += 1
         }
@@ -142,7 +142,7 @@ extension AppModel {
 
     /// İmza sorunu yüzünden bu akışa uygulanmayan "herhangi bir süreç" kuralı (uyarıdaki açıklama).
     func skippedWildcardRule(for flow: FlowDescriptor) -> Rule? {
-        RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges).skippedWildcardRule(for: flow, rules: rules, activeProfile: activeProfileID)
+        settings.ruleEngine.skippedWildcardRule(for: flow, rules: rules, activeProfile: activeProfileID)
     }
 
     /// Önceki imzanın okunur özeti; ad-hoc programlarda kod sağlamasının başı da gösterilir.
@@ -262,6 +262,7 @@ extension AppModel {
         case .translocated: t(.warningTranslocated)
         case .internationalizedDomain(let unicode, let ascii): t(.warningInternationalDomain, unicode, ascii)
         case .unusualAddress(let address, let kind, let range): t(.warningUnusualAddress, address, addressKindTitle(kind), range)
+        case .networkTool(let name): t(.warningNetworkTool, name)
         }
     }
 
@@ -270,6 +271,7 @@ extension AppModel {
         case .signature: t(.identityLevelSignature)
         case .codeIdentifier: t(.identityLevelCodeIdentifier)
         case .path: t(.identityLevelPath)
+        case .folder: t(.identityLevelFolder)
         }
     }
 

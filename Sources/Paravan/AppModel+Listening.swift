@@ -64,7 +64,7 @@ extension AppModel {
             process: socket.process, pid: socket.pids.first ?? 0, direction: .incoming, ipProtocol: socket.ipProtocol,
             remoteAddress: "0.0.0.0", localPort: socket.port
         )
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         switch engine.evaluate(probe, rules: rules, activeProfile: activeProfileID) {
         case .allow(let id) where id != nil: return .allow
         case .deny(let id) where id != nil: return .deny

@@ -708,6 +708,12 @@ private struct SecuritySettingsView: View {
                             .disabled(model.managed.isManaged(ManagedConfiguration.denyUnsigned))
                             .onChange(of: settings.securityDenyUnsigned) { model.pushConfiguration() }
                         Text(settings.t(.securityDenyUnsignedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Toggle(settings.t(.securityAskNetworkTools), isOn: $settings.securityAskNetworkTools)
+                            .onChange(of: settings.securityAskNetworkTools) {
+                                model.pushConfiguration()
+                                model.refreshShadowOutcomes()
+                            }
+                        Text(settings.t(.securityAskNetworkToolsNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)

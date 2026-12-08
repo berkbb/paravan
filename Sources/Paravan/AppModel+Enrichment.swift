@@ -144,6 +144,12 @@ extension AppModel {
         return t(.parentProcessFormat, parent.name, Int(parent.pid))
     }
 
+    /// Sürecin komut satırı argümanları (programın kendisi hariç); süreç bittiyse, argümanı yoksa ya da okunamıyorsa nil.
+    /// Yalnızca ekranda gösterilir; günlüğe ya da geçmişe yazılmaz.
+    func processArgumentsText(pid: Int32) -> String? {
+        ProcessArguments.read(pid: pid).flatMap(ProcessArguments.displayText)
+    }
+
     /// Seçili bağlantının trafiğini 30 saniye yakalar (yönetici parolası sorulur) ve İndirilenler'de gösterir.
     func captureTraffic(for record: ConnectionRecord, seconds: Int = 30) {
         guard !captureRunning, let filter = PacketCapture.filter(address: record.remoteAddress, port: record.remotePort) else { return }

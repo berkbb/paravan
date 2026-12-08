@@ -152,7 +152,7 @@
 "editorPortPrompt" = "any, 443, 8000-8080 ya da 20-30, 80, 443";
 "validationRemoteRequired" = "Bir alan adı, ana makine adı, IP adresi ya da adres aralığı girin.";
 "validationPortInvalid" = "0 ile 65535 arasında bir bağlantı noktası ya da 8000-8080 gibi bir aralık girin.";
-"validationAddressInvalid" = "Geçerli bir IPv4 ya da IPv6 adresi ya da 10.0.0.0/8 gibi bir CIDR aralığı girin.";
+"validationAddressInvalid" = "Geçerli bir IPv4 ya da IPv6 adresi, 10.0.0.0/8 gibi bir CIDR aralığı ya da 10.0.0.5-10.0.0.90 gibi bir aralık girin.";
 "validationDomainInvalid" = "example.com gibi geçerli bir alan adı ya da ana makine adı girin.";
 
 "inspectorInformation" = "Bilgi";
@@ -1416,3 +1416,19 @@
 "networksShowMap" = "Harita";
 "networksNoLocations" = "Henüz konumu bilinen ağ yok. Ayarlar › İzleyici › Konum Servisleri'ni açın; Paravan her ağa katıldığında nerede olduğunu hatırlar.";
 "networksLocation" = "Konum";
+"remotePattern" = "desen %@";
+"remoteKindPattern" = "* İçeren Desen";
+"editorPatternNote" = "Herhangi bir karakter dizisi için * kullanın; örneğin api-*.example.com ya da 85.140.*.*. Desen sunucu adıyla, ad bilinmiyorsa adresle karşılaştırılır. Birden çok deseni virgülle ayırın.";
+"validationPatternInvalid" = "En az bir * içeren bir desen girin; örneğin api-*.example.com.";
+"identityLevelFolder" = "Klasör (Kimlik Denetimi Yok)";
+"editorChooseFolder" = "Klasör Seç…";
+"editorFolderNote" = "Klasör kuralı: kod imzası ne olursa olsun bu klasörün ve alt klasörlerinin içindeki her programa uyar. Klasöre yazabilen her şey bu kuralı kullanabilir.";
+"ruleFolderScope" = "klasördeki her program";
+"editorIncludesChildren" = "Başlattığı programlara da uygula";
+"editorIncludesChildrenNote" = "Kural, bu programın başlattığı süreçlere ve onların başlattıklarına da uyar (örneğin bir terminalden çalıştırılan araçlar). Program kod imzasıyla tanınır. Başlatılan programın kendi kuralı önce gelir.";
+"ruleIncludesChildren" = "ve başlattığı programlar";
+"inspectorProcessScope" = "Kapsam";
+"inspectorArguments" = "Argümanlar";
+"warningNetworkTool" = "%@ macOS ile gelen genel amaçlı bir araçtır: kendi adına değil, onu başlatan adına bağlanır. İzin vermeden önce üst sürece ve argümanlara bakın.";
+"securityAskNetworkTools" = "Genel amaçlı macOS araçlarını toplu izin kurallarının dışında tut";
+"securityAskNetworkToolsNote" = "“Herhangi Bir Süreç” ve “Herhangi Bir macOS Süreci” izin kuralları macOS ile gelen curl, ssh, kabuklar ve betik yorumlayıcılarına uygulanmaz, çünkü bunları her program çalıştırabilir. Bağlantıları kuralsız sayılır; aracın kendisi için yazılmış kurallar ve fabrika kuralları geçerli kalır.";

@@ -29,7 +29,7 @@ extension AppModel {
         // `rules` gözlemlenir: değişince görünüm yeniden çizilir ve önbellek sürümü tutmaz.
         _ = rules.count
         if let cache = redundancyCache, cache.revision == rulesRevision { return cache.findings }
-        let findings = RuleAnalysis.findings(in: rules, engine: RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges))
+        let findings = RuleAnalysis.findings(in: rules, engine: settings.ruleEngine)
         redundancyCache = (rulesRevision, findings)
         return findings
     }
@@ -131,6 +131,8 @@ extension AppModel {
                 ids.insert(rule.id)
                 continue
             }
+            // Klasör kuralının yolu bir programı değil klasörü gösterir; karşılaştırılacak tek bir kimlik yoktur.
+            if rule.identityLevel == .folder { continue }
             let identity = onDisk[path] ?? CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
             onDisk[path] = identity
             if !rule.process.matches(identity, level: rule.identityLevel) { ids.insert(rule.id) }

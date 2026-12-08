@@ -32,7 +32,7 @@ extension AppModel {
             }
             scoped = rules.filter { ids.contains($0.id) }
         case .noIdentityCheck:
-            scoped = own.filter { $0.identityLevel == .path && !$0.process.isAnyProcess && !$0.process.isAnyAppleProcess }
+            scoped = own.filter { ($0.identityLevel == .path || $0.identityLevel == .folder) && !$0.process.isAnyProcess && !$0.process.isAnyAppleProcess }
         case .identityMismatch:
             let mismatched = identityMismatchIDs
             scoped = own.filter { mismatched.contains($0.id) }
@@ -84,7 +84,7 @@ extension AppModel {
 
     /// Öncelik sırası: değerlendirmede yukarıdan ilk uyan kural karar verir (eşitlikte ret önce).
     func sortedByPrecedence(_ list: [Rule]) -> [Rule] {
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         return list.sorted { lhs, rhs in
             let (a, b) = (engine.specificity(of: lhs), engine.specificity(of: rhs))
             return a != b ? a > b : (lhs.action == .deny && rhs.action == .allow)
@@ -158,6 +158,8 @@ extension AppModel {
         if rule.ipProtocol != .any { qualifiers.append(rule.ipProtocol.shortName) }
         if let via = rule.via { qualifiers.append(t(.ruleVia, processName(via))) }
         if let user = rule.user { qualifiers.append(user == UserScope.systemToken ? t(.ownerSystem) : t(.ruleUser, user)) }
+        if rule.identityLevel == .folder { qualifiers.append(t(.ruleFolderScope)) }
+        if rule.includesChildren { qualifiers.append(t(.ruleIncludesChildren)) }
         if !qualifiers.isEmpty { parts.append("(" + qualifiers.joined(separator: ", ") + ")") }
         return parts.joined(separator: " ")
     }
@@ -171,7 +173,9 @@ extension AppModel {
         case .domain: if remotes.allSatisfy({ if case .domain = $0 { true } else { false } }) { return t(.remoteDomain, values) }
         case .host: if remotes.allSatisfy({ if case .host = $0 { true } else { false } }) { return t(.remoteHost, values) }
         case .address: if remotes.allSatisfy({ if case .address = $0 { true } else { false } }) { return t(.remoteAddress, values) }
-        case .addressRange: if remotes.allSatisfy({ if case .addressRange = $0 { true } else { false } }) { return t(.remoteAddressRange, values) }
+        case .addressRange, .addressSpan:
+            if remotes.allSatisfy({ if case .addressRange = $0 { true } else if case .addressSpan = $0 { true } else { false } }) { return t(.remoteAddressRange, values) }
+        case .pattern: if remotes.allSatisfy({ if case .pattern = $0 { true } else { false } }) { return t(.remotePattern, values) }
         default: break
         }
         return remotes.map(remoteDescription).joined(separator: ", ")
@@ -188,7 +192,8 @@ extension AppModel {
         case .domain(let value): t(.remoteDomain, value)
         case .host(let value): t(.remoteHost, value)
         case .address(let value): t(.remoteAddress, value)
-        case .addressRange(let value): t(.remoteAddressRange, value)
+        case .addressRange(let value), .addressSpan(let value): t(.remoteAddressRange, value)
+        case .pattern(let value): t(.remotePattern, value)
         }
     }
 
@@ -417,6 +422,18 @@ extension AppModel {
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         let executable = Bundle(url: url)?.executableURL?.path ?? url.path
         return CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+    }
+
+    /// Klasör kuralı için klasör seçtirir: kural, klasörün içindeki her programa (imzası denetlenmeden) uyar.
+    func chooseFolder() -> ProcessIdentity? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.treatsFilePackagesAsDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let path = url.resolvingSymlinksInPath().path
+        guard path.count > 1 else { return nil }
+        return ProcessIdentity(path: path, displayName: url.lastPathComponent)
     }
 
     // MARK: - İçe ve dışa aktarma

@@ -155,7 +155,7 @@ enum RuleFilter: String, CaseIterable, Identifiable, Hashable {
         case .anyProcess: rule.process.isAnyProcess
         case .withOwner: rule.user != nil
         case .nameDestination: rule.remotes.contains { if case .domain = $0 { true } else if case .host = $0 { true } else { false } }
-        case .addressDestination: rule.remotes.contains { if case .address = $0 { true } else if case .addressRange = $0 { true } else { false } }
+        case .addressDestination: rule.remotes.contains { if case .address = $0 { true } else if case .addressRange = $0 { true } else if case .addressSpan = $0 { true } else { false } }
         case .localDestination: rule.remotes.contains { $0 == .localNetwork || $0 == .broadcastMulticast || $0 == .broadcast || $0 == .multicast || $0 == .bonjour }
         }
     }
@@ -364,7 +364,7 @@ struct BulkRuleChange: Equatable {
         case .profile(let id): rule.profileID = id
         case nil: break
         }
-        if let identityLevel { rule.identityLevel = identityLevel }
+        if let identityLevel, rule.identityLevel != .folder { rule.identityLevel = identityLevel }
         if let enabled { rule.isEnabled = enabled }
         if let priority { rule.isPriority = priority }
         if let notifies { rule.notifiesOnMatch = notifies }

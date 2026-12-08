@@ -163,7 +163,7 @@ extension AppModel {
     func blockedCount(since cutoff: Date) -> Int {
         let blocklistRules = Set(rules.filter { $0.origin == .blocklist }.map(\.id))
         guard !blocklistRules.isEmpty else { return 0 }
-        let engine = RuleEngine(extraLocalRanges: settings.parsedExtraLocalRanges)
+        let engine = settings.ruleEngine
         return deniedRecords(since: cutoff).reduce(0) { count, record in
             let ruleID = record.ruleID ?? engine.evaluate(Insights.flow(for: record), index: ruleIndex, activeProfile: activeProfileID).ruleID
             return count + (ruleID.map(blocklistRules.contains) == true ? 1 : 0)

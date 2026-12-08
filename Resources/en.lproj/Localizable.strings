@@ -152,7 +152,7 @@
 "editorPortPrompt" = "any, 443, 8000-8080 or 20-30, 80, 443";
 "validationRemoteRequired" = "Enter a domain, hostname, IP address or address range.";
 "validationPortInvalid" = "Enter a port number from 0 to 65535 or a range such as 8000-8080.";
-"validationAddressInvalid" = "Enter a valid IPv4 or IPv6 address, or a CIDR range such as 10.0.0.0/8.";
+"validationAddressInvalid" = "Enter a valid IPv4 or IPv6 address, a CIDR range such as 10.0.0.0/8, or a range such as 10.0.0.5-10.0.0.90.";
 "validationDomainInvalid" = "Enter a valid domain or hostname such as example.com.";
 
 "inspectorInformation" = "Information";
@@ -1416,3 +1416,19 @@
 "networksShowMap" = "Map";
 "networksNoLocations" = "No network has a known location yet. Turn on Settings › Monitor › Use Location Services; Paravan then remembers where it was when you joined each network.";
 "networksLocation" = "Location";
+"remotePattern" = "pattern %@";
+"remoteKindPattern" = "Pattern with *";
+"editorPatternNote" = "Use * for any run of characters, for example api-*.example.com or 85.140.*.*. The pattern is compared with the server name, or with the address when no name is known. Separate several patterns with commas.";
+"validationPatternInvalid" = "Enter a pattern that contains at least one *, such as api-*.example.com.";
+"identityLevelFolder" = "Folder (No Identity Check)";
+"editorChooseFolder" = "Choose Folder…";
+"editorFolderNote" = "Folder rule: it matches every program inside this folder and its subfolders, whatever its code signature. Anything that can write to the folder can use the rule.";
+"ruleFolderScope" = "every program in the folder";
+"editorIncludesChildren" = "Also apply to programs it starts";
+"editorIncludesChildrenNote" = "The rule also matches the processes this program starts, and the ones those start (for example tools run from a terminal). The program is recognised by its code signature. A rule made for the started program itself takes precedence.";
+"ruleIncludesChildren" = "and the programs it starts";
+"inspectorProcessScope" = "Applies to";
+"inspectorArguments" = "Arguments";
+"warningNetworkTool" = "%@ is a general-purpose tool that ships with macOS: it connects on behalf of whatever started it, not for itself. Check the parent process and the arguments before you allow it.";
+"securityAskNetworkTools" = "Leave general-purpose macOS tools out of blanket allow rules";
+"securityAskNetworkToolsNote" = "Allow rules for “Any Process” and “Any macOS Process” are not applied to curl, ssh, shells and script interpreters that ship with macOS, because any program can run them. Their connections then count as having no rule; rules made for the tool itself and factory rules still apply.";

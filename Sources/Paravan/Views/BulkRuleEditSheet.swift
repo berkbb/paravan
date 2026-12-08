@@ -37,7 +37,7 @@ struct BulkRuleEditSheet: View {
                     }
                     Picker(settings.t(.identityLevelTitle), selection: $change.identityLevel) {
                         Text(settings.t(.bulkUnchanged)).tag(IdentityLevel?.none)
-                        ForEach(IdentityLevel.allCases, id: \.self) { Text(model.identityLevelTitle($0)).tag(IdentityLevel?.some($0)) }
+                        ForEach(IdentityLevel.programLevels, id: \.self) { Text(model.identityLevelTitle($0)).tag(IdentityLevel?.some($0)) }
                     }
                 }
                 Section {

@@ -340,7 +340,7 @@ struct ConnectionAlertView: View {
                             Text(libraries).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost, address: flow.remoteAddress).enumerated()), id: \.offset) { _, warning in
+                    ForEach(Array(AlertWarning.warnings(processPath: flow.process.path, host: flow.remoteHost, address: flow.remoteAddress, process: flow.process).enumerated()), id: \.offset) { _, warning in
                         Label(model.warningText(warning), systemImage: "exclamationmark.bubble")
                             .font(.caption)
                             .foregroundStyle(Theme.caution)
@@ -502,6 +502,7 @@ struct ConnectionAlertView: View {
                 if let codeID = flow.process.codeID { row(settings.t(.inspectorCodeID), codeID) }
                 row(settings.t(.inspectorPID), String(flow.pid))
                 if let parent = model.parentProcessText(pid: flow.pid) { row(settings.t(.inspectorParent), parent) }
+                if let arguments = model.processArgumentsText(pid: flow.pid) { row(settings.t(.inspectorArguments), arguments) }
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
                 if let kind = model.addressKindText(for: flow.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }

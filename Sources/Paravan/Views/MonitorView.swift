@@ -516,6 +516,7 @@ struct MonitorSummaryView: View {
                 row(settings.t(.inspectorPID), String(record.pid))
                 processHistory(record.process)
                 if record.isOpen, let parent = model.parentProcessText(pid: record.pid) { row(settings.t(.inspectorParent), parent) }
+                if record.isOpen, let arguments = model.processArgumentsText(pid: record.pid) { row(settings.t(.inspectorArguments), arguments) }
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
                 if let problem = model.signatureProblem(of: record.process) {
@@ -525,7 +526,7 @@ struct MonitorSummaryView: View {
                         Text(libraries).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost, address: record.remoteAddress).enumerated()), id: \.offset) { _, warning in
+                ForEach(Array(AlertWarning.warnings(processPath: record.process.path, host: record.remoteHost, address: record.remoteAddress, process: record.process).enumerated()), id: \.offset) { _, warning in
                     Text(model.warningText(warning)).font(.caption).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
                 }
             }

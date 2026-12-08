@@ -73,6 +73,7 @@ struct RuleInspectorView: View {
                 if let via = rule.via { detailRow(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = rule.user { detailRow(settings.t(.inspectorUser), user == UserScope.systemToken ? settings.t(.ownerSystem) : user) }
                 if rule.identityLevel != .signature { detailRow(settings.t(.identityLevelTitle), model.identityLevelTitle(rule.identityLevel)) }
+                if rule.includesChildren { detailRow(settings.t(.inspectorProcessScope), settings.t(.ruleIncludesChildren)) }
                 detailRow(settings.t(.inspectorProtocol), rule.ipProtocol == .any ? settings.t(.protocolAny) : rule.ipProtocol.shortName)
                 detailRow(settings.t(.inspectorLifetime), model.lifetimeTitle(rule.lifetime))
                 if let expires = rule.expiresAt { detailRow(settings.t(.inspectorExpires), settings.date(expires)) }
@@ -98,7 +99,7 @@ struct RuleInspectorView: View {
                     if let codeID = rule.process.codeID { detailRow(settings.t(.inspectorCodeID), codeID) }
                     if let team = rule.process.teamIdentifier { detailRow(settings.t(.inspectorTeam), team) }
                     if rule.process.signingIdentifier == nil {
-                        Label(settings.t(.inspectorPathOnlyWarning), systemImage: "exclamationmark.triangle.fill")
+                        Label(settings.t(rule.identityLevel == .folder ? .editorFolderNote : .inspectorPathOnlyWarning), systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)

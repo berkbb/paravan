@@ -338,7 +338,7 @@ struct RuleRow: View {
             if model.isMissingExecutable(rule) {
                 statusIcon("exclamationmark.triangle.fill", .ruleMissingProgramHelp, tint: Theme.caution)
             }
-            if rule.identityLevel == .path, !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
+            if rule.identityLevel == .path || rule.identityLevel == .folder, !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
                 statusIcon("shield.slash", .ruleUncheckedHelp, tint: Theme.caution)
             }
             if rule.isLocked {
@@ -365,8 +365,8 @@ struct RuleRow: View {
         case .localNetwork: "house"
         case .broadcastMulticast, .broadcast, .multicast: "dot.radiowaves.left.and.right"
         case .bonjour: "bonjour"
-        case .domain, .host: "network"
-        case .address, .addressRange: "number.square"
+        case .domain, .host, .pattern: "network"
+        case .address, .addressRange, .addressSpan: "number.square"
         }
     }
 }

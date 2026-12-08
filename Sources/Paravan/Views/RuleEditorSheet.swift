@@ -19,7 +19,7 @@ struct RuleEditorSheet: View {
     @State private var validationKey: LKey?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
-        case any, domain, host, address, addressRange, localNetwork, broadcastMulticast, broadcast, multicast, bonjour
+        case any, domain, host, pattern, address, addressRange, localNetwork, broadcastMulticast, broadcast, multicast, bonjour
 
         var id: String { rawValue }
 
@@ -28,6 +28,7 @@ struct RuleEditorSheet: View {
             case .any: .remoteAny
             case .domain: .remoteKindDomain
             case .host: .remoteKindHost
+            case .pattern: .remoteKindPattern
             case .address: .remoteKindAddress
             case .addressRange: .remoteKindAddressRange
             case .localNetwork: .remoteLocalNetwork
@@ -38,7 +39,7 @@ struct RuleEditorSheet: View {
             }
         }
 
-        var needsValue: Bool { self == .domain || self == .host || self == .address || self == .addressRange }
+        var needsValue: Bool { self == .domain || self == .host || self == .pattern || self == .address || self == .addressRange }
 
         init(_ remote: RemoteSpec) {
             switch remote {
@@ -46,7 +47,8 @@ struct RuleEditorSheet: View {
             case .domain: self = .domain
             case .host: self = .host
             case .address: self = .address
-            case .addressRange: self = .addressRange
+            case .addressRange, .addressSpan: self = .addressRange
+            case .pattern: self = .pattern
             case .localNetwork: self = .localNetwork
             case .broadcastMulticast: self = .broadcastMulticast
             case .broadcast: self = .broadcast
@@ -82,10 +84,13 @@ struct RuleEditorSheet: View {
                         Spacer()
                         Menu(settings.t(.editorChooseProcess)) {
                             Button(settings.t(.editorChooseApplication)) {
-                                if let identity = model.chooseApplication() { rule.process = identity }
+                                if let identity = model.chooseApplication() { setProcess(identity) }
                             }
-                            Button(settings.t(.processAny)) { rule.process = .anyProcess }
-                            Button(settings.t(.processAnyApple)) { rule.process = .anyAppleProcess }
+                            Button(settings.t(.editorChooseFolder)) {
+                                if let identity = model.chooseFolder() { setProcess(identity, level: .folder) }
+                            }
+                            Button(settings.t(.processAny)) { setProcess(.anyProcess) }
+                            Button(settings.t(.processAnyApple)) { setProcess(.anyAppleProcess) }
                         }
                         .fixedSize()
                     }
@@ -102,11 +107,20 @@ struct RuleEditorSheet: View {
                         }
                     }
                     if !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Picker(settings.t(.identityLevelTitle), selection: $rule.identityLevel) {
-                                ForEach(IdentityLevel.allCases, id: \.self) { level in Text(model.identityLevelTitle(level)).tag(level) }
+                        if rule.identityLevel == .folder {
+                            Label(settings.t(.editorFolderNote), systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Picker(settings.t(.identityLevelTitle), selection: $rule.identityLevel) {
+                                    ForEach(IdentityLevel.programLevels, id: \.self) { level in Text(model.identityLevelTitle(level)).tag(level) }
+                                }
+                                Text(settings.t(.identityLevelNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
-                            Text(settings.t(.identityLevelNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle(settings.t(.editorIncludesChildren), isOn: $rule.includesChildren)
+                            Text(settings.t(.editorIncludesChildrenNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     VStack(alignment: .leading, spacing: 3) {
@@ -155,7 +169,7 @@ struct RuleEditorSheet: View {
                             TextField(settings.t(.editorRemoteValue), text: $remoteText, prompt: Text(remotePrompt))
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
-                            Text(settings.t(.editorRemoteListNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(settings.t(remoteKind == .pattern ? .editorPatternNote : .editorRemoteListNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     TextField(settings.t(.inspectorPorts), text: $portText, prompt: Text(settings.t(.editorPortPrompt)))
@@ -256,6 +270,7 @@ struct RuleEditorSheet: View {
         switch remoteKind {
         case .domain: "example.com"
         case .host: "www.example.com"
+        case .pattern: "api-*.example.com"
         case .address: "203.0.113.5"
         case .addressRange: "203.0.113.0/24"
         default: ""
@@ -278,9 +293,10 @@ struct RuleEditorSheet: View {
         case .broadcast: remote = .broadcast
         case .multicast: remote = .multicast
         case .bonjour: remote = .bonjour
-        case .domain, .host, .address, .addressRange:
-            // Virgül, boşluk ya da satırla ayrılmış birden çok değer: hepsi aynı türde olmalı.
-            let values = remoteText.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init)
+        case .domain, .host, .pattern, .address, .addressRange:
+            // Virgül, boşluk ya da satırla ayrılmış birden çok değer: hepsi aynı türde olmalı. Aralıkta "a - b" tek değerdir.
+            let source = remoteKind == .addressRange ? remoteText.replacingOccurrences(of: #"\s*-\s*"#, with: "-", options: .regularExpression) : remoteText
+            let values = source.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init)
             guard !values.isEmpty else { return nil }
             var list: [RemoteSpec] = []
             for text in values {
@@ -288,8 +304,9 @@ struct RuleEditorSheet: View {
                 switch remoteKind {
                 case .domain: item = DomainName.isValid(text) ? .domain(text.lowercased()) : nil
                 case .host: item = DomainName.isValid(text) ? .host(text.lowercased()) : nil
+                case .pattern: item = HostPattern.isValid(text) ? .pattern(text.lowercased()) : nil
                 case .address: item = IPAddress.parse(text) != nil ? .address(text) : nil
-                default: item = IPAddress.parseCIDR(text) != nil ? .addressRange(text) : nil
+                default: item = IPAddress.parseCIDR(text) != nil ? .addressRange(text) : IPAddress.parseSpan(text).map { .addressSpan($0.text) }
                 }
                 guard let item else { return nil }
                 list.append(item)
@@ -305,6 +322,13 @@ struct RuleEditorSheet: View {
         let user = userText.trimmingCharacters(in: .whitespaces)
         draft.user = user.isEmpty ? nil : user
         return draft
+    }
+
+    /// Süreci değiştirir; klasör düzeyi yalnızca klasör seçilince kalır, "herhangi bir süreç"te alt süreç seçeneği kapanır.
+    private func setProcess(_ identity: ProcessIdentity, level: IdentityLevel = .signature) {
+        rule.process = identity
+        if level == .folder || rule.identityLevel == .folder { rule.identityLevel = level }
+        if identity.isAnyProcess || identity.isAnyAppleProcess { rule.includesChildren = false }
     }
 
     enum OwnerChoice: Hashable { case anyone, me, system, other }
@@ -327,7 +351,7 @@ struct RuleEditorSheet: View {
             return
         }
         guard let draft = draft() else {
-            validationKey = remoteKind == .address || remoteKind == .addressRange ? .validationAddressInvalid : .validationDomainInvalid
+            validationKey = remoteKind == .address || remoteKind == .addressRange ? .validationAddressInvalid : remoteKind == .pattern ? .validationPatternInvalid : .validationDomainInvalid
             return
         }
         // Kimlik denetimi gevşetiliyorsa önce onay istenir.
