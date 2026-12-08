@@ -50,6 +50,12 @@ These need a Developer ID signing identity and provisioning profiles for the net
 - [ ] "DNS Lookups / 24h" widget and per-process DNS statistics (with the own DNS proxy below).
 - [ ] Suggestion categories that need connection timing: login, full screen, alert timeout.
 
+**From the upstream comparison (approved 2026-12-08; see `docs/upstream-references.md` › Pending)**
+- [ ] Block-everything mode: one switch that denies every connection except those the factory rules allow (`user_rejected_spec.md` redline 1 amendment).
+- [ ] Decisions made while the app was not running: create a reviewable, unapproved rule and tell the user at the next launch (today only the timeout decision is logged).
+- [ ] Resolver DNS exemption: a deny rule for an app must not drop the lookup the system resolver makes on its behalf; verify the behaviour on a signed build first.
+- [ ] Self-defence: refuse termination by other programs (needs the Endpoint Security entitlement).
+
 **Own DNS proxy extension**
 - [ ] **Own DNS proxy (`NEDNSProxyProvider`):** secondary resolver, a DNS dashboard with per-process queries, and DNS over QUIC. Needs a second system extension with the `dns-proxy` entitlement and its provisioning profile; it cannot be exercised on ad-hoc builds.
 

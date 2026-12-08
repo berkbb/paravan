@@ -14,8 +14,9 @@ This file and the ledger are the record.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **LuLu** | https://github.com/objective-see/LuLu.git | `lulu-master/` | `master` | GPL-3.0 | see `upstream-ledger.json` (`lulu`) |
 
-LuLu was added on 2026-12-07 at the owner's request as a source of ideas; nothing of it is in Paravan. It is a
-separate project from the commercial firewall analysed in
+LuLu was added on 2026-12-07 at the owner's request as a source of ideas. Paravan contains none of its code, assets,
+icons or translations; the features modelled on its behaviour are listed in the review history below and
+acknowledged in `THIRD_PARTY_NOTICES.md` and `README.md` (owner's decision, 2026-12-08). It is a separate project from the commercial firewall analysed in
 [`reference-architecture-analysis.md`](reference-architecture-analysis.md), which stays unnamed
 (`user_rejected_spec.md` redline 5) and is not tracked here.
 
@@ -38,13 +39,32 @@ Agents follow [`.agents/skills/upstream_sync_skill.md`](../.agents/skills/upstre
 
 ### Pending (approved, not yet implemented)
 
-_None._
+All four wait for a signed build (they act only inside the network extension; see `.agents/context/roadmap.md` §4).
+They come from the full comparison at `e6ebfb9`, not from a single upstream commit.
+
+- **Block-everything mode** (approved 2026-12-08; redline 1 amended): one switch that denies every connection except
+  those the factory rules allow.
+- **Review of decisions made while the app was not running:** a reviewable, unapproved rule and a notice at the next
+  launch instead of only a log line.
+- **Resolver DNS exemption:** a deny rule for an app must not drop the lookup the system resolver makes on its behalf
+  (upstream issue #920); verify on a signed build first.
+- **Self-defence:** refusing termination by other programs (needs the Endpoint Security entitlement).
 
 ### Review history
 
 - **2026-12-07** — Tracking started for LuLu at `e6ebfb9` (2026-12-03, version 4.6.0, 659 commits on `master`). This
   commit is the tracking start, not a review: nothing before it was studied for Paravan, and `--check` lists what
   lands after it.
+- **2026-12-08** — `--check`: no commit after `e6ebfb9`; the review position is unchanged. At the owner's request the
+  whole upstream at `e6ebfb9` was compared with Paravan. **Implemented clean-room:** wildcard destinations (glob
+  only; regular expressions declined), start–end address ranges, process arguments in the alert and monitor, rules
+  that include started programs (ancestors matched by code signature, not by path), the general-purpose tool warning
+  with an optional exclusion from blanket allow rules, and folder rules (redline 2 amended). **Pending:** the four
+  items above. **Declined:** reputation lookups (redline 6), plain-HTTP list sources (redline 4), automatic allow
+  rules for already installed programs (Suggestions cover it with the owner's approval), client attribution through
+  private API, Touch Bar, installer and donation screens. **Already in Paravan:** profiles, block and allow lists,
+  silent modes, per-user rules, hiding the menu bar icon, alert defaults, identity-mismatch scope, pre-release
+  updates, reverse DNS.
 
 ## Developer Workflow
 

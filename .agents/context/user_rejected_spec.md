@@ -8,10 +8,12 @@
 ## Redline Specifications (Strictly Forbidden)
 
 ### 1. Silent Blocking Without a Rule
-- **Rule:** Paravan never denies a connection without either a matching rule, the user's choice in an alert, the Silent Deny mode the user selected, the configured alert timeout, or the "deny unsigned processes" setting. No heuristic or reputation-based blocking.
+- **Rule:** Paravan never denies a connection without either a matching rule, the user's choice in an alert, the Silent Deny mode the user selected, the configured alert timeout, the "deny unsigned processes" setting, or the block-everything mode the user switched on. No heuristic or reputation-based blocking.
+- **Amendment (owner, 2026-12-08):** a block-everything mode is approved: one explicit switch that denies every connection except those the factory rules allow (redline 3 stays in force). It is not implemented yet (`roadmap.md` §4).
 
 ### 2. Weakening Code-Signature Identity
 - **Rule:** Never match a signed process by path alone, and never let a rule for a signed process apply to a differently signed binary at the same path.
+- **Exception (owner, 2026-12-08):** folder rules (`IdentityLevel.folder`) match every program inside a folder the user chose, without an identity check. They are created only through "Choose Folder…" in the rule editor, require the identity-weakening confirmation, show a warning in the editor and the inspector, and are listed in the "no identity check" scope. No other rule may match by path prefix, and ancestors of "program and the programs it starts" rules are matched by code signature.
 
 ### 3. Deleting or Editing Factory Rules
 - **Rule:** Factory rules can be disabled, never deleted or rewritten; they keep DNS, DHCP, mDNS, ICMP and local traffic working.

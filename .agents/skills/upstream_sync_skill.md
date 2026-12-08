@@ -2,7 +2,7 @@
 
 > **Memory Category:** TencentDB Procedural Memory (Skill Asset)
 > **Trigger:** The owner asks to check the upstream, e.g. "kontrol et", "upstream'e bak", "LuLu'da yeni ne var", "yeni özellikleri getir", "check upstream". Agents never start a review on their own.
-> **Version / Date:** 1.0.0 (2026-12-07; tracking start)
+> **Version / Date:** 1.1.0 (2026-12-08; the upstream is acknowledged in the notices and Markdown documentation) — 1.0.0 (2026-12-07; tracking start)
 
 ---
 
@@ -37,7 +37,7 @@ Reviews new changes of the tracked upstream (LuLu, GitHub, GPL-3.0) without losi
 - Mark the upstream reviewed only after its classification is complete and reported, and only up to the tip noted in step 1, never past commits nobody looked at.
 - Network access goes only to the upstream URL, through the script or git.
 - Never edit files inside `lulu-master/` by hand; only `Scripts/sync_upstream.sh` downloads, updates or deletes it.
-- The upstream is named only in `docs/upstream-references.md`, `docs/upstream-ledger.json`, the generated report, `Scripts/sync_upstream.sh`, the ignore files and this skill; never in the application, its strings, tests, README or CHANGELOG. The commercial firewall of `docs/reference-architecture-analysis.md` is a different product and stays unnamed (redline 5).
+- The upstream is named, with its license (GNU General Public License v3.0), in `THIRD_PARTY_NOTICES.md` and the Markdown documentation (`README.md`, `CHANGELOG.md`, `DEVELOPMENT.md`, `docs/`), next to `docs/upstream-ledger.json`, the generated report, `Scripts/sync_upstream.sh`, the ignore files and this skill (owner's decision, 2026-12-08). Features modelled on it are acknowledged there when they ship. It is still never named in the application's source code, localization strings or tests. The commercial firewall of `docs/reference-architecture-analysis.md` is a different product and stays unnamed (redline 5).
 - If the script reports that the last reviewed commit is not in the local history, run `--clean` and `--check`; never move the ledger to hide the error.
 - If the script reports a missing or invalid `docs/upstream-ledger.json`, restore it from git; never recreate it with guessed commits.
 - A folder re-downloaded as a ZIP is matched to its upstream commit by the script on the first `--check` / `--pull`; the ledger is unaffected.
