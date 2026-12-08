@@ -5,15 +5,37 @@ import ParavanCore
 
 /// IPFIX / NetFlow toplayıcı: verilen UDP bağlantı noktasını dinler, yalnızca yerel ağdaki (ya da bu Mac'teki)
 /// göndericilerin datagramlarını kabul eder ve çözülen akışları ana iş parçacığına iletir.
+///
+/// Akışlar datagram başına ana iş parçacığına gönderilmez: toplayıcı kuyruğunda bir bekleme tablosunda toplanır ve en
+/// çok `flushInterval` aralıkla tek parti olarak iletilir. Bekleme tablosu doluysa yeni satırlar düşürülür ve sayılır
+/// (geri basınç); datagramlar da ancak öncekiler çözüldükten sonra okunur, fazlası çekirdeğin UDP arabelleğinde düşer.
 nonisolated final class FlowCollector: @unchecked Sendable {
+    /// Bir parti: önceden toplanmış satırlar, göndericilerin son görülme anı ve son bildirimden beri düşürülen kayıt sayısı.
+    struct Batch: Sendable {
+        var aggregates: [String: FlowAggregate]
+        var senders: [String: Date]
+        var dropped: Int
+    }
+
+    static let flushInterval: DispatchTimeInterval = .milliseconds(500)
+    /// Bekleme tablosunun en çok satırı: görünümün sınırından fazlası ana iş parçacığında zaten atılırdı.
+    static let pendingCapacity = FlowAggregate.tableLimit
+
     private let queue = DispatchQueue(label: "com.babadogantech.paravan.flow-collector")
     private var listener: NWListener?
     private var decoder = FlowExportDecoder()
     private let extraLocal: [ParavanCore.IPAddress.Range]
-    private let handler: @Sendable ([ExportedFlow], String) -> Void
+    private let handler: @Sendable (Batch) -> Void
     private let stateHandler: @Sendable (String?) -> Void
+    // Yalnızca `queue` üzerinde kullanılır.
+    private var pending: [String: FlowAggregate] = [:]
+    private var pendingSenders: [String: Date] = [:]
+    private var pendingDropped = 0
+    private var flushScheduled = false
+    private var lastDropReport: Date?
+    private var stopped = false
 
-    init(extraLocal: [ParavanCore.IPAddress.Range], handler: @escaping @Sendable ([ExportedFlow], String) -> Void, state: @escaping @Sendable (String?) -> Void) {
+    init(extraLocal: [ParavanCore.IPAddress.Range], handler: @escaping @Sendable (Batch) -> Void, state: @escaping @Sendable (String?) -> Void) {
         self.extraLocal = extraLocal
         self.handler = handler
         stateHandler = state
@@ -47,7 +69,36 @@ nonisolated final class FlowCollector: @unchecked Sendable {
         queue.async { [self] in
             for entry in connections.values { entry.connection.cancel() }
             connections.removeAll()
+            stopped = true
+            pending.removeAll()
+            pendingSenders.removeAll()
         }
+    }
+
+    /// Çözülen akışları bekleme tablosuna ekler ve gerekirse partinin gönderimini zamanlar. `queue` üzerinde çağrılır.
+    private func enqueue(_ flows: [ExportedFlow], from sender: String, now: Date = Date()) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard !stopped else { return }
+        pendingDropped += FlowAggregate.accumulate(flows, into: &pending, now: now, capacity: Self.pendingCapacity)
+        pendingSenders[sender] = now
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        queue.asyncAfter(deadline: .now() + Self.flushInterval) { [weak self] in self?.flush() }
+    }
+
+    private func flush(now: Date = Date()) {
+        flushScheduled = false
+        // Düşürülen kayıtlar en çok dakikada bir bildirilir (günlük, yük sürdükçe her partide yazılmasın).
+        let reportsDrops = pendingDropped > 0 && (lastDropReport.map { now.timeIntervalSince($0) >= 60 } ?? true)
+        guard !stopped, !pending.isEmpty || reportsDrops else { return }
+        let batch = Batch(aggregates: pending, senders: pendingSenders, dropped: reportsDrops ? pendingDropped : 0)
+        pending = [:]
+        pendingSenders = [:]
+        if reportsDrops {
+            pendingDropped = 0
+            lastDropReport = now
+        }
+        handler(batch)
     }
 
     /// Her gönderici adresi ve bağlantı noktası için ayrı bir UDP bağlantısı açılır. Açık bağlantılar sayıca sınırlıdır ve
@@ -97,7 +148,7 @@ nonisolated final class FlowCollector: @unchecked Sendable {
             if let data, !data.isEmpty, data.count <= 65_535 {
                 self.connections[key]?.lastActive = Date()
                 let flows = self.decoder.decode(data, from: sender)
-                if !flows.isEmpty { self.handler(flows, sender) }
+                if !flows.isEmpty { self.enqueue(flows, from: sender) }
             }
             if error == nil {
                 self.receive(on: connection, sender: sender)

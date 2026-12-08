@@ -25,9 +25,19 @@ extension AppModel {
         sendWebhook(entry, now: now)
     }
 
+    /// Bildirim geçmişi bellekten ve diskten hemen silinir (bekleyen kayıt iptal edilir). Bildirimler program adlarını
+    /// ve uzak adresleri taşıyabildiği için "Kayıtlı geçmişi sil" de bunu çağırır.
     func clearNotificationLog() {
         notificationLog.removeAll()
-        scheduleNotificationLogSave()
+        notificationSaveTask?.cancel()
+        notificationSaveTask = nil
+        guard let logStore = notificationLogStore else { return }
+        do {
+            try FileManager.default.removeItem(at: logStore.fileURL)
+        } catch CocoaError.fileNoSuchFile {
+        } catch {
+            log.warning(.app, "Notification history could not be deleted", detail: error.localizedDescription)
+        }
     }
 
     private func scheduleNotificationLogSave() {
@@ -50,7 +60,12 @@ extension AppModel {
         guard let request = try? Webhook.request(for: entry, url: url, version: AppInfo.version) else { return }
         Task { [log] in
             do {
-                let (_, response) = try await session.data(for: request)
+                // Yanıt gövdesi kullanılmaz: boyutu ve süresi sınırlıdır (bitmeyen bir yanıt belleği tüketemez);
+                // yönlendirme de ilk adresin kuralından (yalnızca https) geçmelidir.
+                let (_, response) = try await CappedDownload.dataResponse(
+                    for: request, session: session, limit: CappedDownload.webhookResponseLimit, deadline: CappedDownload.webhookResponseDeadline,
+                    redirects: { Webhook.isAcceptable($0.absoluteString) != nil }
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if !(200..<300).contains(status) { log.warning(.app, "Remote notification was rejected (HTTP \(status))") }
             } catch {

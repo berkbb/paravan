@@ -86,6 +86,8 @@ final class AppModel {
     var lockMarkerPresent = false
     @ObservationIgnored let historyStore: HistoryStore
     @ObservationIgnored var historyTask: Task<Void, Never>?
+    /// Kayıtlı geçmişin okunma durumu: okunurken yazılmaz, okunamadıysa eski dosya yazmadan önce yana alınır.
+    @ObservationIgnored var historyLoad: HistoryLoadState = .ready
     @ObservationIgnored var listeningTask: Task<Void, Never>?
     @ObservationIgnored var sessionEndObserver: NSObjectProtocol?
     /// Kural bildirimi hız sınırı: "kural|alan" → son bildirim anı.
@@ -240,8 +242,15 @@ final class AppModel {
     @ObservationIgnored var notificationSaveTask: Task<Void, Never>?
     @ObservationIgnored var webhookSentAt: [Date] = []
     @ObservationIgnored var lastSimulatedInputNotice: Date?
-    /// Kaldırmada veriler silindi: kapanışta hiçbir şey yeniden yazılmaz.
-    @ObservationIgnored var uninstallDeletedData = false
+    /// Kaldırmada veriler silindi: kapanışta hiçbir şey yeniden yazılmaz. Dakikalık budama (saatlik günlük yedek de
+    /// onunla yazılır) durdurulur.
+    @ObservationIgnored var uninstallDeletedData = false {
+        didSet {
+            guard uninstallDeletedData else { return }
+            pruneTask?.cancel()
+            pruneTask = nil
+        }
+    }
     @ObservationIgnored var updateTask: Task<Void, Never>?
     var captureRunning = false
     var presentUninstall = false
@@ -358,17 +367,26 @@ final class AppModel {
             profileSwitching = document.profileSwitching
             expiredRules = document.expiredRules
             log.info(.rules, "Loaded \(rules.count) rules, \(profiles.count) profiles, \(blocklists.count) blocklists")
+            var copyFailed = false
             if document.skippedRules > 0 {
                 // Atlanan kurallar ilk kayıtta dosyadan silinir: özgün dosyanın kopyası saklanır.
                 let copy = store.keepCopyOfPartlyReadFile(fromPreviousCopy: fromPreviousCopy)
+                copyFailed = copy == nil
                 documentLoadProblem = .skippedRules(document.skippedRules, keptAs: copy?.lastPathComponent)
                 log.error(.rules, "\(document.skippedRules) rule(s) in the rule file could not be read and were left out", detail: copy?.lastPathComponent)
             }
             if fromPreviousCopy {
                 // Asıl dosya okunamadı: ilk kayıt onu önceki kopyanın yerine koyar, yazmadan önce bir kopyası saklanır.
                 let kept = store.keepCopiesOfUnreadable(includingPreviousCopy: false)
+                copyFailed = copyFailed || kept.isEmpty
                 if documentLoadProblem == nil { documentLoadProblem = .usedPreviousCopy(keptAs: kept.first?.lastPathComponent) }
                 log.error(.rules, "The rule file could not be read; its previous copy was loaded", detail: kept.first?.lastPathComponent)
+            }
+            if copyFailed {
+                // Kopya saklanamadı: ilk kayıt okunamayan kuralları (ya da okunamayan dosyayı) geri dönüşsüz silerdi.
+                // Okunamayan dosyadaki gibi beklenir; bırakılması kopyanın saklanabilmesine bağlıdır.
+                holdsUnreadableDocument = true
+                log.error(.rules, "No copy of the rule file could be kept; the file is not overwritten until a copy can be kept")
             }
         case .unreadable:
             // Dosya var ama okunamıyor: kullanıcının kuralları içindedir. Dosyanın ve önceki kopyasının birer kopyası
@@ -411,12 +429,22 @@ final class AppModel {
             presentUnreadableDocumentAlert(keptAs: keptAs)
             notify(title: t(.rulesUnreadableTitle), body: t(.rulesUnreadableMessage, keptAs ?? "–"))
         case .usedPreviousCopy(let keptAs):
-            alert = AlertItem(title: t(.rulesUnreadableTitle), message: t(.rulesPreviousCopyMessage, keptAs ?? "–"))
-            notify(title: t(.rulesUnreadableTitle), body: t(.rulesPreviousCopyMessage, keptAs ?? "–"))
+            let message = withCopyHoldNotice(t(.rulesPreviousCopyMessage, keptAs ?? "–"))
+            alert = AlertItem(title: t(.rulesUnreadableTitle), message: message)
+            notify(title: t(.rulesUnreadableTitle), body: message)
         case .skippedRules(let count, let keptAs):
-            alert = AlertItem(title: t(.rulesSkippedTitle), message: t(.rulesSkippedMessage, count, keptAs ?? "–"))
-            notify(title: t(.rulesSkippedTitle), body: t(.rulesSkippedMessage, count, keptAs ?? "–"))
+            let message = withCopyHoldNotice(t(.rulesSkippedMessage, count, keptAs ?? "–"))
+            alert = AlertItem(title: t(.rulesSkippedTitle), message: message)
+            notify(title: t(.rulesSkippedTitle), body: message)
         }
+    }
+
+    /// Kural dosyasının kopyası saklanamadığı için bekleniyorsa kopya bir kez daha denenir; yine olmazsa kullanıcıya bu
+    /// oturumda değişikliklerin kaydedilmeyeceği söylenir.
+    private func withCopyHoldNotice(_ message: String) -> String {
+        guard holdsUnreadableDocument else { return message }
+        continueWithoutUnreadableDocument()
+        return holdsUnreadableDocument ? message + "\n\n" + t(.rulesCopyFailedHold) : message
     }
 
     /// Okunamayan kural dosyası uyarısı: yedek varsa en yenisinin tarihi söylenir ve var olan "Yedekten Geri Yükle…"
@@ -534,6 +562,8 @@ final class AppModel {
         saveTask?.cancel()
         saveTask = nil
         saveDueAt = nil
+        // Kaldırmada veriler silindiyse (ör. oturum kapanırken) silinen dosya yeniden yazılmaz.
+        guard !uninstallDeletedData else { return }
         guard !holdsUnreadableDocument else {
             log.warning(.rules, "The rule file was left as it was: the user has not decided about the unreadable file yet")
             return
@@ -616,6 +646,13 @@ final class AppModel {
     /// sorulur; vazgeçilirse kilit tercihte kalır). İşaret zaten varsa yalnızca kopya yenilenir.
     @discardableResult
     func protectLock() async -> Bool {
+        // Okunamayan kural dosyası için karar beklenirken bellekte fabrika kümesi var: kopyası alınsaydı sonraki açılışta
+        // kullanıcının kuralları "dışarıdan değiştirildi" sayılıp fabrika kümesine döndürülürdü. Karar verilince yeniden denenir.
+        guard !holdsUnreadableDocument else {
+            log.warning(.app, "The lock was not protected: the decision about the unreadable rule file is still pending")
+            alert = AlertItem(title: t(.securityLockFailed), message: t(.securityLockWaitsForRuleFile))
+            return false
+        }
         guard Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier else { return false }
         // Kopya geçici dosyaya yazılmaz: parola penceresi açıkken kullanıcının süreçleri dosyayı değiştirebilirdi.
         let snapshot: Data
@@ -633,15 +670,27 @@ final class AppModel {
 
     /// Kilit korumalıyken kural dosyası dışarıdan değiştirildiyse korunan kısım kopyadan geri yüklenir (açılışta).
     func enforceLockSnapshot() {
-        guard lockMarkerPresent, let snapshot = lockMarker.loadSnapshot() else { return }
-        let current = document
-        guard !snapshot.matches(current) else { return }
-        let restored = snapshot.restore(into: current)
+        guard lockMarkerPresent else { return }
+        // Kopya oturum kurallarını izlemez: dosyada bulunan oturum izin ve sor kuralları bu süreçte oluşturulmadı
+        // (dosya yalnızca açılışta okunur); elle eklenmiş olabilirler ve atılır. Kilitliyken uyarıların oluşturduğu
+        // oturum kuralları bu süreç boyunca kalır, uygulama yeniden açılınca o programlar yeniden sorulur.
+        let untrusted = rules.filter(LockSnapshot.isUntrustedAtLaunch)
+        if !untrusted.isEmpty {
+            rules.removeAll(where: LockSnapshot.isUntrustedAtLaunch)
+            log.warning(.rules, "Removed \(untrusted.count) session allow or ask rule(s) found in the rule file while the protected lock is on")
+        }
+        let allowsSwitching = settings.lockAllowsProfileSwitching
+        guard let snapshot = lockMarker.loadSnapshot(), !snapshot.matches(document, allowsProfileSwitching: allowsSwitching) else {
+            if !untrusted.isEmpty { documentChanged() }
+            return
+        }
+        let restored = snapshot.restore(into: document, allowsProfileSwitching: allowsSwitching)
         rules = restored.rules
         profiles = restored.profiles
         blocklists = restored.blocklists
         folders = restored.folders
         activeProfileID = restored.activeProfileID
+        profileSwitching = restored.profileSwitching
         lockRestoreNotice = true
         log.warning(.rules, "The rule file was changed outside Paravan while editing was locked; the protected rules were restored")
         // Kural dosyası okunamadıysa korunan kurallar kopyadan geldi: kullanıcıya fabrika kümesi değil, önceki bir kopya
@@ -650,14 +699,13 @@ final class AppModel {
             documentLoadProblem = .usedPreviousCopy(keptAs: unreadableCopies.first?.lastPathComponent)
         }
         // Korunan kopyadan gelen kurallar yönetici onaylıdır: "herkes" kuralları daraltılmaz.
-        globalChangeAuthorized = true
-        documentChanged()
+        performAuthorizedGlobalChange { documentChanged() }
     }
 
     /// "Bu oturum için" açılmış korumalı kilit: korunan kurallar değiştiyse kopya, kapanışta yönetici izniyle yenilenir.
     var lockSnapshotIsStale: Bool {
         guard lockMarkerPresent, let snapshot = lockMarker.loadSnapshot() else { return false }
-        return !snapshot.matches(document)
+        return !snapshot.matches(document, allowsProfileSwitching: settings.lockAllowsProfileSwitching)
     }
 
     /// Kilitliyse uyarı gösterip false döndürür.

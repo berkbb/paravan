@@ -11,8 +11,8 @@ extension AppModel {
         flowCollector = nil
         flowCollectorError = nil
         guard settings.flowCollectorEnabled else { return }
-        let collector = FlowCollector(extraLocal: settings.parsedExtraLocalRanges, handler: { [weak self] flows, sender in
-            Task { @MainActor in self?.receiveExportedFlows(flows, from: sender) }
+        let collector = FlowCollector(extraLocal: settings.parsedExtraLocalRanges, handler: { [weak self] batch in
+            Task { @MainActor in self?.receiveFlowBatch(batch) }
         }, state: { [weak self] error in
             Task { @MainActor in
                 self?.flowCollectorError = error
@@ -24,9 +24,13 @@ extension AppModel {
         log.info(.monitor, "Flow collector listening on UDP \(settings.flowCollectorPort)")
     }
 
-    func receiveExportedFlows(_ flows: [ExportedFlow], from sender: String, now: Date = Date()) {
-        FlowAggregate.merge(flows, into: &flowAggregates, now: now)
-        flowExporters[sender] = now
+    /// Toplayıcının partisi (en çok yarım saniyede bir): önceden toplanmış, en çok `FlowCollector.pendingCapacity` satır.
+    func receiveFlowBatch(_ batch: FlowCollector.Batch) {
+        FlowAggregate.merge(batch.aggregates, into: &flowAggregates)
+        flowExporters.merge(batch.senders) { max($0, $1) }
+        if batch.dropped > 0 {
+            log.warning(.monitor, "Flow collector dropped \(batch.dropped) records because the view could not keep up")
+        }
         // Gönderici tablosu sınırlıdır: en uzun süredir görülmeyenler düşer.
         if flowExporters.count > Self.flowExporterLimit {
             for (key, _) in flowExporters.sorted(by: { $0.value < $1.value }).prefix(flowExporters.count - Self.flowExporterLimit) {

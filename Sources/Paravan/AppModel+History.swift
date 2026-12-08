@@ -2,6 +2,16 @@
 import Foundation
 import ParavanCore
 
+/// Kayıtlı geçmişin okunma durumu.
+enum HistoryLoadState {
+    /// Okundu ya da okunacak bir şey yok: yazılabilir.
+    case ready
+    /// Okunuyor (ör. Anahtar Zinciri erişim soruyor): yazılmaz, yoksa okunmamış geçmişin üzerine yazılırdı.
+    case loading
+    /// Okunamadı (anahtar yok ya da erişim reddedildi, dosya bozuk): ilk kayıttan önce eski dosya yana alınır.
+    case failed
+}
+
 extension AppModel {
     // MARK: - Kalıcı trafik geçmişi
 
@@ -16,17 +26,47 @@ extension AppModel {
         guard settings.monitorPersistHistory else { return Task {} }
         let store = historyStore
         let days = settings.monitorHistoryDays, limit = historyRecordLimit
+        historyLoad = .loading
         return Task.detached(priority: .userInitiated) { [weak self] in
             let outcome: Result<HistorySnapshot?, any Error>
             do { outcome = .success(try store.load()) } catch { outcome = .failure(error) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                // Okuma sürerken geçmiş silindiyse (ya da kaydı kapatıldıysa) eski dosyanın korunacak bir şeyi kalmadı.
+                let erased = self.historyLoad != .loading
                 switch outcome {
-                case .success(let snapshot?): self.applyHistory(snapshot.bounded(days: days, limit: limit))
-                case .success(nil): break
-                case .failure(let error): self.log.warning(.monitor, "Saved traffic history could not be read; starting empty", detail: String(describing: error))
+                case .success(let snapshot?):
+                    self.historyLoad = .ready
+                    if !erased { self.applyHistory(snapshot.bounded(days: days, limit: limit)) }
+                case .success(nil):
+                    self.historyLoad = .ready
+                case .failure(let error):
+                    self.historyLoad = erased ? .ready : .failed
+                    self.log.warning(.monitor, "Saved traffic history could not be read; starting empty, the file is kept", detail: String(describing: error))
                 }
             }
+        }
+    }
+
+    /// Yazmadan önce: okuma sürüyorsa yazılmaz; okunamadıysa eski dosya yana alınır (sessizce kaybolmaz, yeni anahtarla
+    /// üzerine yazılmaz). Yana alınamazsa yazılmaz.
+    func historyMayBeSaved() -> Bool {
+        switch historyLoad {
+        case .ready:
+            return true
+        case .loading:
+            log.info(.monitor, "Traffic history was not saved: the saved history is still being read")
+            return false
+        case .failed:
+            if FileManager.default.fileExists(atPath: historyStore.fileURL.path) {
+                guard let kept = historyStore.setAside() else {
+                    log.warning(.monitor, "Traffic history was not saved: the unreadable saved history could not be kept aside")
+                    return false
+                }
+                log.warning(.monitor, "The unreadable saved traffic history was kept aside", detail: kept.lastPathComponent)
+            }
+            historyLoad = .ready
+            return true
         }
     }
 
@@ -63,7 +103,7 @@ extension AppModel {
 
     func saveHistoryNow() {
         // Kaldırma sırasında veri silindiyse hiçbir şey yeniden yazılmaz.
-        guard settings.monitorPersistHistory, !uninstallDeletedData else { return }
+        guard settings.monitorPersistHistory, !uninstallDeletedData, historyMayBeSaved() else { return }
         do {
             try historyStore.save(historySnapshot)
         } catch {
@@ -79,7 +119,7 @@ extension AppModel {
                 try? await Task.sleep(for: .seconds(300))
                 guard !Task.isCancelled, let self else { return }
                 guard !self.uninstallDeletedData else { return }
-                guard self.settings.monitorPersistHistory else { continue }
+                guard self.settings.monitorPersistHistory, self.historyMayBeSaved() else { continue }
                 let snapshot = self.historySnapshot
                 let store = self.historyStore
                 let failure = await Task.detached { () -> String? in
@@ -100,6 +140,9 @@ extension AppModel {
     /// sonraki örneklemede yeniden listelenir.
     func eraseSavedHistory() {
         historyStore.erase()
+        historyLoad = .ready
+        // Bildirim geçmişi de program ve uzak sunucu adı taşır (şifresiz dosya): geçmişle birlikte silinir.
+        clearNotificationLog()
         clearConnections()
         log.info(.monitor, "Saved traffic history deleted")
         showToast(t(.toastHistoryCleared))
@@ -111,6 +154,7 @@ extension AppModel {
             saveHistoryNow()
         } else {
             historyStore.erase()
+            historyLoad = .ready
             log.info(.monitor, "Traffic history persistence turned off; saved history deleted")
         }
     }

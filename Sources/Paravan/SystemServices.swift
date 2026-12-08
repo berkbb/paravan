@@ -199,17 +199,48 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
             report(id: nil, name: nil, generation: generation)
             return
         }
+        var router = facts.router
         var routerMAC: String?
-        if let router = facts.router {
-            for delay in Self.retryDelays {
-                if delay != .zero { try? await Task.sleep(for: delay) }
-                guard lock.withLock({ self.generation == generation }) else { return }
-                routerMAC = await Self.gatewayMAC(router: router, interface: facts.interfaceName)
-                if routerMAC != nil { break }
-            }
+        if facts.router != nil {
+            guard let resolved = await Self.resolveGatewayMAC(
+                interface: facts.interfaceName, delays: Self.retryDelays,
+                isCurrent: { [self] in lock.withLock { self.generation == generation } },
+                gateway: Self.gateway, arp: Self.gatewayMAC
+            ) else { return }
+            router = resolved.router ?? router
+            routerMAC = resolved.mac
         }
-        let result = NetworkIdentity.identify(isWiFi: facts.isWiFi, typeName: facts.typeName, ssid: facts.ssid, bssid: facts.bssid, router: facts.router, routerMAC: routerMAC)
+        let result = NetworkIdentity.identify(isWiFi: facts.isWiFi, typeName: facts.typeName, ssid: facts.ssid, bssid: facts.bssid, router: router, routerMAC: routerMAC)
         report(id: result.id, name: result.name, generation: generation)
+    }
+
+    /// Varsayılan ağ geçidi: adresi ve hangi arayüzden gidildiği.
+    nonisolated struct Gateway: Equatable, Sendable {
+        var router: String
+        var interface: String?
+    }
+
+    /// Ağ geçidinin MAC adresi. Ağ değişirken yol güncellemesindeki geçit adresi ve ARP tablosu bir an önceki ağı
+    /// gösterebilir (aynı arayüzde eski geçidin girdisi): bu yüzden her denemede güncel geçit yeniden okunur; ARP
+    /// girdisi yalnızca geçit, yol güncellemesinin arayüzünden gidiyorsa ve okumanın öncesinde ve sonrasında aynı
+    /// kaldıysa kabul edilir. Doğrulanamayan okuma yeniden denenir; hiçbiri doğrulanamazsa MAC nil döner (eski değer
+    /// değil). `isCurrent` false olursa (daha yeni bir yol güncellemesi) nil döner: sonuç atılmalıdır.
+    nonisolated static func resolveGatewayMAC(
+        interface: String, delays: [Duration], isCurrent: @Sendable () -> Bool,
+        gateway: @Sendable () -> Gateway?, arp: @Sendable (String, String) async -> String?
+    ) async -> (router: String?, mac: String?)? {
+        var router: String?
+        for delay in delays {
+            if delay != .zero { try? await Task.sleep(for: delay) }
+            guard isCurrent() else { return nil }
+            guard let before = gateway(), before.interface == interface else { continue }
+            router = before.router
+            let mac = await arp(before.router, interface)
+            guard isCurrent() else { return nil }
+            guard gateway() == before else { continue }
+            if let mac { return (before.router, mac) }
+        }
+        return (router, nil)
     }
 
     private func report(id: String?, name: String?, generation: Int) {
@@ -244,9 +275,15 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
 
     /// IPv4 varsayılan ağ geçidi (`State:/Network/Global/IPv4` → Router).
     nonisolated static func gatewayAddress() -> String? {
+        gateway()?.router
+    }
+
+    /// IPv4 varsayılan ağ geçidi ve birincil arayüz (`State:/Network/Global/IPv4` → Router, PrimaryInterface).
+    nonisolated static func gateway() -> Gateway? {
         guard let store = SCDynamicStoreCreate(nil, "Paravan" as CFString, nil, nil),
-              let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else { return nil }
-        return global["Router"] as? String
+              let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],
+              let router = global["Router"] as? String else { return nil }
+        return Gateway(router: router, interface: global["PrimaryInterface"] as? String)
     }
 
     /// Ağ geçidinin MAC adresi: ARP tablosu sabit argümanlı `arp -an` ile okunur (adres komuta verilmez).
