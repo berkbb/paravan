@@ -38,6 +38,9 @@ public struct InternetAccessPolicy: Equatable, Sendable {
     }
 
     public static let fileName = "InternetAccessPolicy"
+    /// Açıklama metinlerinin (uygulama açıklaması, amaç, reddedilirse ne olur) en çok uzunluğu (karakter). Adlar
+    /// (geliştirici, hizmet) görünen ad sınırındadır (`CodeSignature.maxNameLength`).
+    public static let textLimit = 600
 
     // MARK: - Gösterim
 
@@ -59,17 +62,19 @@ public struct InternetAccessPolicy: Equatable, Sendable {
     // MARK: - Okuma
 
     /// Sözlükten politika; metin değerleri `strings` tablosunda anahtar olarak aranır (yoksa metnin kendisi).
-    /// `ApplicationDescription` yoksa nil.
+    /// `ApplicationDescription` yoksa nil. Metinler programın kendi beyanıdır ve güvenlik uyarısının içinde gösterilir:
+    /// adlar gibi tek satıra indirilir (denetim, satır sonu, yazı yönü ve görünmez biçim karakterleri atılır) ve kesilir.
     public static func parse(_ dictionary: [String: Any], strings: [String: String] = [:], appName: String = "") -> InternetAccessPolicy? {
-        func text(_ value: Any?) -> String? {
+        func text(_ value: Any?, limit: Int = textLimit) -> String? {
             guard let raw = value as? String, !raw.isEmpty else { return nil }
             let resolved = strings[raw] ?? raw
-            return resolved.replacingOccurrences(of: "%APPNAME%", with: appName).trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleaned = CodeSignature.sanitizedText(resolved.replacingOccurrences(of: "%APPNAME%", with: appName), limit: limit)
+            return cleaned.isEmpty ? nil : cleaned
         }
         guard let description = text(dictionary["ApplicationDescription"]) else { return nil }
         let connections = (dictionary["Connections"] as? [[String: Any]] ?? []).compactMap { entry -> Connection? in
             guard let host = entry["Host"] as? String, let purpose = text(entry["Purpose"]) else { return nil }
-            let hosts = host.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let hosts = host.split(separator: ",").map { CodeSignature.sanitizedText(String($0), limit: 253) }.filter { !$0.isEmpty }
             guard !hosts.isEmpty else { return nil }
             let proto: IPProtocol = switch (entry["NetworkProtocol"] as? String)?.uppercased() {
             case "TCP": .tcp
@@ -86,11 +91,11 @@ public struct InternetAccessPolicy: Equatable, Sendable {
             )
         }
         let services = (dictionary["Services"] as? [[String: Any]] ?? []).compactMap { entry -> Service? in
-            guard let name = text(entry["Name"]), let purpose = text(entry["Purpose"]) else { return nil }
+            guard let name = text(entry["Name"], limit: CodeSignature.maxNameLength), let purpose = text(entry["Purpose"]) else { return nil }
             return Service(identifier: entry["Identifier"] as? String, name: name, purpose: purpose)
         }
         return InternetAccessPolicy(
-            developerName: text(dictionary["DeveloperName"]), applicationDescription: description,
+            developerName: text(dictionary["DeveloperName"], limit: CodeSignature.maxNameLength), applicationDescription: description,
             website: (dictionary["Website"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme?.lowercased() == "https" && $0.host != nil ? $0 : nil },
             connections: connections, services: services
         )

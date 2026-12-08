@@ -45,13 +45,15 @@ public final class ServerNameVerifier: @unchecked Sendable {
         return false
     }
 
-    /// Karar sunucu adına bağlı mı? Adla ve adsız değerlendirme farklıysa ad doğrulanmalıdır.
+    /// Ad doğrulanmalı mı? Yalnızca adla verilen karar adsız karardan daha gevşekse (`nameLoosens`): uygulamanın
+    /// bildirdiği ad ancak bir şeye izin verdirecekse güvenilmez sayılır. Adla karar aynı ya da daha sıkıysa (ada
+    /// yazılmış reddetme kuralları, engel listeleri) o karar geçerlidir; ad çözülmez, doğrulanamadığı için düşürülmez.
     public static func decisionDependsOnName(_ flow: FlowDescriptor, rules: [Rule], engine: RuleEngine, activeProfile: UUID?, now: Date = Date()) -> Bool {
         guard let host = flow.remoteHost, !host.isEmpty, IPAddress.parse(host) == nil else { return false }
         var anonymous = flow
         anonymous.remoteHost = nil
-        return engine.evaluate(flow, rules: rules, activeProfile: activeProfile, now: now)
-            != engine.evaluate(anonymous, rules: rules, activeProfile: activeProfile, now: now)
+        return nameLoosens(named: engine.evaluate(flow, rules: rules, activeProfile: activeProfile, now: now),
+                           anonymous: engine.evaluate(anonymous, rules: rules, activeProfile: activeProfile, now: now))
     }
 
     /// Aynı denetim, dizinle: sonuç aynıdır ama büyük engel listelerinde her akışta bütün kurallar iki kez taranmaz.
@@ -59,7 +61,19 @@ public final class ServerNameVerifier: @unchecked Sendable {
         guard let host = flow.remoteHost, !host.isEmpty, IPAddress.parse(host) == nil else { return false }
         var anonymous = flow
         anonymous.remoteHost = nil
-        return engine.evaluate(flow, index: index, activeProfile: activeProfile, now: now)
-            != engine.evaluate(anonymous, index: index, activeProfile: activeProfile, now: now)
+        return nameLoosens(named: engine.evaluate(flow, index: index, activeProfile: activeProfile, now: now),
+                           anonymous: engine.evaluate(anonymous, index: index, activeProfile: activeProfile, now: now))
+    }
+
+    /// Adla verilen karar adsız karardan daha mı gevşek? Sıkılık sırası: izin < sor < reddet (kural kimliği önemsizdir).
+    public static func nameLoosens(named: Verdict, anonymous: Verdict) -> Bool {
+        func strictness(_ verdict: Verdict) -> Int {
+            switch verdict {
+            case .allow: 0
+            case .ask: 1
+            case .deny: 2
+            }
+        }
+        return strictness(named) < strictness(anonymous)
     }
 }

@@ -16,6 +16,8 @@ public enum CodeSignature {
         public var codeHash: String? = nil
         /// Kimlik sorunu (imzasız, geçersiz, kütüphaneyle geçersizleşmiş, geliştirici derlemesi).
         public var problem: SignatureProblem? = nil
+        /// Kodun ana yürütülebilir dosyası (pakette `path` paketi gösterir; imzasız kodda da bilinir).
+        public var mainExecutable: String? = nil
 
         /// Takımsız, Apple dışı, geçerli imza: ad-hoc (ya da kendinden imzalı) program.
         public var isAdHoc: Bool { isValid && teamIdentifier == nil && !isApplePlatform }
@@ -40,12 +42,23 @@ public enum CodeSignature {
         return info(staticCode: staticCode, dynamic: code)
     }
 
-    public static func info(path: String) -> Info? {
+    /// Diskteki kodun doğrulama derinliği.
+    public enum Validation: Sendable {
+        /// Tam doğrulama: imza, sertifika zinciri, çalıştırılabilir ve paketteki her kaynak dosya özetlenir. Büyük
+        /// paketlerde dakikalar sürebilir (Xcode); yalnızca ana iş parçacığının dışında ve kural oluştururken.
+        case full
+        /// Temel doğrulama: imza, sertifika zinciri ve imzaya bağlı Info.plist; çalıştırılabilir ve kaynaklar özetlenmez.
+        /// Görüntü için (rozet, açıklama metni, kimlik uyuşmazlığı listesi): kaynakları sonradan değiştirilmiş paket
+        /// geçerli görünür. Bağlantı kararları çalışan kodun (dinamik) doğrulamasıyla verilir, bununla değil.
+        case basic
+    }
+
+    public static func info(path: String, validation: Validation = .full) -> Info? {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess, let staticCode else {
             return nil
         }
-        return info(staticCode: staticCode, dynamic: nil)
+        return info(staticCode: staticCode, dynamic: nil, validation: validation)
     }
 
     /// İmzalayan sertifika ya da onay iptal edilmiş mi? Ağ üzerinden (OCSP) denetlenir: yavaştır, arka planda ve
@@ -91,35 +104,41 @@ public enum CodeSignature {
         return SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess ? requirement : nil
     }()
 
-    static func info(staticCode: SecStaticCode, dynamic: SecCode?) -> Info? {
+    static func info(staticCode: SecStaticCode, dynamic: SecCode?, validation: Validation = .full) -> Info? {
         var pathRef: CFURL?
         guard SecCodeCopyPath(staticCode, [], &pathRef) == errSecSuccess, let url = pathRef as URL? else { return nil }
-        let valid: Bool
-        if let dynamic {
-            valid = SecCodeCheckValidity(dynamic, [], nil) == errSecSuccess
-        } else {
-            valid = SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
-        }
+        let staticFlags: SecCSFlags = validation == .full ? [] : Self.basicValidateOnly
+        let validity = dynamic.map { SecCodeCheckValidity($0, [], nil) } ?? SecStaticCodeCheckValidity(staticCode, staticFlags, nil)
+        // Süreç denetim sürerken bittiyse çalışan kod artık yoktur: bu bir imza sorunu değildir, kimlik okunamamıştır
+        // (çağıran "süreç bitti" diye işaretler ve imza kayıtlarına almaz).
+        if dynamic != nil, Self.isProcessGone(validity) { return nil }
+        let valid = validity == errSecSuccess
         var infoRef: CFDictionary?
         let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
         guard SecCodeCopySigningInformation(staticCode, flags, &infoRef) == errSecSuccess, let dictionary = infoRef as? [String: Any] else {
             return Info(path: url.path, identifier: nil, teamIdentifier: nil, isApplePlatform: false, isValid: false)
         }
         let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
+        let mainExecutable = (dictionary[kSecCodeInfoMainExecutable as String] as? URL)?.path
         // Apple kodu: imza Apple'ın kendi sertifika zincirine dayanmalı ("anchor apple"). Tanımlayıcının "com.apple."
         // ile başlaması yetmez; ad-hoc imzayla herkes böyle bir tanımlayıcı verebilir. İmzadaki bayraklara ("platform
         // ikilisi" biti dahil) da bakılmaz: onları imzalayan yazar, `codesign` seçeneğiyle herkes ayarlayabilir.
-        let isPlatform = valid && satisfiesAppleAnchor(staticCode: staticCode, dynamic: dynamic)
+        var isPlatform = false
+        if valid {
+            guard let platform = requirementResult(appleAnchor, staticCode: staticCode, dynamic: dynamic) else { return nil }
+            isPlatform = platform
+        }
         let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
         // Çalışan süreç geçersizse diskteki imzaya da bakılır: ikisi ayrışıyorsa sürece sonradan kod yüklenmiştir.
-        let staticValid = dynamic == nil || valid ? valid : SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
+        let staticValid = dynamic == nil || valid ? valid : SecStaticCodeCheckValidity(staticCode, staticFlags, nil) == errSecSuccess
         let certificates = dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate] ?? []
         let leaf = certificates.first.flatMap { SecCertificateCopySubjectSummary($0) as String? }
         // Sertifikalı geçerli imzada zincirin Apple'a dayanıp dayanmadığı ("anchor apple generic": Developer ID, App Store,
         // geliştirme sertifikaları). Geçerlilik (`valid`) zaten denetlendi; burada yalnızca zincir sınanır.
         var anchored = true
         if valid, !certificates.isEmpty, let requirement = appleGenericAnchor {
-            anchored = satisfies(requirement, staticCode: staticCode, dynamic: dynamic)
+            guard let result = requirementResult(requirement, staticCode: staticCode, dynamic: dynamic) else { return nil }
+            anchored = result
         }
         let team = Self.trustedTeam(
             dictionary[kSecCodeInfoTeamIdentifier as String] as? String, valid: valid, hasCertificates: !certificates.isEmpty, appleAnchored: anchored
@@ -128,7 +147,15 @@ public enum CodeSignature {
             signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf,
             hasCertificates: !certificates.isEmpty, appleAnchored: anchored
         )
-        return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem)
+        return Info(
+            path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem,
+            mainExecutable: mainExecutable
+        )
+    }
+
+    /// `errSecCSNoSuchCode`: incelenen süreç artık yok (bitti ya da pid başka bir sürece geçti).
+    static func isProcessGone(_ status: OSStatus) -> Bool {
+        status == errSecCSNoSuchCode
     }
 
     /// İmzadaki takım kimliği yalnızca Apple'ın verdiği bir sertifika zinciriyle ("anchor apple generic") doğrulanan
@@ -146,8 +173,7 @@ public enum CodeSignature {
 
     /// İmza Apple'ın kök sertifikasıyla (Apple yazılım imzası) doğrulanıyor mu?
     static func satisfiesAppleAnchor(staticCode: SecStaticCode, dynamic: SecCode?) -> Bool {
-        guard let requirement = appleAnchor else { return false }
-        return satisfies(requirement, staticCode: staticCode, dynamic: dynamic)
+        requirementResult(appleAnchor, staticCode: staticCode, dynamic: dynamic) == true
     }
 
     /// İmza gereksinimi (sertifika zinciri) sağlanıyor mu? Çalışan süreçte çalışan kod sınanır: diskteki paket sonradan
@@ -155,15 +181,27 @@ public enum CodeSignature {
     /// imza, sertifika zinciri ve gereksinim sınanır; çalıştırılabilir ve kaynaklar yeniden özetlenmez (geçerliliği
     /// çağıran zaten tam doğrulamayla denetledi; tam doğrulama büyük paketlerde saniyelerce sürüyordu).
     static func satisfies(_ requirement: SecRequirement, staticCode: SecStaticCode, dynamic: SecCode?) -> Bool {
-        if let dynamic { return SecCodeCheckValidity(dynamic, [], requirement) == errSecSuccess }
+        requirementResult(requirement, staticCode: staticCode, dynamic: dynamic) == true
+    }
+
+    /// `satisfies` gibi; çalışan süreç denetim sırasında bittiyse nil (sonuç "gereksinim sağlanmadı" sayılmamalı).
+    static func requirementResult(_ requirement: SecRequirement?, staticCode: SecStaticCode, dynamic: SecCode?) -> Bool? {
+        guard let requirement else { return false }
+        if let dynamic {
+            let status = SecCodeCheckValidity(dynamic, [], requirement)
+            return isProcessGone(status) ? nil : status == errSecSuccess
+        }
         return SecStaticCodeCheckValidity(staticCode, Self.basicValidateOnly, requirement) == errSecSuccess
     }
 
-    /// İmza bilgisi ve yoldan kural kimliği. Paket içindeki ikili dosyanın uygulama adı ve paket kimliği bulunur.
+    /// İmza bilgisi ve yoldan kural kimliği. Paket kimliği yürütülebilir dosyayı saran uygulamadan, görünen ad ise kodun
+    /// kendi paketinden (ana yürütülebilir dosyası bu kod olan paket) okunur: dıştaki paketin Info.plist dosyası içteki
+    /// kodun imzasına bağlı değildir; imzasız bir dış paket imzalı bir aracı "Software Update" diye gösteremesin.
     public static func identity(from info: Info?, fallbackPath: String, fallbackName: String? = nil) -> ProcessIdentity {
         let path = info?.path ?? fallbackPath
         let bundle = enclosingBundle(ofExecutable: path)
-        let name = bundle?.name ?? displayName(fallbackName, fallback: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+        let own = bundle.flatMap { $0.url.path == path ? $0 : nil } ?? ownBundle(of: path)
+        let name = own?.name ?? displayName(fallbackName, fallback: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
         return ProcessIdentity(
             path: path, bundleIdentifier: bundle?.identifier, signingIdentifier: info?.isValid == true ? info?.identifier : nil,
             teamIdentifier: info?.isValid == true ? info?.teamIdentifier : nil, displayName: name, isAppleSystem: info?.isApplePlatform ?? false,
@@ -172,8 +210,32 @@ public enum CodeSignature {
             hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform } ?? true,
             codeHash: info?.isAdHoc == true ? info?.codeHash : nil,
             signatureProblem: info?.problem ?? Self.missingInfoProblem(path: path, infoMissing: info == nil),
-            fileHash: info?.isValid == true ? nil : FileDigest.sha256(path: path)
+            // Paketteki kodun yolu paketi (klasörü) gösterir; özet paketin ana yürütülebilir dosyasından alınır. Çalışan
+            // süreçte de aynı dosyadır, kural ile süreç aynı değeri karşılaştırır.
+            fileHash: info?.isValid == true ? nil : FileDigest.sha256(path: info?.mainExecutable ?? path)
         )
+    }
+
+    /// Kodun kendi paketi: yol bir paket klasörüyse kendisi, paketin ana yürütülebilir dosyasıysa (`Contents/MacOS/…`)
+    /// o paket. Başka bir paketin içinde duran araç ya da yardımcı için nil (onu saran paket bu kodun beyanı değildir).
+    public static func ownBundle(of path: String) -> (url: URL, identifier: String?, name: String)? {
+        var isDirectory: ObjCBool = false
+        guard !path.isEmpty, FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return nil }
+        let file = URL(fileURLWithPath: path)
+        let bundleURL: URL
+        if isDirectory.boolValue {
+            bundleURL = file
+        } else {
+            let folder = file.deletingLastPathComponent()
+            guard folder.lastPathComponent == "MacOS", folder.deletingLastPathComponent().lastPathComponent == "Contents" else { return nil }
+            bundleURL = folder.deletingLastPathComponent().deletingLastPathComponent()
+            guard let executable = Bundle(url: bundleURL)?.executableURL,
+                  executable.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path else { return nil }
+        }
+        guard let bundle = Bundle(url: bundleURL) else { return nil }
+        let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+        return (bundleURL, bundle.bundleIdentifier, displayName(name, fallback: bundleURL.deletingPathExtension().lastPathComponent))
     }
 
     /// İmza bilgisi okunamadıysa ve dosya da okunamıyorsa `unreadable`. (Okunabilen dosyada sebep bilinmez: gözlem
@@ -213,6 +275,11 @@ public enum CodeSignature {
     }
 
     static func sanitizedName(_ name: String) -> String {
+        sanitizedText(name, limit: maxNameLength)
+    }
+
+    /// `sanitizedName` kurallarıyla tek satıra indirilmiş, `limit` karakterde kesilmiş metin (ör. geliştirici açıklamaları).
+    public static func sanitizedText(_ name: String, limit: Int) -> String {
         var scalars = String.UnicodeScalarView()
         var pendingSpace = false
         for scalar in name.unicodeScalars {
@@ -232,7 +299,7 @@ public enum CodeSignature {
             }
         }
         while let last = scalars.last, isJoiner(last) { scalars.removeLast() }
-        return String(String(scalars).prefix(maxNameLength))
+        return String(String(scalars).prefix(limit))
     }
 
     /// Sıfır genişlikli birleştirmeyen (U+200C) ve birleştiren (U+200D) karakter.
