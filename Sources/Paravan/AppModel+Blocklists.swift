@@ -199,8 +199,13 @@ extension AppModel {
             let previousRules = rules.filter { $0.groupID == id }
             let previousCount = previousRules.count
             let applied = BlocklistUpdate.applied(parsed, blocklist: current, previous: previousRules)
-            // Yönetici korumalı kilit açıkken grubun izin kuralları değişmez (kopyayla uyuşmayan belge açılışta geri yüklenir).
-            RuleOperations.replaceGroup(id, with: lockMarkerPresent && !canEdit ? LockSnapshot.lockedGroupUpdate(applied, previous: previousRules) : applied, in: &rules)
+            // Yönetici korumalı kilit açıkken grubun izin kuralları değişmez (kopyayla uyuşmayan belge açılışta geri yüklenir);
+            // yönetici kimliği gerekirken yöneticinin kabul etmediği grubunkiler de (`gateFreezesAllowRules`).
+            let freezesAllowRules = (lockMarkerPresent && !canEdit) || gateFreezesAllowRules(of: current)
+            if gateFreezesAllowRules(of: current) {
+                log.info(.rules, "Rule group update kept its allow rules: rules for everyone need an administrator")
+            }
+            RuleOperations.replaceGroup(id, with: freezesAllowRules ? LockSnapshot.lockedGroupUpdate(applied, previous: previousRules) : applied, in: &rules)
             BlocklistUpdate.record(parsed, on: &blocklists[index])
             if parsed.isTruncated {
                 // Kırpılan liste yüklenir ama eksik olduğu kullanıcıdan saklanmaz (listenin "son hata" alanında görünür).
@@ -299,9 +304,37 @@ extension AppModel {
             if let rejectAllow {
                 blocklists[index].rejectsAllowRules = rejectAllow
                 if rejectAllow { rules.removeAll { $0.groupID == id && $0.action == .allow } }
+                // Kabul (kapı gerektirdiyse yönetici kimliğiyle) bu oturumun güncellemelerinde geçerlidir.
+                if rejectAllow { groupsAcceptedByAdministrator.remove(id) } else if acceptsAllow { groupsAcceptedByAdministrator.insert(id) }
             }
             documentChanged()
         }
+    }
+
+    // MARK: - Kapı ve kural grupları
+
+    /// Yönetici kimliği gerekirken (ayar açık, kullanıcı yönetici değil) izin kuralı kabul eden yönetilmeyen bir kural
+    /// grubunun güncellemesi izin (ve sor) kurallarını değiştirmez, yalnızca ret kurallarını yeniler: grup ayar açılmadan
+    /// önce eklenmiş ya da ayar Paravan dışından (komut satırı, yapılandırma profili) açılmış olabilir. Yönetici grubun
+    /// izin kurallarını bu oturumda kabul ettiyse (`setGroupOptions`, geri yükleme) ya da oturum bir yöneticininse
+    /// güncelleme olduğu gibi uygulanır. Yönetilen gruplar kuruluşun dağıttığı gruplardır, kapıdan muaftır.
+    func gateFreezesAllowRules(of list: Blocklist) -> Bool {
+        requiresAdministratorForGlobalRules && !list.isManaged && !list.rejectsAllowRules && !groupsAcceptedByAdministrator.contains(list.id)
+    }
+
+    /// "Herkesi etkileyen kurallar için yönetici iste" açıldı: yönetilmeyen ve izin kuralı kabul eden her liste izin
+    /// kurallarını reddeder, var olan izin kuralları kaldırılır (`setGroupOptions` gibi). Yönetici bir grubu yeniden kabul
+    /// edebilir (kimlik ister). Yönetici korumalı kilit kilitliyken listeler değişmez (kopyayla uyuşmayan belge açılışta
+    /// geri yüklenirdi); o sürede güncellemeler grubun izin kurallarını zaten değiştirmez.
+    func rejectGroupAllowRulesForGate() {
+        let ids = Set(blocklists.filter { !$0.isManaged && !$0.rejectsAllowRules }.map(\.id))
+        guard !ids.isEmpty, !(lockMarkerPresent && !canEdit) else { return }
+        for index in blocklists.indices where ids.contains(blocklists[index].id) { blocklists[index].rejectsAllowRules = true }
+        groupsAcceptedByAdministrator.subtract(ids)
+        let before = rules.count
+        rules.removeAll { rule in rule.action == .allow && rule.groupID.map(ids.contains) == true }
+        documentChanged()
+        log.info(.rules, "\(ids.count) rule group(s) now reject allow rules; removed \(before - rules.count) allow rule(s)")
     }
 
     /// Bir listenin kural sayıları: toplam, kapalı, onaysız ve en az bir kez kullanılmış.
@@ -314,5 +347,15 @@ extension AppModel {
             if rule.useCount > 0 { counts.used += 1 }
         }
         return counts
+    }
+}
+
+/// Yöneticinin bu oturumda izin kurallarını kabul ettiği kural grupları (`gateFreezesAllowRules`); uygulama ömrü boyunca.
+nonisolated(unsafe) private var groupsAcceptedByAdministratorStorage: Set<UUID> = []
+
+extension AppModel {
+    var groupsAcceptedByAdministrator: Set<UUID> {
+        get { groupsAcceptedByAdministratorStorage }
+        set { groupsAcceptedByAdministratorStorage = newValue }
     }
 }

@@ -41,7 +41,7 @@ extension AppModel {
     }
 
     private func scheduleNotificationLogSave() {
-        guard let logStore = notificationLogStore else { return }
+        guard !uninstallDeletedData, let logStore = notificationLogStore else { return }
         notificationSaveTask?.cancel()
         let entries = notificationLog
         notificationSaveTask = Task { [log] in
@@ -51,20 +51,22 @@ extension AppModel {
         }
     }
 
-    /// Uzak bildirim: dakikada en çok 30; hata günlüğe yazılır.
-    func sendWebhook(_ entry: LoggedNotification, now: Date = Date(), session: URLSession = .shared) {
-        guard settings.webhookEnabled, let url = Webhook.isAcceptable(settings.webhookURL) else { return }
+    /// Uzak bildirim: dakikada en çok 30; hata günlüğe yazılır. Gönderimin görevi döner (testler bekler).
+    @discardableResult
+    func sendWebhook(_ entry: LoggedNotification, now: Date = Date(), session: URLSession = .shared) -> Task<Void, Never>? {
+        guard settings.webhookEnabled, let url = Webhook.isAcceptable(settings.webhookURL) else { return nil }
         webhookSentAt.removeAll { now.timeIntervalSince($0) > 60 }
-        guard webhookSentAt.count < 30 else { return }
+        guard webhookSentAt.count < 30 else { return nil }
         webhookSentAt.append(now)
-        guard let request = try? Webhook.request(for: entry, url: url, version: AppInfo.version) else { return }
-        Task { [log] in
+        guard let request = try? Webhook.request(for: entry, url: url, version: AppInfo.version) else { return nil }
+        return Task { [log] in
             do {
-                // Yanıt gövdesi kullanılmaz: boyutu ve süresi sınırlıdır (bitmeyen bir yanıt belleği tüketemez);
-                // yönlendirme de ilk adresin kuralından (yalnızca https) geçmelidir.
+                // Yanıt gövdesi kullanılmaz: boyutu ve süresi sınırlıdır (bitmeyen bir yanıt belleği tüketemez).
+                // Hiçbir yönlendirme izlenmez: bildirim yalnızca kullanıcının girdiği adrese gider (307/308 gövdeyi
+                // başka bir sunucuya yeniden gönderirdi); yönlendirme yanıtı başarısız sayılır ve günlüğe yazılır.
                 let (_, response) = try await CappedDownload.dataResponse(
                     for: request, session: session, limit: CappedDownload.webhookResponseLimit, deadline: CappedDownload.webhookResponseDeadline,
-                    redirects: { Webhook.isAcceptable($0.absoluteString) != nil }
+                    redirects: { _ in false }
                 )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if !(200..<300).contains(status) { log.warning(.app, "Remote notification was rejected (HTTP \(status))") }

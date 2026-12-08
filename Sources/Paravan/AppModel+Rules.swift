@@ -496,14 +496,14 @@ extension AppModel {
 
     /// `needed` ise (ve ayar gerektiriyorsa) yönetici kimliği istenir. Kimlik penceresi açıkken düzenleme kilitlenmiş
     /// olabilir: değişiklik kimlik verildikten sonra kilit yeniden denetlenerek uygulanır.
-    func withAdministratorAuthorization(if needed: Bool, onDenied: (() -> Void)? = nil, _ change: @escaping () -> Void) {
+    func withAdministratorAuthorization(if needed: Bool, reason: LKey = .ownerGlobalReason, onDenied: (() -> Void)? = nil, _ change: @escaping () -> Void) {
         guard needed, requiresAdministratorForGlobalRules else {
             change()
             return
         }
         Task { [weak self] in
             guard let self else { return }
-            guard await authenticateAdministrator(t(.ownerGlobalReason)), requireEditing() else {
+            guard await authenticateAdministrator(t(reason)), requireEditing() else {
                 onDenied?()
                 return
             }
@@ -540,34 +540,62 @@ extension AppModel {
         documentChanged()
     }
 
-    /// Bir uygulama paketi ya da ikili dosya için hızlı kural (Finder servisi, sürükle-bırak).
+    /// Bir uygulama paketi ya da ikili dosya için hızlı kural (Finder servisi, sürükle-bırak). İmza tam doğrulanır;
+    /// büyük paketlerde bu dakikalar sürebildiği için ana iş parçacığının dışında yapılır, kural sonuç gelince eklenir.
     func createRule(forApplicationAt url: URL, action: RuleAction) {
         guard requireEditing() else { return }
         let executable = Bundle(url: url)?.executableURL?.path ?? url.path
-        let identity = CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
-        let rule = Rule(process: identity, action: action, direction: .outgoing, remote: .any, origin: .user)
-        if rules.contains(where: { $0.signature == rule.signature }) {
-            showToast(t(.toastRuleExists), systemImage: "info.circle")
-            return
+        showToast(t(.toastCheckingSignature, url.deletingPathExtension().lastPathComponent), systemImage: "hourglass")
+        Task {
+            let identity = await Self.identifyProgram(at: executable)
+            // Doğrulama sürerken düzenleme kilitlendiyse kural eklenmez.
+            guard requireEditing() else { return }
+            let rule = Rule(process: identity, action: action, direction: .outgoing, remote: .any, origin: .user)
+            if rules.contains(where: { $0.signature == rule.signature }) {
+                showToast(t(.toastRuleExists), systemImage: "info.circle")
+                return
+            }
+            rules.append(rule)
+            selectedSection = .allRules
+            selectedRuleIDs = [rule.id]
+            documentChanged()
+            showToast(t(.toastRuleCreated, identity.displayName))
         }
-        rules.append(rule)
-        selectedSection = .allRules
-        selectedRuleIDs = [rule.id]
-        documentChanged()
-        showToast(t(.toastRuleCreated, identity.displayName))
     }
 
-    /// Düzenleyicideki "Uygulama Seç…" paneli.
-    func chooseApplication() -> ProcessIdentity? {
+    /// Kullanıcının seçtiği programın kimliği, tam imza doğrulamasıyla ve ana iş parçacığının dışında.
+    nonisolated static func identifyProgram(at executable: String) async -> ProcessIdentity {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable))
+            }
+        }
+    }
+
+    /// Kural grubu dosyasındaki programların kimliği, tam imza doğrulamasıyla ve ana iş parçacığının dışında.
+    nonisolated static func parseRuleGroup(_ data: Data) async -> RuleGroupFile.Parsed? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: RuleGroupFile.parse(data) { path in
+                    CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
+                })
+            }
+        }
+    }
+
+    /// Düzenleyicideki "Uygulama Seç…" paneli. Seçilen programın imzası arka planda doğrulanır; kimlik hazır olunca
+    /// `completion` ile verilir.
+    func chooseApplication(_ completion: @escaping @MainActor (ProcessIdentity) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = false
         panel.allowedContentTypes = [.applicationBundle, .unixExecutable, .executable]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
         let executable = Bundle(url: url)?.executableURL?.path ?? url.path
-        return CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+        showToast(t(.toastCheckingSignature, url.deletingPathExtension().lastPathComponent), systemImage: "hourglass")
+        Task { completion(await Self.identifyProgram(at: executable)) }
     }
 
     /// Klasör kuralı için klasör seçtirir: kural, klasörün içindeki her programa (imzası denetlenmeden) uyar.
@@ -610,24 +638,10 @@ extension AppModel {
     }
 
     /// Çözülmüş yol bir klasör kuralı için fazla geniş mi?
+    /// Seçici, içe aktarım ve kural grupları aynı çekirdek denetimini kullanır.
     static func isTooBroad(_ resolved: String, homePath: String) -> Bool {
-        let components = resolved.split(separator: "/")
-        // Kök, tek bileşenli üst düzey klasörler ("/Applications", "/Users", "/private" …) ve kullanıcı klasörleri.
-        if components.count <= 1 || resolved == homePath { return true }
-        // Kullanıcı klasörleri ve bağlı bölümlerin kökleri ("/Volumes/Yedek": bölümdeki her program).
-        if components.count == 2, components[0] == "Users" || components[0] == "Volumes" { return true }
-        return broadFolders.contains(resolved) || broadHomeFolders.contains { resolved == homePath + $0 }
+        RuleOperations.isTooBroadFolder(resolved, homePath: homePath)
     }
-
-    /// Üst düzey olmasa da bir kural için fazla geniş sistem klasörleri.
-    static let broadFolders: Set<String> = [
-        "/private/var", "/private/tmp", "/private/var/tmp", "/private/etc", "/private/var/folders",
-        "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/local",
-        "/System/Applications", "/System/Library", "/System/Volumes", "/System/Volumes/Data",
-    ]
-
-    /// Kullanıcı klasörünün içinde fazla geniş olanlar.
-    static let broadHomeFolders = ["/Applications", "/Library"]
 
     /// `realpath` ile çözülmüş yol; dosya yoksa nil. Veri bölümü üzerinden seçilen yol (`/System/Volumes/Data/Users/…`)
     /// kök bölümdeki adına çevrilir: ikisi aynı klasördür ve süreçler o adla bildirilir.
@@ -723,12 +737,17 @@ extension AppModel {
         guard requireEditing() else { return }
         do {
             let data = try Data(contentsOf: url)
-            // Başka güvenlik duvarlarının JSON kural grubu: süreç yollarının imzası bu Mac'te okunur.
-            if let group = RuleGroupFile.parse(data, identify: { path in
-                CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
-            }) {
-                // Birleştirme yolu sorulur (mevcutları koru / içe aktarılanı yeğle / değiştir).
-                pendingImport = PendingImport(rules: group.rules, profiles: [], skipped: group.skipped, targetFolderID: selectedFolderID)
+            // Başka güvenlik duvarlarının JSON kural grubu: süreç yollarının imzası bu Mac'te okunur. Tam doğrulama
+            // büyük paketlerde saniyelerce sürer; ana iş parçacığının dışında yapılır, sonuç gelince birleştirme sorulur.
+            if RuleGroupFile.parse(data) != nil {
+                let folder = selectedFolderID
+                showToast(t(.toastCheckingImportSignatures), systemImage: "hourglass")
+                Task { [weak self] in
+                    let group = await Self.parseRuleGroup(data)
+                    guard let self, let group, requireEditing() else { return }
+                    // Birleştirme yolu sorulur (mevcutları koru / içe aktarılanı yeğle / değiştir).
+                    pendingImport = PendingImport(rules: group.rules, profiles: [], skipped: group.skipped, targetFolderID: folder)
+                }
                 return
             }
             let imported = try RuleDocument.decode(data)
@@ -837,13 +856,18 @@ extension AppModel {
     func restore(_ imported: RuleDocument) {
         var imported = imported
         imported.rules = Self.demotingUnknownFactoryRules(imported.rules)
-        let acceptsAllowRules = imported.blocklists.contains { list in
+        // Yedek dosyası kökenler için güvenilir girdi değildir: izin veren "kimlik denetimi" kuralları ve listesi olmayan
+        // liste girdileri içe aktarımdaki gibi ayıklanır.
+        imported = RuleOperations.restorable(imported)
+        let accepting = imported.blocklists.filter { list in
             !list.rejectsAllowRules && !blocklists.contains { $0.id == list.id && $0.url == list.url && !$0.rejectsAllowRules }
-        }
+        }.map(\.id)
         withAdministratorAuthorization(
-            if: acceptsAllowRules || (imported.rules + rules.filter { !$0.isLocked || !$0.isEnabled }).contains(where: ruleNeedsAdministrator)
+            if: !accepting.isEmpty || (imported.rules + rules.filter { !$0.isLocked || !$0.isEnabled }).contains(where: ruleNeedsAdministrator)
         ) { [self] in
             applyRestore(imported)
+            // Kapı gerektirdiyse yönetici bu grupların izin kurallarını kabul etti: güncellemeleri izin kuralı getirebilir.
+            groupsAcceptedByAdministrator.formUnion(accepting)
         }
     }
 

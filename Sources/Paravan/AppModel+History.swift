@@ -3,13 +3,17 @@ import Foundation
 import ParavanCore
 
 /// Kayıtlı geçmişin okunma durumu.
-enum HistoryLoadState {
+enum HistoryLoadState: Equatable {
     /// Okundu ya da okunacak bir şey yok: yazılabilir.
     case ready
     /// Okunuyor (ör. Anahtar Zinciri erişim soruyor): yazılmaz, yoksa okunmamış geçmişin üzerine yazılırdı.
     case loading
-    /// Okunamadı (anahtar yok ya da erişim reddedildi, dosya bozuk): ilk kayıttan önce eski dosya yana alınır.
+    /// Okunamadı (anahtar yok, dosya bozuk ya da var olan anahtarla çözülemiyor): ilk kayıttan önce eski dosya yana alınır.
     case failed
+    /// Şimdilik okunamadı (Anahtar Zinciri kilitli ya da erişimi reddetti, dosya açılamadı): dosya yana alınmaz, hiçbir
+    /// şey yazılmaz; okuma sonraki kayıt denemesinde yeniden yapılır (en çok `historyLoadRetryLimit` kez). `attempts`:
+    /// şimdiye dek başarısız okuma sayısı.
+    case unavailable(attempts: Int)
 }
 
 extension AppModel {
@@ -18,11 +22,14 @@ extension AppModel {
     /// Saklama sınırı: izleyici kapasitesi ile ayardaki gün sayısı.
     var historyRecordLimit: Int { min(settings.monitorCapacity, 50_000) }
 
+    /// Geçici olarak okunamayan geçmişin en çok kaç kez yeniden okunacağı (beş dakikalık kayıtla yaklaşık bir saat).
+    static let historyLoadRetryLimit = 12
+
     /// Açılışta şifreli geçmiş arka planda okunur; çözülemezse (anahtar yok, bozuk dosya) boş başlanır ve günlüğe
     /// yazılır. Ana iş parçacığında yapılmaz: Anahtar Zinciri anahtara erişim sorarsa (imza değişince sorar) uygulama
     /// yanıtı beklerken donuyordu; artık açılış sürer, geçmiş yanıt gelince eklenir.
     @discardableResult
-    func loadHistory() -> Task<Void, Never> {
+    func loadHistory(attempt: Int = 0) -> Task<Void, Never> {
         guard settings.monitorPersistHistory else { return Task {} }
         let store = historyStore
         let days = settings.monitorHistoryDays, limit = historyRecordLimit
@@ -40,6 +47,9 @@ extension AppModel {
                     if !erased { self.applyHistory(snapshot.bounded(days: days, limit: limit)) }
                 case .success(nil):
                     self.historyLoad = .ready
+                case .failure(let error) where !HistoryStore.isPermanentLoadFailure(error):
+                    self.historyLoad = erased ? .ready : .unavailable(attempts: attempt + 1)
+                    self.log.warning(.monitor, "Saved traffic history is not available right now; it is not saved over and will be read again", detail: String(describing: error))
                 case .failure(let error):
                     self.historyLoad = erased ? .ready : .failed
                     self.log.warning(.monitor, "Saved traffic history could not be read; starting empty, the file is kept", detail: String(describing: error))
@@ -49,13 +59,18 @@ extension AppModel {
     }
 
     /// Yazmadan önce: okuma sürüyorsa yazılmaz; okunamadıysa eski dosya yana alınır (sessizce kaybolmaz, yeni anahtarla
-    /// üzerine yazılmaz). Yana alınamazsa yazılmaz.
+    /// üzerine yazılmaz). Yana alınamazsa yazılmaz. Şimdilik okunamadıysa (Anahtar Zinciri) yazılmaz ve okuma yeniden
+    /// denenir.
     func historyMayBeSaved() -> Bool {
         switch historyLoad {
         case .ready:
             return true
         case .loading:
             log.info(.monitor, "Traffic history was not saved: the saved history is still being read")
+            return false
+        case .unavailable(let attempts):
+            log.info(.monitor, "Traffic history was not saved: the saved history could not be read yet")
+            if attempts < Self.historyLoadRetryLimit { loadHistory(attempt: attempts) }
             return false
         case .failed:
             if FileManager.default.fileExists(atPath: historyStore.fileURL.path) {
