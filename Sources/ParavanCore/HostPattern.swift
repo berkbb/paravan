@@ -31,6 +31,19 @@ public enum HostPattern {
         }
         guard pattern.utf8.allSatisfy(allowed) else { return false }
         let ipv6 = pattern.contains(":")
+        if ipv6 {
+            // IPv6 deseni sekiz grubun tam yazımıyla karşılaştırılır; orada boş grup ("::" sıkıştırması, baştaki ya da
+            // sondaki ":"), baştaki sıfırla başlayan yarım grup ("01*": gruplar sıfırsız yazılır) ve IPv4 ile eşlenmiş
+            // adres öneki ("0:0:0:0:0:ffff:…": eşlenmiş adres IPv4 sayılır, "10.*" yazılır) yoktur. Böyle desenler
+            // hiçbir adrese uymaz ya da yazıldığından dar uyar; yenileri kabul edilmez.
+            let groups = pattern.split(separator: ":", omittingEmptySubsequences: false)
+            guard !groups.contains(where: \.isEmpty) else { return false }
+            let leadingZero = groups.contains { group in
+                group.contains("*") && group.count > 1 && group.first == "0" && group.dropFirst().first?.isHexDigit == true
+            }
+            let mapped = trimmedGroups(pattern)
+            guard !leadingZero, !mapped.hasPrefix("0:0:0:0:0:ffff:"), !mapped.hasPrefix("0:0:0:0:0:ffff*") else { return false }
+        }
         return pattern.split(whereSeparator: { $0 == "." || (ipv6 && $0 == ":") })
             .contains { part in !part.contains("*") && part.contains(where: { $0.isLetter || $0.isNumber }) }
     }
@@ -45,14 +58,30 @@ public enum HostPattern {
     /// Adres biçimli desen adrese uyuyor mu? IPv4 ile eşlenmiş IPv6 (::ffff:a.b.c.d) IPv4 sayılır. IPv4 deseni yalnızca
     /// IPv4'e, IPv6 deseni yalnızca IPv6'ya uyar. IPv6 adresi sıkıştırılmamış sekiz grubuyla ("2001:db8:0:0:0:0:0:5";
     /// gruplar baştaki sıfırlar olmadan, desendeki jokersiz gruplar da öyle) karşılaştırılır: "2001:db8:0:*" deseni
-    /// sıkıştırılmış yazılan "2001:db8::5" adresine de uyar. "::" içeren eski desenler sıkıştırılmış metne uymaya devam
-    /// eder (sekiz gruplu metinde boş grup yoktur; anlamları değişmez).
+    /// sıkıştırılmış yazılan "2001:db8::5" adresine de uyar. "::" içeren desenler artık yazılamaz; saklanmış eski
+    /// desenler sıkıştırılmış metne uymaya devam eder, "X::*" biçimindekiler ayrıca yazarının kastettiği gibi tam metinde
+    /// "X:0:*" olarak (X grupları, en az bir sıfır grubu, sonra herhangi gruplar) karşılaştırılır: "2001:db8:abcd::*",
+    /// sıkıştırılınca başka biçimde yazılan "2001:db8:abcd:0:1::" adresine de uyar.
     public static func matchesAddress(_ pattern: String, _ address: IPAddress.Value) -> Bool {
         guard isAddressShaped(pattern) else { return false }
         let value = IPAddress.ipv4(fromMapped: address) ?? address
         guard pattern.contains(":") == value.isIPv6 else { return false }
-        if value.isIPv6, matches(trimmedGroups(pattern), fullText(value)) { return true }
+        if value.isIPv6 {
+            let full = fullText(value)
+            if matches(trimmedGroups(pattern), full) { return true }
+            if let prefix = legacyZeroRunPrefix(pattern), full == prefix || full.hasPrefix(prefix + ":") { return true }
+        }
         return matches(pattern, IPAddress.canonicalText(value))
+    }
+
+    /// Eski "X::*" deseninin tam metindeki karşılığının jokersiz başı: "X:0" (gruplar baştaki sıfırlar olmadan). X
+    /// jokersiz, boş grupsuz ve yedi gruptan kısa değilse (sekiz gruba yer yoksa) ya da desen bu biçimde değilse nil.
+    static func legacyZeroRunPrefix(_ pattern: String) -> String? {
+        guard pattern.hasSuffix("::*") else { return nil }
+        let head = String(pattern.dropLast(3))
+        let groups = head.split(separator: ":", omittingEmptySubsequences: false)
+        guard !head.isEmpty, groups.count <= 7, !groups.contains(where: { $0.isEmpty || $0.contains("*") }) else { return nil }
+        return trimmedGroups(head) + ":0"
     }
 
     /// IPv6 adresinin sıkıştırılmamış sekiz grubu, baştaki sıfırlar olmadan ("2001:db8:0:0:0:0:0:5").
@@ -72,11 +101,16 @@ public enum HostPattern {
     }
 
     /// Adres biçimli desenin baştaki jokersiz bölümünün bit sayısı (öncelikte CIDR ön ekine denk darlık ölçüsü):
-    /// "85.140.*.*" → 16, "2001:db8:*" → 32.
+    /// "85.140.*.*" → 16, "2001:db8:*" → 32. Eski IPv6 desenindeki "::" en az bir sıfır grubudur ve uyulan adreslerde
+    /// o grup da sabittir: "2001:db8:abcd::*" → 64 ("2001:db8:abcd:0:*" gibi).
     public static func addressPrefixBits(_ pattern: String) -> Int {
         let ipv6 = pattern.contains(":")
         var bits = 0
         for part in pattern.split(separator: ipv6 ? ":" : ".", omittingEmptySubsequences: false) {
+            if ipv6, part.isEmpty {
+                bits += 16
+                break
+            }
             guard !part.isEmpty, !part.contains("*") else { break }
             bits += ipv6 ? 16 : 8
         }

@@ -9,7 +9,8 @@ public enum Pinger {
         case invalidAddress, socket(Int32), noReply
     }
 
-    /// `count` yankının ortalaması (milisaniye).
+    /// `count` yankının ortalaması (milisaniye). Her yankı en çok `timeout` bekler, bütün ölçüm en çok
+    /// `count × timeout` sürer: eşleşmeyen ICMP paketleri bekleme süresini yeniden başlatmaz.
     public static func measure(_ address: String, count: Int = 3, timeout: TimeInterval = 2) -> Result<Double, Failure> {
         guard let value = IPAddress.parse(address) else { return .failure(.invalidAddress) }
         let target = IPAddress.ipv4(fromMapped: value) ?? value
@@ -17,8 +18,7 @@ public enum Pinger {
         let fd = socket(isV4 ? AF_INET : AF_INET6, SOCK_DGRAM, isV4 ? IPPROTO_ICMP : IPPROTO_ICMPV6)
         guard fd >= 0 else { return .failure(.socket(errno)) }
         defer { close(fd) }
-        var tv = timeval(tv_sec: Int(timeout), tv_usec: Int32((timeout - floor(timeout)) * 1_000_000))
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        let deadline = DispatchTime.now() + timeout * Double(max(1, count))
 
         var storage = sockaddr_storage()
         let length: socklen_t
@@ -42,6 +42,7 @@ public enum Pinger {
         var total = 0.0
         var received = 0
         for sequence in 0..<UInt16(max(1, count)) {
+            guard DispatchTime.now() < deadline else { break }
             let packet = echoRequest(identifier: identifier, sequence: sequence, ipv6: !isV4)
             let start = DispatchTime.now()
             let sent = packet.withUnsafeBytes { bytes in
@@ -51,17 +52,32 @@ public enum Pinger {
             }
             guard sent == packet.count else { continue }
             var buffer = [UInt8](repeating: 0, count: 1500)
-            while true {
+            // Bu yankının son anı gönderimde bir kez belirlenir; eşleşmeyen paketler onu ertelemez.
+            let replied = awaitReply(until: min(start + timeout, deadline), receive: { remaining in
+                var tv = timeval(tv_sec: Int(remaining), tv_usec: Int32((remaining - floor(remaining)) * 1_000_000))
+                setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 let count = recv(fd, &buffer, buffer.count, 0)
-                guard count > 0 else { break } // zaman aşımı
-                if isEchoReply(Array(buffer.prefix(count)), sequence: sequence, ipv6: !isV4) {
-                    total += Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
-                    received += 1
-                    break
-                }
+                return count > 0 ? Array(buffer.prefix(count)) : nil // zaman aşımı
+            }, isReply: { isEchoReply($0, sequence: sequence, ipv6: !isV4) })
+            if replied {
+                total += Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000
+                received += 1
             }
         }
         return received > 0 ? .success(total / Double(received)) : .failure(.noReply)
+    }
+
+    /// Eşleşen yanıt gelene ya da `deadline` geçene dek paket alır. `receive` kalan süreyle (saniye) çağrılır ve zaman
+    /// aşımında nil döndürür; kalan süre her turda son andan yeniden hesaplanır (en az 1 ms: sıfır süre soketi süresiz
+    /// bekletirdi).
+    static func awaitReply(until deadline: DispatchTime, receive: (TimeInterval) -> [UInt8]?, isReply: ([UInt8]) -> Bool) -> Bool {
+        while true {
+            let now = DispatchTime.now()
+            guard now < deadline else { return false }
+            let remaining = max(0.001, Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000_000)
+            guard let packet = receive(remaining) else { return false }
+            if isReply(packet) { return true }
+        }
     }
 
     /// Yankı isteği: tür (8 ya da IPv6'da 128), kod 0, sağlama, kimlik, sıra, 8 bayt yük.

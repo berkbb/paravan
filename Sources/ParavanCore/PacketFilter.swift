@@ -23,6 +23,10 @@ public enum PacketFilter {
         /// Çözülemeyen alan adları.
         public var unresolvedNames: [String]
         public var addressCount: Int
+        /// Adresi geri döngü, yerel ağ ya da ayrılmış bir aralık olan, ya da aralığı çok geniş olan (IPv4'te /8'den,
+        /// IPv6'da /16'dan kısa ön ek) reddetme kuralları: pf'ye aktarılmaz (arayüzsüz satır Mac'in kendisini ve yerel
+        /// ağı da keserdi).
+        public var skippedReservedRules: Int = 0
 
         public var isEmpty: Bool { appliedRuleIDs.isEmpty }
         /// Uygulanmış kurallarla karşılaştırmak için kararlı özet.
@@ -51,6 +55,7 @@ public enum PacketFilter {
         var unresolved: [String] = []
         var addressTotal = 0
         var skippedProcess = 0
+        var skippedReserved = 0
         for rule in rules {
             if rule.action == .deny, rule.isActive(at: now, profileID: activeProfile), !rule.process.isAnyProcess,
                rule.origin != .factory, rule.origin != .blocklist {
@@ -58,6 +63,12 @@ public enum PacketFilter {
                 continue
             }
             guard isEligible(rule, activeProfile: activeProfile, now: now) else { continue }
+            // DNS yanıtlarındaki gibi kuralın kendi adresleri için de: Mac'in kendisini, yerel ağı ya da bütün ağı kesecek
+            // kural aktarılmaz, sayılır.
+            if rule.remotes.contains(where: isReservedAddress) {
+                skippedReserved += 1
+                continue
+            }
             var addresses: [String] = []
             for remote in rule.remotes {
                 let found = self.addresses(for: remote, resolve: resolve)
@@ -74,8 +85,26 @@ public enum PacketFilter {
         }
         return Plan(
             ruleText: lines.joined(separator: "\n") + "\n", appliedRuleIDs: applied, skippedProcessRules: skippedProcess,
-            unresolvedNames: unresolved, addressCount: addressTotal
+            unresolvedNames: unresolved, addressCount: addressTotal, skippedReservedRules: skippedReserved
         )
+    }
+
+    /// Adres ya da aralık ayrılmış bir adres (geri döngü, yerel ağ, bağlantı-yerel, çoğa gönderim …) mı, onunla kesişiyor
+    /// mu, ya da aralık engel listeleriyle aynı en kısa ön ekten (IPv4'te /8, IPv6'da /16) geniş mi? Ayrıştırılamayan
+    /// metin burada sayılmaz (`addresses` onu zaten pf'ye yazmaz).
+    static func isReservedAddress(_ remote: RemoteSpec) -> Bool {
+        let range: IPAddress.Range
+        switch remote {
+        case .address(let text):
+            guard let value = IPAddress.parse(text) else { return false }
+            range = IPAddress.Range(network: value, prefix: value.bytes.count * 8)
+        case .addressRange(let text):
+            guard let parsed = IPAddress.parseCIDR(text) else { return false }
+            range = parsed
+        default:
+            return false
+        }
+        return range.prefix < (range.network.isIPv4 ? 8 : 16) || ReservedAddresses.overlaps(range)
     }
 
     /// Karşı ucun pf'ye yazılacak adresleri; yalnızca ayrıştırılabilen IP ve CIDR metinleri. Metin kuraldan kopyalanmaz,

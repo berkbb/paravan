@@ -131,15 +131,27 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
               var host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty else { return false }
         if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
         if host.hasSuffix(".") { host.removeLast() }
-        guard !host.isEmpty, host != "localhost", !host.hasSuffix(".localhost"), !host.hasSuffix(".local") else { return false }
+        // Boş etiketli ad ("localhost..", ".example", "a..b") geçerli bir alan adı değildir; sonundaki noktalar
+        // atılarak "localhost" olarak çözülebilirdi.
+        guard !host.isEmpty, !host.hasPrefix("."), !host.hasSuffix("."), !host.contains(".."),
+              host != "localhost", !host.hasSuffix(".localhost"), !host.hasSuffix(".local") else { return false }
         // `inet_aton` "127.1", "2130706433" ve "0x7f.1" gibi kısa ve sayısal IPv4 yazımlarını da çözer (sistem çözücüsü
         // de bunları adres sayar).
         var v4 = in_addr()
         if inet_aton(host, &v4) != 0 {
             return !ReservedAddresses.contains(IPAddress.Value(bytes: withUnsafeBytes(of: v4.s_addr) { Array($0) }))
         }
-        if let value = IPAddress.parse(host) { return !ReservedAddresses.contains(value) }
+        if let value = IPAddress.parse(host) { return !ReservedAddresses.contains(value) && !embedsReservedIPv4(value) }
         return true
+    }
+
+    /// IPv4 gömen eski IPv6 biçimleri: IPv4 uyumlu adres (`::/96`, kullanımdan kaldırıldı; "::127.0.0.1") her zaman
+    /// reddedilir; 6to4 adresi (`2002::/16`, "2002:7f00:1::") gömdüğü IPv4 adresi ayrılmışsa reddedilir.
+    static func embedsReservedIPv4(_ value: IPAddress.Value) -> Bool {
+        guard value.isIPv6 else { return false }
+        if value.bytes[0..<12].allSatisfy({ $0 == 0 }) { return true }
+        if value.bytes[0] == 0x20, value.bytes[1] == 0x02 { return ReservedAddresses.contains(IPAddress.Value(bytes: Array(value.bytes[2..<6]))) }
+        return false
     }
 }
 

@@ -22,13 +22,19 @@ public enum BlocklistUpdate {
     /// İndirilen metni ayrıştırır ve listenin kurallarını üretir. İndirilen dosyadaki onay durumu, köken, grup kimliği
     /// ve kullanıcı dikkate alınmaz: onay `approved` ile, köken ve grup listeyle belirlenir; grup kuralları her zaman
     /// herkes içindir (dosya bir hesabı ya da sistem hesaplarını seçemez, kapı da onları herkes kuralı olarak denetler).
+    /// Kural grubunun kuralları içe aktarılan kurallar gibi denetlenir (`RuleOperations.importedScope`: kimlik, kimlik
+    /// düzeyi, klasör genişliği); güvenle eşlenemeyenler alınmaz ve atlanan satırlara sayılır.
     /// Ağır iştir (yüz binlerce girdi); ana iş parçacığının dışında çağrılmalıdır.
     public static func parse(_ data: Data, blocklist: Blocklist, approved: Bool) throws -> Parsed {
         let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: blocklist.format)
         let rules: [Rule]
+        var unsafeRules = 0
         if result.format == .paravanRules {
-            rules = result.rules.map { rule in
-                var rule = rule
+            rules = result.rules.compactMap { rule in
+                guard var rule = RuleOperations.importedScope(rule) else {
+                    unsafeRules += 1
+                    return nil
+                }
                 rule.id = UUID()
                 rule.groupID = blocklist.id
                 rule.origin = .blocklist
@@ -39,7 +45,7 @@ public enum BlocklistUpdate {
         } else {
             rules = BlocklistParser.rules(for: result, blocklist: blocklist, approved: approved)
         }
-        var parsed = Parsed(format: result.format, rules: rules, skippedLines: result.skippedLines, isTruncated: result.isTruncated)
+        var parsed = Parsed(format: result.format, rules: rules, skippedLines: result.skippedLines + unsafeRules, isTruncated: result.isTruncated)
         refreshEnabled(&parsed.rules, blocklist: blocklist)
         return parsed
     }
