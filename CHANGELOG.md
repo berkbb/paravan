@@ -9,13 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Wildcard destinations.** A rule destination may contain `*` (for example `api-*.example.com` or `85.140.*.*`); the pattern is compared with the server name, or with the address when no name is known. Patterns rank with domains, below exact host names.
+- **Wildcard destinations.** A rule destination may contain `*` (for example `api-*.example.com` or `85.140.*.*`); an address-shaped pattern (only digits, dots and `*`, or containing `:`) is compared with the address only and ranks with address ranges; any other pattern is compared with the server name only and ranks with domains, below exact host names. A pattern needs at least one complete part without `*`.
 - **Start–end address ranges.** `10.0.0.5-10.0.0.90` is accepted next to CIDR ranges in the editor, in `RemoteSpec.parse` and in imported JSON rule groups (which skipped this form before).
 - **Process arguments.** The connection alert and the monitor inspector show the command-line arguments of the connecting process, so an interpreter reveals which script is connecting. They are shown on screen only and never written to the log, the history or exports.
 - **Rules that include started programs.** "Also apply to programs it starts" makes a rule match the processes a program launches (and theirs). Ancestors are matched by code signature; a rule of the started program itself takes precedence.
 - **Folder rules.** "Choose Folder…" creates a rule for every program inside a folder, without an identity check; the editor asks for confirmation and the rule is listed under rules without an identity check.
 - **Custom rule duration.** The rule editor's lifetime list has "Custom Duration" with a length in minutes (up to one year); a custom rule without an end date counts as expired, so it can never become permanent by accident.
 - **General-purpose macOS tools.** Alerts and the monitor warn when the connecting process is curl, ssh, a shell or a script interpreter that ships with macOS, and Settings › Security can keep these tools out of blanket allow rules for "Any Process" and "Any macOS Process".
+
+### Security
+
+Fixes from the multi-agent security review of 2026-12-08. Findings that need a loaded network extension are recorded in the roadmap under "Blocked Until Paravan Can Be Signed".
+
+- **Apple code is recognised by `anchor apple` only.** The platform-binary flag inside a signature is ignored (anyone can set it with `codesign`), and a team identifier counts only with an Apple-issued certificate chain; self-signed code is treated as ad-hoc. A process whose code cannot be read counts as having a signature issue, so blanket "Any Process" allow rules skip it.
+- **Imported rules are never trusted for their origin.** Every imported rule becomes a visible user rule with no list, group or use counters, and cannot be created in the future. "Export Rules" leaves out blocklist and identity-check rules (a backup is the full copy).
+- **Timed and session rules cannot be stretched through the file.** A timed rule read from a file ends at most its own duration from now (custom: one year), a timed rule without an end date counts as expired, and a session rule dated in the future is removed.
+- **File-hash pins hold.** A rule pinned to an unsigned file no longer matches a signed (also ad-hoc) binary placed at the same path or bundle identifier. A program that gains a signature is reported as a signature change.
+- **Rule matching.** Address patterns no longer match attacker-chosen host names such as `192.168.1.evil.example`; folder rules compare path components; a team-less `com.apple.` entry in a rule group matches Apple code only; an alert never derives a domain rule from an IP address; a rule with several destinations ranks by its broadest destination type.
+- **Factory DHCP rule** is limited to the local network and broadcast (it allowed UDP 67–68 to any address), and factory rules always take their scope from the current definition when read.
+- **Started programs.** A parent that replaced itself with another program (`exec`) after starting a child is no longer counted as that child's ancestor, and an ended process inherits nothing in the filter.
+- **General-purpose tools** are recognised by their Apple signing identifier, so a copied or renamed `curl`, a shell or Xcode's Python is still treated as one.
+- **Alerts.** Decisions are ignored for the first 0.8 seconds after an alert (or a shifted queue row) appears, the signature-change panel passes the same simulated-input check as the connection alert, scope and lifetime controls are covered too, and the panel no longer takes keyboard focus when it opens (except while VoiceOver runs). The program name and the destination are on separate lines, and names are reduced to one cleaned line of at most 64 characters.
+- **Editing lock.** While locked, an alert creates session rules only; notes, priority, profile and lifetime changes respect the lock and skip factory rules. A connection whose program cannot be identified gets a one-time answer, never a rule.
+- **Administrator for rules that affect everyone** is enforced outside the editor too: rules created from alerts, the monitor and drag-and-drop are limited to the current user, and changing, deleting, importing or restoring rules for everyone asks for an administrator.
+- **Unreadable rule file.** A rule file that exists but cannot be read is no longer treated as "no file": the file and its previous copy are kept, nothing is sent to the extension or written to disk until the user restores a backup or continues with factory rules, and a single unreadable rule is skipped and counted instead of making the whole file unreadable.
+- **Folder rules** refuse broad folders (top-level folders, user home folders, system folders) and store the path in the form the system reports for processes (`/private/…`).
+- **Downloads** (blocklists, rule groups, registry, city and ASN data) are cut off at their size limit and total time limit while they arrive; a blocklist loads at most 500,000 entries and says so when it was cut; a list's source is checked again on every update; MaxMind-format files are read within a value and size budget, and a custom database is tested with sample lookups before it is added.
+- **Profile switching** identifies a network by its router's hardware address (or the access point's BSSID), not by the Wi-Fi name or the router's IP address alone. Assignments made by earlier versions no longer match and are chosen once more when the network is joined.
+- **Smaller fixes:** crafted Punycode labels and use counters at their limit no longer crash the app; CSV exports neutralise spreadsheet formulas; an empty first argument no longer shifts the shown argument list; monitor caches re-read a process identifier that was reused; the traffic capture runs 1–120 seconds only; program names moved out of the public part of log lines; the extension's `Info.plist` named a provider class that does not exist (corrected, with a bundle check).
 
 ### Changed
 

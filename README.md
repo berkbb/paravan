@@ -19,7 +19,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
    - **Observation mode:** when the network extension is not available (ad-hoc build, extension not yet approved), Paravan reads open connections and per-connection byte counters from the kernel's socket list, without helper processes. If that list is unavailable or disagrees with `lsof` on the first sample, Paravan falls back to sampling open connections with `lsof` and per-process traffic with `nettop`. Observation shows everything but cannot block.
 3. **Status Menu, Profiles, Blocklists & DNS:**
    - Menu bar icon with a live mirrored traffic sparkline (sent above, received below) and an operation-mode dot; popover with operation mode, live rates, traffic graph with peak labels, recent activity and recently denied connections.
-   - Profiles (rule sets) with **automatic profile switching** by network (Wi-Fi name when Location Services allow it, router otherwise).
+   - Profiles (rule sets) with **automatic profile switching** by network (identified by the router's hardware address; the Wi-Fi name is shown when Location Services allow it).
    - Subscribed **blocklists** over HTTPS in hosts, domain list, Adblock domain and Paravan rule formats with automatic updates.
    - **DNS encryption** (DNS over HTTPS / TLS; Quad9, Cloudflare, Google, Mullvad, AdGuard or a custom server) through Apple's system DNS settings.
 

@@ -56,6 +56,23 @@ These need a Developer ID signing identity and provisioning profiles for the net
 - [ ] Resolver DNS exemption: a deny rule for an app must not drop the lookup the system resolver makes on its behalf; verify the behaviour on a signed build first.
 - [ ] Self-defence: refuse termination by other programs (needs the Endpoint Security entitlement).
 
+**Network extension security review (2026-12-08)**
+
+Found by the multi-agent security review of 2026-12-08. Every item changes code that only runs inside the loaded extension or on its XPC link, so none can be exercised on an ad-hoc build. The parts of the same review that live in `ParavanCore` or the app were fixed at once (see `CHANGELOG.md`).
+- [ ] First signed build: confirm the filter really starts. The provider class name in `Support/Extension-Info.plist` named a module that does not exist and was corrected to `ParavanExtension.FilterDataProvider` (`Scripts/verify_bundle.sh` now checks the name against the binary), but the start itself was never observed.
+- [ ] Configuration push needs an answer: `applyConfiguration` has no reply, an undecodable payload is dropped without a log line, and the app keeps showing rules as active. Return an accept/reject result (rule count or hash), log failures, and derive "running" from `FilterStatus.isFiltering` instead of `NEFilterManager.isEnabled`.
+- [ ] Version skew: compare `FilterStatus.version` with the app version on connect and request a replacement of an older running extension; today activation is requested only from the Install/Retry buttons.
+- [ ] Signature work on the flow path: `handleNewFlow` runs a full on-disk bundle validation per new flow (measured in seconds for large bundles) and ancestry is resolved while the service lock is held. Cache the signature result per pid and pid version (or code hash), validate the dynamic code, and resolve ancestry outside the lock.
+- [ ] Flow attribution by pid version: `AuditToken` ignores the pid version; key the extension's ancestry and identity lookups by pid plus pid version so a recycled pid can never borrow a chain.
+- [ ] XPC listener: a new connection replaces the stored app connection (and receives the queued events) before any of its messages passed the code-signing requirement. Promote a connection only inside its first validated call.
+- [ ] XPC client: the app does not set a code-signing requirement on its end of the connection; a user-domain service that shadows the name would receive the configuration and could raise alerts or prune rules.
+- [ ] Several users: one app slot makes two logged-in users evict each other in a loop, the last pusher's configuration wins machine-wide, and prompts ignore `hidesFromOtherUsers`. Keep one connection per user, route prompts and events by flow owner, define which configuration is authoritative, add reconnect backoff.
+- [ ] Server names in prompts: a name that was never verified is shown in the alert and used when pending flows are re-evaluated after an answer. Verify before queuing the prompt (or mark the name unverified) and send the re-evaluation through `decide`.
+- [ ] Bounded tables: the event queue grows for as long as no app is connected, pending flows without a deadline are kept after their process is gone, and the flow maps are keyed by object identity. Cap or coalesce the queue, drop pending entries when the flow closes, key by `flow.identifier`.
+- [ ] Flow attribution through the engine: pass the audit token's pid version through `FlowDescriptor`, `RuleEngine` and `ExtensionService` so the ancestry lookup of a flow cannot land on a recycled pid (the app-side half, `ProcessInstance` and the exec check in `ProcessAncestry`, is done).
+- [ ] Orphaned children: a process whose parent exited (double fork) is re-parented to launchd and escapes "deny … and programs it starts"; decide on a signed build whether the extension should remember the chain it saw at the first flow of a process tree.
+- [ ] Fail-open paths to review on a signed build: no persisted configuration at start (alert mode, 45 s, then allow); a configuration without `alertTimeoutAction` decodes as allow; a flow without a socket or remote endpoint is allowed without consulting rules or Silent Deny; name verification can resume a flow before `handleNewFlow` returned `.pause`; the persisted configuration is world-readable for a moment on each write.
+
 **Own DNS proxy extension**
 - [ ] **Own DNS proxy (`NEDNSProxyProvider`):** secondary resolver, a DNS dashboard with per-process queries, and DNS over QUIC. Needs a second system extension with the `dns-proxy` entitlement and its provisioning profile; it cannot be exercised on ad-hoc builds.
 
