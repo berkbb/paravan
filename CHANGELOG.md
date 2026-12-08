@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
 ### Added
 
 - **Wildcard destinations.** A rule destination may contain `*` (for example `api-*.example.com` or `85.140.*.*`); an address-shaped pattern (only digits, dots and `*`, or containing `:`) is compared with the address only and ranks with address ranges; any other pattern is compared with the server name only and ranks with domains, below exact host names. A pattern needs at least one complete part without `*`.
