@@ -20,16 +20,21 @@ extension AppModel {
     }
 
     /// Önerideki süresi dolmuş kuralı kalıcı olarak geri ekler.
+    /// Kural herkes, sistem hesapları ya da başka bir hesap içinse kalıcı yapmak yönetici kimliği ister (ayar açıksa);
+    /// kimlik verilmezse kural öneri listesinde kalır.
     func restoreExpiredRule(_ id: UUID) {
-        guard requireEditing(), let index = expiredRules.firstIndex(where: { $0.id == id }) else { return }
-        var rule = expiredRules.remove(at: index)
-        rule.id = UUID()
-        rule.lifetime = .forever
-        rule.expiresAt = nil
-        rule.isApproved = true
-        if !rules.contains(where: { $0.signature == rule.signature }) { rules.append(rule) }
-        documentChanged()
-        showToast(t(.toastRuleCreated, processName(rule.process)))
+        guard requireEditing(), let expired = expiredRules.first(where: { $0.id == id }) else { return }
+        withGlobalRuleAuthorization(affecting: [expired]) { [self] in
+            guard let index = expiredRules.firstIndex(where: { $0.id == id }) else { return }
+            var rule = expiredRules.remove(at: index)
+            rule.id = UUID()
+            rule.lifetime = .forever
+            rule.expiresAt = nil
+            rule.isApproved = true
+            if !rules.contains(where: { $0.signature == rule.signature }) { rules.append(rule) }
+            documentChanged()
+            showToast(t(.toastRuleCreated, processName(rule.process)))
+        }
     }
 
     func dismissExpiredRule(_ id: UUID) {

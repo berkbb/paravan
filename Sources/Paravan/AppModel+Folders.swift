@@ -28,14 +28,17 @@ extension AppModel {
     /// Grubu siler; `deleteRules` ise üyeleri de silinir (fabrika kuralları hiçbir zaman), değilse grupsuz kalır.
     func removeFolder(_ id: UUID, deleteRules: Bool) {
         guard requireEditing() else { return }
-        folders.removeAll { $0.id == id }
-        if deleteRules {
-            rules.removeAll { $0.folderID == id && !$0.isLocked }
+        // Üyeleri silinecekse herkesin (ya da başka bir hesabın) kuralları kapıdan geçer.
+        withGlobalRuleAuthorization(affecting: deleteRules ? rules.filter { $0.folderID == id && !$0.isLocked } : []) { [self] in
+            folders.removeAll { $0.id == id }
+            if deleteRules {
+                rules.removeAll { $0.folderID == id && !$0.isLocked }
+            }
+            for index in rules.indices where rules[index].folderID == id { rules[index].folderID = nil }
+            if case .folder(let selected) = selectedSection, selected == id { selectedSection = .allRules }
+            documentChanged()
+            log.info(.rules, "Rule group removed (rules \(deleteRules ? "deleted" : "kept"))")
         }
-        for index in rules.indices where rules[index].folderID == id { rules[index].folderID = nil }
-        if case .folder(let selected) = selectedSection, selected == id { selectedSection = .allRules }
-        documentChanged()
-        log.info(.rules, "Rule group removed (rules \(deleteRules ? "deleted" : "kept"))")
     }
 
     /// Kuralları bir gruba taşır (nil: gruptan çıkarır). Fabrika kuralları gruplanmaz.
@@ -64,8 +67,11 @@ extension AppModel {
             return copy
         }
         guard !copies.isEmpty else { return }
-        rules += copies
-        documentChanged()
+        // Kopya yeni bir kuraldır: herkes, sistem hesapları ya da başka bir hesap için kopya kapıdan geçer.
+        withGlobalRuleAuthorization(affecting: copies) { [self] in
+            rules += copies
+            documentChanged()
+        }
     }
 
     func folderRuleIDs(_ id: UUID) -> Set<UUID> { Set(rules.filter { $0.folderID == id }.map(\.id)) }

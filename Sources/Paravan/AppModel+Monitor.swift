@@ -517,11 +517,11 @@ extension AppModel {
         // Yönetici kimliği gerekiyorsa ve süreç başka bir hesabınsa (ya da sahibi bilinmiyorsa): kullanıcının kendi
         // hesabına daraltılmış kural o sürece hiç uymazdı. Yönetici kimliği istenir; verilirse kural o hesap için
         // oluşur, verilmezse hiç oluşmaz.
+        // Kimlik verildikten sonra kilit yeniden denetlenir; yetki yalnızca bu kuralın eklenmesi süresince geçerlidir
+        // (kural zaten varsa da sonraki ilgisiz bir değişikliğe taşınmaz).
         if requiresAdministratorForGlobalRules, record.user != currentUserName {
             rule.user = record.user
-            Task { [weak self] in
-                guard let self, await authenticateAdministrator(t(.ownerGlobalReason)) else { return }
-                globalChangeAuthorized = true
+            withAdministratorAuthorization(if: true) { [self] in
                 addMonitorRule(rule, action: action, name: record.process.displayName)
             }
             return

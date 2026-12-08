@@ -75,10 +75,15 @@ extension AppModel {
     /// karar verirse uyarı o kararla kapanır, yoksa uyarı açık kalır (artık değişiklik bandı olmadan).
     func acceptModification(for flow: FlowDescriptor) {
         guard let change = pendingSignatureChange(for: flow) else { return }
-        trustSignatureChange(change)
+        // Akış, kurallar taşındıktan sonra (yönetici kimliği istendiyse verildikten sonra) yeniden değerlendirilir.
+        trustSignatureChange(change) { [self] in reevaluateAfterTrust(flow) }
+    }
+
+    /// Kurallar yeni imzaya taşındı: bekleyen akışa bir kural karar veriyorsa uyarı o kararla kapanır. Bu gerçek bir
+    /// karardır: gösterim motorunun (bitmiş süreçlerin atalarını koruyan) değil, süzgecin katı ata zinciri kullanılır.
+    private func reevaluateAfterTrust(_ flow: FlowDescriptor) {
         guard pendingFlows.contains(where: { $0.id == flow.id }) else { return }
-        let engine = settings.ruleEngine
-        switch engine.evaluate(flow, rules: rules, activeProfile: activeProfileID) {
+        switch settings.decisionEngine.evaluate(flow, rules: rules, activeProfile: activeProfileID) {
         case .allow: decide(flow, action: .allow, template: nil, once: true)
         case .deny: decide(flow, action: .deny, template: nil, once: true)
         case .ask: break
@@ -86,17 +91,21 @@ extension AppModel {
     }
 
     /// İmza değişikliğini kabul eder ve bu programın kurallarında kimlik denetimini kapatır (yalnızca yol): program
-    /// yeniden imzalandığında (ör. geliştirici derlemesi) kurallar uymaya devam eder.
+    /// yeniden imzalandığında (ör. geliştirici derlemesi) kurallar uymaya devam eder. Kimlik denetimini kapatmak kuralı
+    /// zayıflatır: herkesin (ya da başka bir hesabın) kuralıysa taşıma ile birlikte tek bir yönetici kimliği sorusu.
     func disableIdentityCheck(for flow: FlowDescriptor) {
         guard requireEditing(), let change = pendingSignatureChange(for: flow) else { return }
-        acceptModification(for: flow)
-        var changed = 0
-        for index in rules.indices where rules[index].process.path == change.path && !rules[index].isLocked && rules[index].identityLevel != .folder {
-            rules[index].identityLevel = .path
-            changed += 1
+        let weakened: (Rule) -> Bool = { $0.process.path == change.path && !$0.isLocked && $0.identityLevel != .folder }
+        trustSignatureChange(change, alsoAffecting: rules.filter(weakened)) { [self] in
+            reevaluateAfterTrust(flow)
+            var changed = 0
+            for index in rules.indices where weakened(rules[index]) {
+                rules[index].identityLevel = .path
+                changed += 1
+            }
+            if changed > 0 { documentChanged() }
+            log.info(.rules, "Identity check turned off for a program (\(changed) rules)", detail: change.displayName)
         }
-        if changed > 0 { documentChanged() }
-        log.info(.rules, "Identity check turned off for a program (\(changed) rules)", detail: change.displayName)
     }
 
     /// Bağlantı uyarısında değişikliği reddet: önlem kuralı oluşur ve bu bağlantı reddedilir.
@@ -118,27 +127,34 @@ extension AppModel {
     func revokeDenial(_ ruleID: UUID) {
         guard requireEditing(), let rule = rules.first(where: { $0.id == ruleID }), rule.origin == .identityCheck else { return }
         let path = rule.process.path
-        rules.removeAll { $0.id == ruleID }
-        var moved = 0
-        if !path.isEmpty {
-            for index in rules.indices where !rules[index].isLocked && rules[index].process.path == path
-                && (rules[index].process.matchKey != rule.process.matchKey || rules[index].process.codeHash != rule.process.codeHash) {
-                rules[index].process.signingIdentifier = rule.process.signingIdentifier
-                rules[index].process.teamIdentifier = rule.process.teamIdentifier
-                rules[index].process.isAppleSystem = rule.process.isAppleSystem
-                rules[index].process.codeHash = rule.process.codeHash
-                moved += 1
-            }
-            for change in signatureChanges where change.path == path { signatureTracker.dismissChange(change.id) }
-            signatureChanges = signatureTracker.changes
-            for change in signatureQueue where change.path == path { alertWindows.dismiss(change.id) }
-            signatureQueue.removeAll { $0.path == path }
-            saveSignaturesNow()
+        let moves: (Rule) -> Bool = { other in
+            !path.isEmpty && !other.isLocked && other.process.path == path
+                && (other.process.matchKey != rule.process.matchKey || other.process.codeHash != rule.process.codeHash)
         }
-        selectedRuleIDs.remove(ruleID)
-        documentChanged()
-        log.info(.rules, "Revoked a precautionary denial; \(moved) rule(s) moved", detail: rule.process.displayName)
-        showToast(t(.toastSignatureTrusted, processName(rule.process), moved))
+        // Önlem kuralı herkes içindir ve taşınan kurallar herkesin olabilir: kapı denetler.
+        withGlobalRuleAuthorization(affecting: rules.filter { $0.id == ruleID || moves($0) }) { [self] in
+            guard rules.contains(where: { $0.id == ruleID }) else { return }
+            rules.removeAll { $0.id == ruleID }
+            var moved = 0
+            if !path.isEmpty {
+                for index in rules.indices where moves(rules[index]) {
+                    rules[index].process.signingIdentifier = rule.process.signingIdentifier
+                    rules[index].process.teamIdentifier = rule.process.teamIdentifier
+                    rules[index].process.isAppleSystem = rule.process.isAppleSystem
+                    rules[index].process.codeHash = rule.process.codeHash
+                    moved += 1
+                }
+                for change in signatureChanges where change.path == path { signatureTracker.dismissChange(change.id) }
+                signatureChanges = signatureTracker.changes
+                for change in signatureQueue where change.path == path { alertWindows.dismiss(change.id) }
+                signatureQueue.removeAll { $0.path == path }
+                saveSignaturesNow()
+            }
+            selectedRuleIDs.remove(ruleID)
+            documentChanged()
+            log.info(.rules, "Revoked a precautionary denial; \(moved) rule(s) moved", detail: rule.process.displayName)
+            showToast(t(.toastSignatureTrusted, processName(rule.process), moved))
+        }
     }
 
     /// İmza sorunu yüzünden bu akışa uygulanmayan "herhangi bir süreç" kuralı (uyarıdaki açıklama).
@@ -154,24 +170,37 @@ extension AppModel {
     }
 
     /// "Yeni İmzaya Güven": eski imzaya yazılmış kurallar yeni imzaya taşınır; değişiklik listeden kalkar.
-    func trustSignatureChange(_ change: SignatureTracker.Change) {
+    /// `followUp` kurallar taşındıktan sonra, aynı yetkiyle çalışır; `alsoAffecting` kapının ayrıca denetleyeceği kurallar.
+    func trustSignatureChange(_ change: SignatureTracker.Change, alsoAffecting extra: [Rule] = [], then followUp: (() -> Void)? = nil) {
         guard requireEditing() else { return }
-        let oldKey = ProcessIdentity(
-            path: change.path, signingIdentifier: change.previous.signingIdentifier, teamIdentifier: change.previous.teamIdentifier
-        ).matchKey
-        // Taşınan kurallar herkesi etkiliyorsa ve ayar gerektiriyorsa önce yönetici kimliği istenir.
-        withGlobalRuleAuthorization(affecting: rules.filter { !$0.isLocked && $0.process.matchKey == oldKey }) { [self] in
-            moveRules(from: oldKey, toSignatureOf: change)
+        // Taşınan kurallar ve silinecek önlem kuralları herkesi etkiliyorsa ve ayar gerektiriyorsa önce yönetici kimliği istenir.
+        let affected = rules.filter { rule in
+            (!rule.isLocked && Self.isWritten(for: change.previous, rule, path: change.path))
+                || (rule.origin == .identityCheck && rule.process.path == change.path)
+        }
+        withGlobalRuleAuthorization(affecting: affected + extra) { [self] in
+            moveRules(toSignatureOf: change)
+            followUp?()
         }
     }
 
-    private func moveRules(from oldKey: String, toSignatureOf change: SignatureTracker.Change) {
+    /// Kural, değişiklikten önceki imzaya mı yazılmış? İmzalı programda imza anahtarı karşılaştırılır. İmzasız programın
+    /// kuralı paket kimliğiyle anahtarlanmış olabilir ("bundle:…", önceki kayıtta paket kimliği yoktur): aynı yoldaki
+    /// imzasız kural da önceki imzaya yazılmış sayılır.
+    static func isWritten(for previous: SignatureTracker.Seen, _ rule: Rule, path: String) -> Bool {
+        let oldKey = ProcessIdentity(path: path, signingIdentifier: previous.signingIdentifier, teamIdentifier: previous.teamIdentifier).matchKey
+        if rule.process.matchKey == oldKey { return true }
+        let unsigned: (String?) -> Bool = { $0?.isEmpty ?? true }
+        return unsigned(previous.signingIdentifier) && unsigned(rule.process.signingIdentifier) && !rule.process.isAnyAppleProcess && rule.process.path == path
+    }
+
+    private func moveRules(toSignatureOf change: SignatureTracker.Change) {
         var moved = 0
         // Bu değişiklik için daha önce oluşmuş önlem kuralı kalkar.
         let before = rules.count
         rules.removeAll { $0.origin == .identityCheck && $0.process.path == change.path }
         if rules.count != before { documentChanged() }
-        for index in rules.indices where !rules[index].isLocked && rules[index].process.matchKey == oldKey {
+        for index in rules.indices where !rules[index].isLocked && Self.isWritten(for: change.previous, rules[index], path: change.path) {
             rules[index].process.signingIdentifier = change.current.signingIdentifier
             rules[index].process.teamIdentifier = change.current.teamIdentifier
             rules[index].process.isAppleSystem = change.current.isAppleSystem
@@ -202,7 +231,7 @@ extension AppModel {
     }
 
     private func resolveSignatureChange(_ change: SignatureTracker.Change) {
-        dismissSignatureChange(change.id)
+        forgetSignatureChange(change.id)
         postponeSignatureChange(change)
     }
 
@@ -293,12 +322,19 @@ extension AppModel {
     }
 
     func dismissSignatureChange(_ id: UUID) {
+        // Ayarlar › Güvenlik'teki düğmeler de düzenleme kilidine uyar (değişikliği kapatmak onu yanıtsız bırakır).
+        guard requireEditing() else { return }
+        forgetSignatureChange(id)
+    }
+
+    private func forgetSignatureChange(_ id: UUID) {
         signatureTracker.dismissChange(id)
         signatureChanges = signatureTracker.changes
         scheduleSignatureSave(delay: 1)
     }
 
     func clearSignatureChanges() {
+        guard requireEditing() else { return }
         signatureTracker.clearChanges()
         signatureChanges = []
         scheduleSignatureSave(delay: 1)

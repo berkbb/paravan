@@ -28,29 +28,33 @@ extension AppModel {
     /// Profil silinir; kuralları silinmez, profilsiz kalır ve kapatılıp onaysız işaretlenir (yanlışlıkla geniş uygulanmasın).
     func removeProfile(_ id: UUID) {
         guard requireEditing() else { return }
-        let leavingMode = activeProfileID == id ? activeProfile?.operationMode : nil
-        profiles.removeAll { $0.id == id }
-        if profileSwitching.unknownNetworkProfileID == id {
-            profileSwitching.unknownNetworkPolicy = .ask
-            profileSwitching.unknownNetworkProfileID = nil
+        // Profilin kuralları kapatılır: herkesin (ya da başka bir hesabın) kuralı varsa yönetici kimliği istenir.
+        withGlobalRuleAuthorization(affecting: rules.filter { $0.profileID == id }) { [self] in
+            guard profiles.contains(where: { $0.id == id }) else { return }
+            let leavingMode = activeProfileID == id ? activeProfile?.operationMode : nil
+            profiles.removeAll { $0.id == id }
+            if profileSwitching.unknownNetworkProfileID == id {
+                profileSwitching.unknownNetworkPolicy = .ask
+                profileSwitching.unknownNetworkProfileID = nil
+            }
+            for index in rules.indices where rules[index].profileID == id {
+                rules[index].profileID = nil
+                rules[index].isEnabled = false
+                rules[index].isApproved = false
+            }
+            if activeProfileID == id {
+                activeProfileID = nil
+                syncOperationModeWithProfile(leaving: leavingMode)
+            }
+            profileSwitching.assignments = profileSwitching.assignments.map { assignment in
+                var assignment = assignment
+                if assignment.profileID == id { assignment.profileID = nil }
+                return assignment
+            }
+            if case .profile(let selected) = selectedSection, selected == id { selectedSection = .allRules }
+            documentChanged()
+            log.info(.rules, "Profile removed")
         }
-        for index in rules.indices where rules[index].profileID == id {
-            rules[index].profileID = nil
-            rules[index].isEnabled = false
-            rules[index].isApproved = false
-        }
-        if activeProfileID == id {
-            activeProfileID = nil
-            syncOperationModeWithProfile(leaving: leavingMode)
-        }
-        profileSwitching.assignments = profileSwitching.assignments.map { assignment in
-            var assignment = assignment
-            if assignment.profileID == id { assignment.profileID = nil }
-            return assignment
-        }
-        if case .profile(let selected) = selectedSection, selected == id { selectedSection = .allRules }
-        documentChanged()
-        log.info(.rules, "Profile removed")
     }
 
     func activateProfile(_ id: UUID?, automatic: Bool = false) {
@@ -99,8 +103,7 @@ extension AppModel {
         currentNetworkID = id
         currentNetworkName = name
         guard let id, let name else {
-            // Yönlendiricisi (MAC adresi) ve erişim noktası okunamayan ağ doğrulanamaz: profil kendiliğinden değişmez.
-            if name != nil { log.info(.app, "Network could not be identified; the profile is left unchanged", detail: name) }
+            if let name { unidentifiedNetworkJoined(name: name) }
             return
         }
         log.info(.app, "Network changed", detail: name)
@@ -115,6 +118,35 @@ extension AppModel {
             activateProfile(profileID, automatic: true)
         case nil:
             pendingNetworkDecision = (id, name)
+        }
+    }
+
+    /// Yönlendiricisi (MAC adresi) ve erişim noktası okunamayan ağ doğrulanamaz: hiçbir ağın ataması ona uygulanmaz,
+    /// önceki ağda kendiliğinden etkinleşmiş (belki daha serbest) profil de orada kalmaz. Bilinmeyen ağ politikası
+    /// uygulanır; "sor" politikasında karar kaydedilemeyeceği için profil kapatılır. Model, profilin elle mi yoksa
+    /// kendiliğinden mi etkinleştirildiğini tutmaz; bu yüzden kapatılan profil sessizce gitmez: bildirim gösterilir ve
+    /// kullanıcı profili elle yeniden seçebilir (gözlemci aynı ağ için yeniden bildirim yapmaz).
+    func unidentifiedNetworkJoined(name: String) {
+        guard profileSwitching.isEnabled else {
+            // Otomatik değişim kapalıyken etkin profil elle seçilmiştir: dokunulmaz.
+            log.info(.app, "Network could not be identified; the profile is left unchanged", detail: name)
+            return
+        }
+        let target: UUID?
+        switch profileSwitching.unknownNetworkPolicy {
+        case .keepCurrent: target = activeProfileID
+        case .ask, .deactivateProfile: target = nil
+        case .activateProfile: target = profileSwitching.unknownNetworkProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
+        }
+        guard target != activeProfileID else {
+            log.info(.app, "Network could not be identified; the profile is left unchanged", detail: name)
+            return
+        }
+        let leaving = activeProfile?.name
+        log.info(.app, "Network could not be identified; the unknown network policy is applied", detail: name)
+        activateProfile(target, automatic: true)
+        if target == nil, let leaving {
+            notify(title: t(.notifyProfileUnidentifiedTitle), body: t(.notifyProfileUnidentifiedBody, leaving))
         }
     }
 

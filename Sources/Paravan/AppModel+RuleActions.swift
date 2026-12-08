@@ -58,10 +58,12 @@ extension AppModel {
         guard requireEditing() else { return }
         let ids = Set(redundancyFindings.filter { $0.value.contains(.unnecessaryPriority) }.map(\.key))
         guard !ids.isEmpty else { return }
-        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isPriority = false }
-        documentChanged()
-        showToast(t(.toastPrioritiesRemoved, ids.count))
-        log.info(.rules, "Removed unnecessary priority from \(ids.count) rule(s)")
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) { rules[index].isPriority = false }
+            documentChanged()
+            showToast(t(.toastPrioritiesRemoved, ids.count))
+            log.info(.rules, "Removed unnecessary priority from \(ids.count) rule(s)")
+        }
     }
 
     // MARK: - Uyarı kuyruğu

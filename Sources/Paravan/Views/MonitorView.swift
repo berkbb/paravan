@@ -719,8 +719,7 @@ struct ProcessRuleControl: View {
         }
         // Kapalı aynı kural varsa yenisi eklenmez; o açılır.
         if let disabled = blanketRules.first {
-            model.setEnabled(true, for: [disabled.id])
-            if disabled.action != action { model.setAction(action, for: [disabled.id]) }
+            model.enable(disabled.id, action: action)
             return
         }
         let rule = Rule(process: process, action: action, direction: .outgoing, remote: .any, isApproved: !settings.markNewRulesUnapproved, origin: .monitor)

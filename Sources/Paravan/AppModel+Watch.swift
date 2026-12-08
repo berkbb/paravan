@@ -50,18 +50,22 @@ extension AppModel {
 
     /// Listenin işaretleme kipi değişir; kuralları buna göre süzgece katılır ya da çıkar.
     func setBlocklistWatch(_ watch: Bool, _ id: UUID) {
-        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
-        guard !blocklists[index].isManaged else {
+        guard requireEditing(), let list = blocklists.first(where: { $0.id == id }) else { return }
+        guard !list.isManaged else {
             showToast(t(.managedSettingToast), systemImage: "building.2")
             return
         }
-        blocklists[index].isWatchlist = watch
-        let disabled = Set(blocklists[index].disabledEntries), blocks = blocklists[index].blocks
-        for ruleIndex in rules.indices where rules[ruleIndex].groupID == id {
-            rules[ruleIndex].isEnabled = blocks && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
+        // İşaretleme kipi listenin kurallarını süzgeçten çıkarır (herkes için ret kuralları kalkar): kapı denetler.
+        withGlobalRuleAuthorization(affecting: blocklistRulesChanging(id, toBlocking: list.isEnabled && !watch)) { [self] in
+            guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+            blocklists[index].isWatchlist = watch
+            let disabled = Set(blocklists[index].disabledEntries), blocks = blocklists[index].blocks
+            for ruleIndex in rules.indices where rules[ruleIndex].groupID == id {
+                rules[ruleIndex].isEnabled = blocks && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
+            }
+            documentChanged()
+            log.info(.rules, "Blocklist \(watch ? "only flags" : "blocks") connections")
         }
-        documentChanged()
-        log.info(.rules, "Blocklist \(watch ? "only flags" : "blocks") connections")
     }
 
     // MARK: - Bağlantı bildirimleri: işaretli, sık kullanılan, eşikler

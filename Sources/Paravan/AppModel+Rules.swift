@@ -287,9 +287,12 @@ extension AppModel {
                 actionTitle: t(.ruleMerge),
                 action: { [weak self] in
                     guard let self else { return }
-                    rules.removeAll { $0.id == rule.id }
-                    selectedRuleIDs = [duplicate.id]
-                    documentChanged()
+                    // Birleştirme düzenlenen kuralı siler: herkesin (ya da başka bir hesabın) kuralıysa yönetici kimliği istenir.
+                    withGlobalRuleAuthorization(for: [rule.id]) { [self] in
+                        rules.removeAll { $0.id == rule.id && !$0.isLocked }
+                        selectedRuleIDs = [duplicate.id]
+                        documentChanged()
+                    }
                 }
             )
             editingRule = nil
@@ -306,9 +309,25 @@ extension AppModel {
         }
         selectedRuleIDs = [rule.id]
         editingRule = nil
-        // Düzenleyici, herkesi etkileyen kural için yönetici kimliğini kendisi ister.
-        globalChangeAuthorized = true
-        documentChanged()
+        // Düzenleyici, herkesi etkileyen kural için yönetici kimliğini kaydetmeden önce ister (`authorizeEditing`).
+        performAuthorizedGlobalChange { documentChanged() }
+    }
+
+    /// Düzenleyicide kaydetmek yönetici kimliği istiyor mu? Ayar açıksa taslak ya da düzenlenen özgün kural oturumdaki
+    /// kullanıcının kendisine ait değilse (herkes, sistem hesapları ya da başka bir hesap) sorulur: herkesin kuralını
+    /// daraltmak ya da başka bir yere yöneltmek de herkesin kuralını değiştirmektir.
+    func editingNeedsAdministrator(_ draft: Rule) -> Bool {
+        guard settings.securityAdminForGlobalRules else { return false }
+        let original = isNewRule ? nil : rules.first { $0.id == draft.id }
+        return draft.user != currentUserName || (original.map { $0.user != currentUserName } ?? false)
+    }
+
+    /// Düzenleyicinin "Kaydet"i: gerekiyorsa yönetici kimliği istenir. Kimlik penceresi açıkken düzenleme kilitlenmiş
+    /// ya da düzenlenen kural silinmiş olabilir; ikisi de yeniden denetlenir. Kaydedilebilirse true.
+    func authorizeEditing(_ draft: Rule) async -> Bool {
+        guard editingNeedsAdministrator(draft) else { return true }
+        guard await authenticateAdministrator(t(.ownerGlobalReason)), requireEditing() else { return false }
+        return isNewRule || rules.contains { $0.id == draft.id }
     }
 
     func cancelEditing() {
@@ -395,6 +414,17 @@ extension AppModel {
         }
     }
 
+    /// Kapalı kuralı açar ve kararını değiştirir (izleyicideki izin/ret anahtarı): tek kimlik sorusu, ya hepsi ya hiçbiri.
+    func enable(_ id: UUID, action: RuleAction) {
+        guard requireEditing() else { return }
+        withGlobalRuleAuthorization(for: [id]) { [self] in
+            guard let index = rules.firstIndex(where: { $0.id == id }) else { return }
+            rules[index].isEnabled = true
+            if !rules[index].isLocked { rules[index].action = action }
+            documentChanged()
+        }
+    }
+
     func setProfile(_ profileID: UUID?, for ids: Set<UUID>) {
         guard requireEditing() else { return }
         withGlobalRuleAuthorization(for: ids) { [self] in
@@ -446,24 +476,47 @@ extension AppModel {
         log.info(.rules, "Limited \(fresh.count) new rule(s) to the current user; rules for everyone need an administrator")
     }
 
-    /// Var olan kuralları değiştiren işlemler: herkesi etkileyen bir kurala dokunuluyorsa ve yönetici kimliği
-    /// gerekiyorsa önce kimlik istenir (düzenleyicideki denetimin aynısı); verilmezse değişiklik yapılmaz. Gerekmiyorsa
-    /// değişiklik hemen (eşzamanlı) uygulanır.
+    /// Kural oturumdaki kullanıcının kendisine ait değil mi (herkes, sistem hesapları ya da başka bir hesap)? Ayar
+    /// gerektiriyorsa böyle bir kuralı oluşturmak, değiştirmek ya da silmek yönetici kimliği ister (izleyicinin başka
+    /// hesap için kuralıyla aynı ilke).
+    func ruleNeedsAdministrator(_ rule: Rule) -> Bool {
+        requiresAdministratorForGlobalRules && rule.user != currentUserName
+    }
+
+    /// Var olan kuralları değiştiren işlemler: herkesi (ya da başka bir hesabı) etkileyen bir kurala dokunuluyorsa ve
+    /// yönetici kimliği gerekiyorsa önce kimlik istenir (düzenleyicideki denetimin aynısı); verilmezse değişiklik
+    /// yapılmaz ve `onDenied` çağrılır. Gerekmiyorsa değişiklik hemen (eşzamanlı) uygulanır.
     func withGlobalRuleAuthorization(for ids: Set<UUID>, _ change: @escaping () -> Void) {
         withGlobalRuleAuthorization(affecting: rules.filter { ids.contains($0.id) }, change)
     }
 
-    func withGlobalRuleAuthorization(affecting affected: [Rule], _ change: @escaping () -> Void) {
-        guard requiresAdministratorForGlobalRules, affected.contains(where: { UserScope.isGlobal($0.user) }) else {
+    func withGlobalRuleAuthorization(affecting affected: [Rule], onDenied: (() -> Void)? = nil, _ change: @escaping () -> Void) {
+        withAdministratorAuthorization(if: affected.contains(where: ruleNeedsAdministrator), onDenied: onDenied, change)
+    }
+
+    /// `needed` ise (ve ayar gerektiriyorsa) yönetici kimliği istenir. Kimlik penceresi açıkken düzenleme kilitlenmiş
+    /// olabilir: değişiklik kimlik verildikten sonra kilit yeniden denetlenerek uygulanır.
+    func withAdministratorAuthorization(if needed: Bool, onDenied: (() -> Void)? = nil, _ change: @escaping () -> Void) {
+        guard needed, requiresAdministratorForGlobalRules else {
             change()
             return
         }
         Task { [weak self] in
-            guard let self, await authenticateAdministrator(t(.ownerGlobalReason)) else { return }
-            globalChangeAuthorized = true
-            change()
-            globalChangeAuthorized = false
+            guard let self else { return }
+            guard await authenticateAdministrator(t(.ownerGlobalReason)), requireEditing() else {
+                onDenied?()
+                return
+            }
+            performAuthorizedGlobalChange(change)
         }
+    }
+
+    /// Yönetici kimliğiyle yapılan değişiklik: kapı bu süre içinde "herkes" kurallarını daraltmaz. Bayrak değişiklik
+    /// bitince (erken dönüşte de) kapanır; sonraki ilgisiz bir değişikliğe taşınamaz.
+    func performAuthorizedGlobalChange(_ change: () -> Void) {
+        globalChangeAuthorized = true
+        defer { globalChangeAuthorized = false }
+        change()
     }
 
     /// Kuralın bağlantılarını izleyicide gösterir: süreç seçilir, karşı uç aramaya yazılır.
@@ -553,18 +606,22 @@ extension AppModel {
     /// Fazla geniş klasörler reddedilir: klasör kuralı içindeki her programa imzası denetlenmeden uyar.
     static func folderRulePath(for path: String, home: String = NSHomeDirectory()) -> Result<String, FolderRuleProblem> {
         guard let resolved = canonicalPath(path), resolved.hasPrefix("/") else { return .failure(.unresolved) }
+        return isTooBroad(resolved, homePath: canonicalPath(home) ?? home) ? .failure(.tooBroad(resolved)) : .success(resolved)
+    }
+
+    /// Çözülmüş yol bir klasör kuralı için fazla geniş mi?
+    static func isTooBroad(_ resolved: String, homePath: String) -> Bool {
         let components = resolved.split(separator: "/")
-        let homePath = canonicalPath(home) ?? home
         // Kök, tek bileşenli üst düzey klasörler ("/Applications", "/Users", "/private" …) ve kullanıcı klasörleri.
-        if components.count <= 1 || resolved == homePath { return .failure(.tooBroad(resolved)) }
-        if components.count == 2, components[0] == "Users" { return .failure(.tooBroad(resolved)) }
-        if broadFolders.contains(resolved) || broadHomeFolders.contains(where: { resolved == homePath + $0 }) { return .failure(.tooBroad(resolved)) }
-        return .success(resolved)
+        if components.count <= 1 || resolved == homePath { return true }
+        // Kullanıcı klasörleri ve bağlı bölümlerin kökleri ("/Volumes/Yedek": bölümdeki her program).
+        if components.count == 2, components[0] == "Users" || components[0] == "Volumes" { return true }
+        return broadFolders.contains(resolved) || broadHomeFolders.contains { resolved == homePath + $0 }
     }
 
     /// Üst düzey olmasa da bir kural için fazla geniş sistem klasörleri.
     static let broadFolders: Set<String> = [
-        "/private/var", "/private/tmp", "/private/etc", "/private/var/folders",
+        "/private/var", "/private/tmp", "/private/var/tmp", "/private/etc", "/private/var/folders",
         "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/local",
         "/System/Applications", "/System/Library", "/System/Volumes", "/System/Volumes/Data",
     ]
@@ -596,16 +653,22 @@ extension AppModel {
     }
 
     /// Eski sürümlerin `/private` öneki olmadan sakladığı klasör kuralları (`/tmp/x`) çekirdeğin bildirdiği biçime
-    /// getirilir; klasör artık yoksa yol olduğu gibi kalır. Değişen kural sayısını döndürür.
+    /// getirilir; klasör artık yoksa yol olduğu gibi kalır. Çözülen yol (ör. simgesel bağ) fazla geniş bir klasöre
+    /// çıkıyorsa da yol olduğu gibi kalır: kural o klasördeki her programa uymaya başlamaz. Değişen kural sayısını döndürür.
     @discardableResult
     func canonicaliseFolderRulePaths() -> Int {
-        var changed = 0
+        var changed = 0, refused = 0
         for index in rules.indices where rules[index].identityLevel == .folder {
             let path = rules[index].process.path
             guard path.hasPrefix("/"), let resolved = Self.canonicalPath(path), resolved != path else { continue }
+            guard case .success = Self.folderRulePath(for: path) else {
+                refused += 1
+                continue
+            }
             rules[index].process.path = resolved
             changed += 1
         }
+        if refused > 0 { log.warning(.rules, "Left \(refused) folder rule path(s) unchanged: they resolve to a folder too broad for a rule") }
         return changed
     }
 
@@ -719,13 +782,18 @@ extension AppModel {
     func applyImport(_ strategy: RuleOperations.MergeStrategy) {
         guard let pending = pendingImport else { return }
         pendingImport = nil
-        withGlobalRuleAuthorization(affecting: pending.rules + (strategy == .keepExisting ? [] : rules.filter { !$0.isLocked })) { [self] in
+        // Kimlik verilmezse içe aktarma kaybolmaz: seçim yeniden sorulur.
+        withGlobalRuleAuthorization(
+            affecting: pending.rules + (strategy == .keepExisting ? [] : rules.filter { !$0.isLocked }),
+            onDenied: { [weak self] in if self?.pendingImport == nil { self?.pendingImport = pending } }
+        ) { [self] in
             mergeImport(pending, strategy: strategy)
         }
     }
 
     private func mergeImport(_ pending: PendingImport, strategy: RuleOperations.MergeStrategy) {
-        if strategy == .replace { _ = try? backupStore.write(document, prefix: "before-import") }
+        // Okunamayan dosya yerine açılan fabrika kümesi yedeklenmez: yeni yedek en eski iyi yedeği budardı.
+        if strategy == .replace, !holdsUnreadableDocument { _ = try? backupStore.write(document, prefix: "before-import") }
         var merged = rules
         var incoming = pending.rules
         if let target = pending.targetFolderID, folders.contains(where: { $0.id == target }) {
@@ -736,8 +804,10 @@ extension AppModel {
         for profile in pending.profiles where !profiles.contains(where: { $0.id == profile.id }) { profiles.append(profile) }
         for folder in pending.folders where !folders.contains(where: { $0.id == folder.id }) { folders.append(folder) }
         documentChanged()
-        showToast(t(.toastImportReport, report.added, report.replaced, report.removed) + (pending.skipped > 0 ? " · " + t(.toastImportSkippedOnly, pending.skipped) : ""))
-        log.info(.rules, "Imported rules (\(strategy.rawValue)): \(report.added) added, \(report.replaced) replaced, \(report.removed) removed, \(pending.skipped) not converted")
+        // Dönüştürülemeyenlerle birlikte güvenli olmayan kimlik yüzünden alınmayan kurallar da sayılır.
+        let skipped = pending.skipped + report.skipped
+        showToast(t(.toastImportReport, report.added, report.replaced, report.removed) + (skipped > 0 ? " · " + t(.toastImportSkippedOnly, skipped) : ""))
+        log.info(.rules, "Imported rules (\(strategy.rawValue)): \(report.added) added, \(report.replaced) replaced, \(report.removed) removed, \(skipped) not converted")
     }
 
     /// Otomatik yedeklerin klasörü (kural belgesinin yanında).
@@ -747,7 +817,8 @@ extension AppModel {
     func backupIfDue() {
         // Okunamayan dosya yerine fabrika kurallarıyla açıldıysa günlük yedek yazılmaz: yeni yedek en eskiyi budar ve
         // kullanıcının geri yükleyebileceği iyi yedeklerden biri gider.
-        guard !holdsUnreadableDocument else { return }
+        // "Tüm verileri sil"den sonra da yazılmaz: iptal edilen budama görevi döngüsünü bir kez daha çalıştırabilir.
+        guard !holdsUnreadableDocument, !uninstallDeletedData else { return }
         do {
             if let url = try backupStore.backupIfDue(document) { log.info(.rules, "Daily backup written", detail: url.lastPathComponent) }
         } catch {
@@ -760,17 +831,45 @@ extension AppModel {
         NSWorkspace.shared.open(backupStore.directory)
     }
 
-    /// Yedekten geri yükleme herkesin kurallarını değiştirir: ayar gerektiriyorsa önce yönetici kimliği istenir.
+    /// Yedekten geri yükleme herkesin kurallarını değiştirir: ayar gerektiriyorsa önce yönetici kimliği istenir. İzin
+    /// kurallarını kabul eden bir kural grubu aboneliği de (kuralları henüz indirilmemiş olsa bile) herkes için izin
+    /// kuralı getirir; o da kimlik ister. Bilinmeyen kimlikli "fabrika" kuralları sıradan kullanıcı kuralı olur.
     func restore(_ imported: RuleDocument) {
-        withGlobalRuleAuthorization(affecting: imported.rules + rules.filter { !$0.isLocked }) { [self] in
+        var imported = imported
+        imported.rules = Self.demotingUnknownFactoryRules(imported.rules)
+        let acceptsAllowRules = imported.blocklists.contains { list in
+            !list.rejectsAllowRules && !blocklists.contains { $0.id == list.id && $0.url == list.url && !$0.rejectsAllowRules }
+        }
+        withAdministratorAuthorization(
+            if: acceptsAllowRules || (imported.rules + rules.filter { !$0.isLocked || !$0.isEnabled }).contains(where: ruleNeedsAdministrator)
+        ) { [self] in
             applyRestore(imported)
         }
     }
 
+    /// Fabrika kökenli ama `FactoryRules.all` içinde kimliği olmayan kural (elle düzenlenmiş ya da başka bir sürümün
+    /// dosyası) kilitli kalmaz: sıradan kullanıcı kuralı olur (silinebilir, güvenlik önlemlerinden muaf değil).
+    static func demotingUnknownFactoryRules(_ rules: [Rule]) -> [Rule] {
+        let known = Set(FactoryRules.all.map(\.id))
+        return rules.map { rule in
+            guard rule.origin == .factory, !known.contains(rule.id) else { return rule }
+            var rule = rule
+            rule.origin = .user
+            return rule
+        }
+    }
+
     private func applyRestore(_ imported: RuleDocument) {
+        // Kullanıcı yedekten geri yükledi: okunamayan dosyanın yerine artık bu belge geçerlidir. Okunamayan dosyanın
+        // kopyası saklanamadıysa bekleme kalkmaz ve hiçbir şey değişmez (ilk kayıt özgün dosyanın üzerine yazardı).
+        let held = holdsUnreadableDocument
+        guard releaseUnreadableDocumentHold() else {
+            showError(t(.rulesUnreadableNotCopied))
+            return
+        }
         // Geri yüklemeden önce şimdiki durum yedeklenir: geri yükleme geri alınabilir. Okunamayan dosya yerine açılan
         // fabrika kümesi yedeklenmez (yeni yedek en eski iyi yedeği budardı).
-        if !holdsUnreadableDocument {
+        if !held {
             do {
                 let url = try backupStore.write(document, prefix: "before-restore")
                 log.info(.rules, "Backup written before restore", detail: url.lastPathComponent)
@@ -778,8 +877,6 @@ extension AppModel {
                 log.warning(.rules, "Backup before restore failed", detail: error.localizedDescription)
             }
         }
-        // Kullanıcı yedekten geri yükledi: okunamayan dosyanın yerine artık bu belge geçerlidir.
-        releaseUnreadableDocumentHold()
         rules = imported.rules
         profiles = imported.profiles
         blocklists = imported.blocklists
@@ -798,8 +895,13 @@ extension AppModel {
             title: t(.factoryResetTitle), message: t(.factoryResetMessage), actionTitle: t(.factoryResetAction),
             action: { [weak self] in
                 guard let self else { return }
-                withGlobalRuleAuthorization(affecting: rules.filter { !$0.isLocked }) { [self] in
-                    releaseUnreadableDocumentHold()
+                // Kapatılmış fabrika kuralları da yeniden açılır: onları da (yönetici kapatmış olabilir) kapı denetler.
+                withGlobalRuleAuthorization(affecting: rules.filter { !$0.isLocked || !$0.isEnabled }) { [self] in
+                    // Okunamayan dosyanın kopyası saklanamadıysa bekleme kalkmaz: sıfırlama uygulanmaz.
+                    guard releaseUnreadableDocumentHold() else {
+                        showError(t(.rulesUnreadableNotCopied))
+                        return
+                    }
                     rules = FactoryRules.all
                     blocklists.removeAll()
                     profiles.removeAll()
@@ -891,7 +993,8 @@ extension AppModel {
             record.decidedByRule = created != nil
         }
         if action == .deny { recentlyBlockedAt = Date() }
-        log.info(.filter, "Alert answered: \(action.rawValue)\(created == nil ? "" : " with a new rule")", detail: flow.process.path + " → " + flow.remoteDisplay)
+        // Günlük dosyası şifresiz kalır: uzak adres yazılmaz (bağlantı geçmişi şifreli geçmiştedir), program ayrıntıdadır.
+        log.info(.filter, "Alert answered: \(action.rawValue)\(created == nil ? "" : " with a new rule")", detail: flow.process.path)
         alertWindows.dismiss(flow.id)
         guard presentNext else { return }
         showNextAlertIfNeeded()

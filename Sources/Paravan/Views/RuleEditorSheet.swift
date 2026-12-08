@@ -386,10 +386,10 @@ struct RuleEditorSheet: View {
             confirmsWeakening = true
             return
         }
-        // Ayar açıksa herkesi ya da sistemi etkileyen kurallar için yönetici kimliği istenir.
-        if !authorized, settings.securityAdminForGlobalRules, UserScope.isGlobal(draft.user) {
+        // Ayar açıksa taslak ya da özgün kural herkesi, sistemi ya da başka bir hesabı etkiliyorsa yönetici kimliği istenir.
+        if !authorized, model.editingNeedsAdministrator(draft) {
             Task {
-                if await LocalAuthenticator.authenticate(reason: settings.t(.ownerGlobalReason)) { save(confirmed: true, authorized: true) }
+                if await model.authorizeEditing(draft) { save(confirmed: true, authorized: true) }
             }
             return
         }

@@ -91,31 +91,39 @@ extension AppModel {
     }
 
     /// "5 dakika reddet": sürecin bütün bağlantıları öncelikli bir geçici kuralla reddedilir.
+    /// Var olan geçici kural herkesin (ya da başka bir hesabın) kuralıysa yerine yenisini koymak onu siler: kapı denetler
+    /// (yeni kuralı ise `documentChanged` içindeki kapı daraltır).
     func denyForFiveMinutes(_ process: ProcessIdentity) {
         guard requireEditing() else { return }
-        if let existing = temporaryRule(for: process, action: .deny) { rules.removeAll { $0.id == existing.id } }
-        rules.append(Rule(process: process, action: .deny, direction: .any, remote: .any, lifetime: .fiveMinutes, isPriority: true, origin: .monitor))
-        documentChanged()
-        showToast(t(.ccTemporaryDenied, processName(process)), systemImage: "timer")
-        log.info(.rules, "Temporary 5-minute deny for a process")
+        withGlobalRuleAuthorization(affecting: [temporaryRule(for: process, action: .deny)].compactMap { $0 }) { [self] in
+            if let existing = temporaryRule(for: process, action: .deny) { rules.removeAll { $0.id == existing.id } }
+            rules.append(Rule(process: process, action: .deny, direction: .any, remote: .any, lifetime: .fiveMinutes, isPriority: true, origin: .monitor))
+            documentChanged()
+            showToast(t(.ccTemporaryDenied, processName(process)), systemImage: "timer")
+            log.info(.rules, "Temporary 5-minute deny for a process")
+        }
     }
 
     /// "5 dakika izin ver": reddedilen bağlantının karşı ucuna (ad varsa ana makine, yoksa adres) öncelikli geçici izin.
     func allowForFiveMinutes(_ record: ConnectionRecord) {
         guard requireEditing() else { return }
         let remote: RemoteSpec = record.remoteHost.map { .host($0) } ?? .address(record.remoteAddress)
-        if let existing = temporaryRule(for: record.process, action: .allow, remote: remote) { rules.removeAll { $0.id == existing.id } }
-        rules.append(Rule(process: record.process, action: .allow, direction: record.direction, remote: remote, lifetime: .fiveMinutes, isPriority: true, origin: .monitor))
-        documentChanged()
-        showToast(t(.ccTemporaryAllowed, processName(record.process), record.remoteDisplay), systemImage: "timer")
-        log.info(.rules, "Temporary 5-minute allow for a denied connection")
+        withGlobalRuleAuthorization(affecting: [temporaryRule(for: record.process, action: .allow, remote: remote)].compactMap { $0 }) { [self] in
+            if let existing = temporaryRule(for: record.process, action: .allow, remote: remote) { rules.removeAll { $0.id == existing.id } }
+            rules.append(Rule(process: record.process, action: .allow, direction: record.direction, remote: remote, lifetime: .fiveMinutes, isPriority: true, origin: .monitor))
+            documentChanged()
+            showToast(t(.ccTemporaryAllowed, processName(record.process), record.remoteDisplay), systemImage: "timer")
+            log.info(.rules, "Temporary 5-minute allow for a denied connection")
+        }
     }
 
     /// "Zamanlayıcıyı iptal et": geçici kural hemen kalkar.
     func cancelTimer(_ ruleID: UUID) {
         guard requireEditing() else { return }
-        rules.removeAll { $0.id == ruleID }
-        documentChanged()
+        withGlobalRuleAuthorization(for: [ruleID]) { [self] in
+            rules.removeAll { $0.id == ruleID && !$0.isLocked }
+            documentChanged()
+        }
     }
 
     /// Bu bağlantıya uyan kurallar kurallar penceresinde seçilir.

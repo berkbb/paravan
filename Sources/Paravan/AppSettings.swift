@@ -957,6 +957,12 @@ final class AppSettings {
         RuleEngine(extraLocalRanges: parsedExtraLocalRanges, asksForNetworkTools: securityAskNetworkTools, ancestors: ProcessAncestry.observation.resolver)
     }
 
+    /// Bekleyen bir akışa gerçekten karar verilecekse (ör. imza değişikliği kabul edilince uyarının kararı) kullanılan
+    /// motor: uzantı gibi katı ata zinciri (bitmiş sürecin ataları kanıtlanamaz, boştur).
+    var decisionEngine: RuleEngine {
+        RuleEngine(extraLocalRanges: parsedExtraLocalRanges, asksForNetworkTools: securityAskNetworkTools, ancestors: ProcessAncestry.shared.resolver)
+    }
+
     /// Tüm pencerelere (Ayarlar ve Hakkında dahil) seçilen görünümü uygular.
     func applyAppearance() {
         NSApp?.appearance = appearance.nsAppearance

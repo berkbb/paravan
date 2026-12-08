@@ -61,6 +61,9 @@ extension AppModel {
         }
         var fresh = blocklist
         fresh.id = UUID()
+        // Kural grubu herkes için izin kuralı getirebilir: yönetici kimliği gerekiyorsa liste izin kurallarını
+        // reddederek eklenir. İzin kurallarını kabul etmek (`setGroupOptions`) yönetici kimliği ister.
+        if requiresAdministratorForGlobalRules { fresh.rejectsAllowRules = true }
         blocklists.append(fresh)
         documentChanged()
         Task { await updateBlocklist(fresh.id) }
@@ -73,8 +76,11 @@ extension AppModel {
         var lists = blocklists
         let result = configuration.reconcile(&lists)
         if result.added > 0 || !result.removed.isEmpty || lists != blocklists {
+            // Kapatılmış bir yönetilen liste yeniden açılıyorsa girdileri de açılır (tek tek kapatılanlar hariç).
+            let reopened = lists.filter { list in list.isManaged && list.isEnabled && blocklists.first { $0.id == list.id }?.isEnabled == false }.map(\.id)
             blocklists = lists
             rules.removeAll { $0.groupID.map(result.removed.contains) == true }
+            for id in reopened { applyBlocklistEnabled(true, id) }
             documentChanged()
         }
         log.info(.rules, "Managed configuration: \(configuration.forcedKeys.count) forced setting(s), \(configuration.ruleGroupURLs.count) rule group(s)")
@@ -86,26 +92,45 @@ extension AppModel {
             showToast(t(.managedSettingToast), systemImage: "building.2")
             return
         }
-        blocklists.removeAll { $0.id == id }
-        rules.removeAll { $0.groupID == id }
-        if case .blocklist(let selected) = selectedSection, selected == id { selectedSection = .allRules }
-        documentChanged()
-        log.info(.rules, "Blocklist removed")
+        // Listenin kuralları herkes içindir: silinmeleri yönetici kimliği isteyebilir.
+        withGlobalRuleAuthorization(affecting: rules.filter { $0.groupID == id }) { [self] in
+            guard blocklists.contains(where: { $0.id == id }) else { return }
+            blocklists.removeAll { $0.id == id }
+            rules.removeAll { $0.groupID == id }
+            if case .blocklist(let selected) = selectedSection, selected == id { selectedSection = .allRules }
+            documentChanged()
+            log.info(.rules, "Blocklist removed")
+        }
     }
 
     func setBlocklistEnabled(_ enabled: Bool, _ id: UUID) {
-        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
-        guard !blocklists[index].isManaged else {
+        guard requireEditing(), let list = blocklists.first(where: { $0.id == id }) else { return }
+        guard !list.isManaged else {
             showToast(t(.managedSettingToast), systemImage: "building.2")
             return
         }
+        withGlobalRuleAuthorization(affecting: blocklistRulesChanging(id, toBlocking: enabled && !list.isWatchlist)) { [self] in
+            applyBlocklistEnabled(enabled, id)
+            documentChanged()
+        }
+    }
+
+    /// Liste açılıp kapanınca (ya da işaretleme kipi değişince) durumu değişen kurallardan kapının denetledikleri:
+    /// kapanacak her açık kural (herkes için ret kuralının kalkması korumayı zayıflatır) ve açılabilecek izin kuralları
+    /// (kural grubundan herkes için izin). Açılan ret kuralları korumayı artırır, denetlenmez.
+    func blocklistRulesChanging(_ id: UUID, toBlocking blocks: Bool) -> [Rule] {
+        rules.filter { $0.groupID == id && (blocks ? !$0.isEnabled && $0.action == .allow : $0.isEnabled) }
+    }
+
+    /// Listenin açık/kapalı durumu ve kurallarının durumu (belge değişikliği çağıranındır).
+    private func applyBlocklistEnabled(_ enabled: Bool, _ id: UUID) {
+        guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
         blocklists[index].isEnabled = enabled
         // Kullanıcının kapattığı girdiler liste açılınca da kapalı kalır; işaretleme listeleri hiç engellemez.
         let disabled = Set(blocklists[index].disabledEntries), blocks = blocklists[index].blocks
         for ruleIndex in rules.indices where rules[ruleIndex].groupID == id {
             rules[ruleIndex].isEnabled = blocks && !disabled.contains(Blocklist.entryKey(of: rules[ruleIndex]) ?? "")
         }
-        documentChanged()
     }
 
     /// Engel listesi girdisi açıldı ya da kapatıldı (yanlış alarm): girdi, onu içeren bütün listelerde aynı duruma
@@ -151,7 +176,8 @@ extension AppModel {
                 return
             }
             // Önceki sürümlerde liste açıkken tek tek kapatılmış girdiler de kapatılanlar listesine geçer.
-            if blocklists[index].isEnabled {
+            // Kural gruplarında durum önceki kurallardan türetilir; "yeni kurallar kapalı" ile gelenler buraya yazılmaz.
+            if blocklists[index].isEnabled, !blocklists[index].isRuleGroup {
                 let legacy = rules.filter { $0.groupID == id && !$0.isEnabled }.compactMap(Blocklist.entryKey(of:))
                 blocklists[index].disabledEntries = Set(blocklists[index].disabledEntries).union(legacy).sorted()
             }
@@ -229,8 +255,13 @@ extension AppModel {
     /// Bütün listeleri birden açar ya da kapatır (yönetilen listeler değişmez).
     func setAllBlocklistsEnabled(_ enabled: Bool) {
         guard requireEditing() else { return }
-        for list in blocklists where !list.isManaged && list.isEnabled != enabled {
-            setBlocklistEnabled(enabled, list.id)
+        let ids = blocklists.filter { !$0.isManaged && $0.isEnabled != enabled }.map(\.id)
+        guard !ids.isEmpty else { return }
+        // Tek kimlik sorusu: ya bütün listeler değişir ya hiçbiri.
+        let affected = blocklists.filter { ids.contains($0.id) }.flatMap { blocklistRulesChanging($0.id, toBlocking: enabled && !$0.isWatchlist) }
+        withGlobalRuleAuthorization(affecting: affected) { [self] in
+            for id in ids { applyBlocklistEnabled(enabled, id) }
+            documentChanged()
         }
     }
 
@@ -256,13 +287,21 @@ extension AppModel {
 extension AppModel {
     /// Kural grubu seçeneklerini değiştirir (bir sonraki güncellemede uygulanır; izin kuralları hemen kaldırılır).
     func setGroupOptions(_ id: UUID, newDisabled: Bool? = nil, rejectAllow: Bool? = nil) {
-        guard requireEditing(), let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
-        if let newDisabled { blocklists[index].addsNewRulesDisabled = newDisabled }
-        if let rejectAllow {
-            blocklists[index].rejectsAllowRules = rejectAllow
-            if rejectAllow { rules.removeAll { $0.groupID == id && $0.action == .allow } }
+        guard requireEditing(), let list = blocklists.first(where: { $0.id == id }) else { return }
+        // Yönetici kimliği gerekebilecek durumlar: izin kurallarını kabul etmek (grup herkes için izin kuralı getirir),
+        // izin kabul eden grupta yeni kuralların açık gelmesi ve izin kurallarını reddederken grubun izin kurallarını silmek.
+        let acceptsAllow = rejectAllow == false && list.rejectsAllowRules
+        let enablesNewRules = newDisabled == false && list.addsNewRulesDisabled && !(rejectAllow ?? list.rejectsAllowRules)
+        let removed = rejectAllow == true ? rules.filter { $0.groupID == id && $0.action == .allow } : []
+        withAdministratorAuthorization(if: acceptsAllow || enablesNewRules || removed.contains(where: ruleNeedsAdministrator)) { [self] in
+            guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+            if let newDisabled { blocklists[index].addsNewRulesDisabled = newDisabled }
+            if let rejectAllow {
+                blocklists[index].rejectsAllowRules = rejectAllow
+                if rejectAllow { rules.removeAll { $0.groupID == id && $0.action == .allow } }
+            }
+            documentChanged()
         }
-        documentChanged()
     }
 
     /// Bir listenin kural sayıları: toplam, kapalı, onaysız ve en az bir kez kullanılmış.
