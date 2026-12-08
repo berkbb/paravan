@@ -98,6 +98,11 @@ public struct HistoryStore: Sendable {
     }
 
     public func save(_ snapshot: HistorySnapshot) throws {
+        // Anahtar yokken (ör. Anahtar Zinciri'nden silinmiş) var olan dosya eski anahtarla şifrelidir: yeni anahtarla
+        // üzerine yazılmaz, önce yana alınır (anahtar geri gelirse okunabilir). Yana alınamazsa yazılmaz.
+        if try keyProvider.key(create: false) == nil, FileManager.default.fileExists(atPath: fileURL.path) {
+            guard setAside() != nil else { throw StoreError.noKey }
+        }
         guard let key = try keyProvider.key(create: true) else { throw StoreError.noKey }
         let json = try Self.encoder.encode(snapshot)
         let compressed = try (json as NSData).compressed(using: .lzfse) as Data
@@ -125,9 +130,41 @@ public struct HistoryStore: Sendable {
         return try Self.decoder.decode(HistorySnapshot.self, from: json)
     }
 
-    /// Dosyayı ve anahtarı siler (geçmişi temizle).
+    /// Okunamayan geçmiş dosyasını `<ad>.unreadable-<zaman damgası>` adıyla yana alır (hiçbir dosyanın üzerine yazmadan);
+    /// sonraki kayıt onun üzerine yazmaz. Dosya yoksa ya da taşınamazsa nil.
+    @discardableResult
+    public func setAside(now: Date = Date()) -> URL? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let stamp = Self.setAsideSuffix + formatter.string(from: now)
+        for attempt in 1...100 {
+            let target = fileURL.appendingPathExtension(attempt == 1 ? stamp : "\(stamp)-\(attempt)")
+            guard !FileManager.default.fileExists(atPath: target.path) else { continue }
+            do {
+                try FileManager.default.moveItem(at: fileURL, to: target)
+                return target
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    static let setAsideSuffix = "unreadable-"
+
+    /// Yana alınmış dosyalar.
+    func setAsideCopies() -> [URL] {
+        let folder = fileURL.deletingLastPathComponent(), prefix = fileURL.lastPathComponent + "." + Self.setAsideSuffix
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix(prefix) }.map { folder.appendingPathComponent($0) }
+    }
+
+    /// Dosyayı, yana alınmış eski dosyaları ve anahtarı siler (geçmişi temizle).
     public func erase() {
         try? FileManager.default.removeItem(at: fileURL)
+        for url in setAsideCopies() { try? FileManager.default.removeItem(at: url) }
         try? keyProvider.deleteKey()
     }
 

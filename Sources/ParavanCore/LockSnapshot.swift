@@ -9,6 +9,21 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
     public var rules: [Rule]
     public var profiles: [Profile]
     public var blocklists: [Blocklist]
+    /// Etkin profil, profil değişimi ve engel listesi girdilerinin açık/kapalı durumu. Önceki sürümlerin kopyalarında
+    /// yok: yoksa bunlar karşılaştırılmaz (eski kopyalar doğrulanmaya devam eder).
+    public var state: State?
+
+    public struct State: Codable, Equatable, Sendable {
+        public var activeProfileID: UUID?
+        /// Ağa katılınca kendiliğinden değişen alanlar (son görülme, ad, konum) olmadan.
+        public var profileSwitching: ProfileSwitching
+        /// Kilitlenirken kapalı olan, ama ne listesinin engellememesiyle ne de kullanıcının kapattığı girdiler
+        /// listesiyle açıklanan ret girdileri ("liste|anahtar"; ör. eski sürümlerde tek tek kapatılanlar).
+        public var disabledEntries: [String]
+        /// "Yeni kurallar kapalı eklensin" seçenekli kural gruplarının kilitlenirken açık olan ret girdileri
+        /// ("grup|anahtar"): kilitliyken gelen güncellemede yalnızca bunların dışındakiler kapalı gelebilir.
+        public var groupEntries: [String]
+    }
 
     public init(document: RuleDocument, now: Date = Date()) {
         rules = document.rules.filter { Self.isProtected($0) && !$0.isExpired(at: now) }.map(Self.normalized).sorted { $0.id.uuidString < $1.id.uuidString }
@@ -19,6 +34,18 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
             return copy
         }.sorted { $0.id.uuidString < $1.id.uuidString }
         blocklists = document.blocklists.map(Self.normalized).sorted { $0.id.uuidString < $1.id.uuidString }
+        let lists = Dictionary(document.blocklists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var disabled: Set<String> = [], group: Set<String> = []
+        for rule in document.rules where rule.origin == .blocklist && rule.action == .deny {
+            guard let listID = rule.groupID, let list = lists[listID], let key = Blocklist.entryKey(of: rule) else { continue }
+            let entry = listID.uuidString + "|" + key
+            if !rule.isEnabled, !Self.listExplainsDisabled(key, list) { disabled.insert(entry) }
+            if rule.isEnabled, list.addsNewRulesDisabled { group.insert(entry) }
+        }
+        state = State(
+            activeProfileID: document.activeProfileID, profileSwitching: Self.normalized(document.profileSwitching),
+            disabledEntries: disabled.sorted(), groupEntries: group.sorted()
+        )
     }
 
     /// Korunan kurallar: kalıcı ve süreli kurallar. Kilitliyken uyarıların oluşturabildiği oturum kuralları (program ya da
@@ -34,6 +61,14 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
     /// korunmayan ret kuralları indirilenle yenilenir. Yeni izin kuralları kilit açılınca (bir sonraki güncellemede) gelir.
     public static func lockedGroupUpdate(_ fresh: [Rule], previous: [Rule]) -> [Rule] {
         previous.filter(isProtected) + fresh.filter { !isProtected($0) }
+    }
+
+    /// Yönetici korumalı kilitte açılışta kural dosyasında bulunan oturum izin ve sor kuralları güvenilmezdir: kopya
+    /// oturum kurallarını izlemez, dosyaya elle eklenmiş olabilirler (ör. her programa yeniden başlatılana dek izin).
+    /// Uygulama kural dosyasını yalnızca açılışta okur; bu kuralların hiçbiri o süreçte oluşturulmamıştır ve atılır.
+    /// Oturum ret kuralları kalır (yalnızca kısıtlarlar).
+    public static func isUntrustedAtLaunch(_ rule: Rule) -> Bool {
+        rule.lifetime.isSession && rule.action != .deny
     }
 
     /// Kilitliyken kendiliğinden değişen alanlar karşılaştırma dışıdır.
@@ -53,9 +88,60 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         return copy
     }
 
-    /// Belge bu kopyayla uyuşuyor mu?
-    public func matches(_ document: RuleDocument, now: Date = Date()) -> Bool {
-        LockSnapshot(document: document, now: now) == active(at: now)
+    /// Ağa katılınca kendiliğinden değişen alanlar (son görülme, görünen ad, konum) ve atamaların sırası
+    /// karşılaştırma dışıdır.
+    static func normalized(_ switching: ProfileSwitching) -> ProfileSwitching {
+        var copy = switching
+        copy.assignments = switching.assignments.map { assignment in
+            NetworkAssignment(
+                id: assignment.id, displayName: "", profileID: assignment.profileID, lastSeen: Date(timeIntervalSince1970: 0),
+                keepsCurrentProfile: assignment.keepsCurrentProfile == true
+            )
+        }.sorted { $0.id < $1.id }
+        return copy
+    }
+
+    /// Girdinin kapalı olması listeyle açıklanıyor mu (liste engellemiyor ya da kullanıcı girdiyi kapatmış)?
+    static func listExplainsDisabled(_ key: String, _ list: Blocklist) -> Bool {
+        !list.blocks || list.disabledEntries.contains(key) || list.disabledEntries.contains { $0.lowercased() == key }
+    }
+
+    /// Kopyadaki listesi engellerken kapalı olmaması gereken ret girdisi: kapalı olması ne listeyle ne kilitlenirkenki
+    /// durumuyla açıklanır ve kilitliyken gelen kural grubu güncellemesinin yeni (kapalı eklenen) kuralı da değildir.
+    func isWronglyDisabled(_ rule: Rule, lists: [UUID: Blocklist], disabled: Set<String>, group: Set<String>) -> Bool {
+        guard !rule.isEnabled, rule.origin == .blocklist, rule.action == .deny, let listID = rule.groupID, let list = lists[listID],
+              let key = Blocklist.entryKey(of: rule), !Self.listExplainsDisabled(key, list) else { return false }
+        let entry = listID.uuidString + "|" + key
+        if disabled.contains(entry) { return false }
+        return !list.addsNewRulesDisabled || group.contains(entry)
+    }
+
+    /// Etkin profil kopyadakiyle aynı mı, ya da kilitliyken izin verilen bir geçişle mi geldi? Profil değişimi açıksa ağ
+    /// atamalarının ve bilinmeyen ağ politikasının profilleri (ya da profilsiz); `allowsProfileSwitching` (kilitliyken
+    /// elle geçiş ayarı) ise kopyadaki her profil.
+    func allowsActiveProfile(_ id: UUID?, state: State, allowsProfileSwitching: Bool) -> Bool {
+        if id == state.activeProfileID { return true }
+        if let id, !profiles.contains(where: { $0.id == id }) { return false }
+        if allowsProfileSwitching { return true }
+        let switching = state.profileSwitching
+        guard switching.isEnabled else { return false }
+        return id == nil || switching.assignments.contains { $0.profileID == id } || switching.unknownNetworkProfileID == id
+    }
+
+    /// Kopyadaki listeler (kimliğe göre) ve girdi kümeleri: girdi denetimi için bir kez kurulur.
+    private func entryCheck(_ state: State) -> (lists: [UUID: Blocklist], disabled: Set<String>, group: Set<String>) {
+        (Dictionary(blocklists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), Set(state.disabledEntries), Set(state.groupEntries))
+    }
+
+    /// Belge bu kopyayla uyuşuyor mu? `allowsProfileSwitching`: kilitliyken elle profil geçişine izin veren ayar.
+    public func matches(_ document: RuleDocument, now: Date = Date(), allowsProfileSwitching: Bool = false) -> Bool {
+        let current = LockSnapshot(document: document, now: now), expected = active(at: now)
+        guard current.rules == expected.rules, current.profiles == expected.profiles, current.blocklists == expected.blocklists else { return false }
+        guard let state else { return true }
+        guard current.state?.profileSwitching == state.profileSwitching,
+              allowsActiveProfile(document.activeProfileID, state: state, allowsProfileSwitching: allowsProfileSwitching) else { return false }
+        let check = entryCheck(state)
+        return !document.rules.contains { isWronglyDisabled($0, lists: check.lists, disabled: check.disabled, group: check.group) }
     }
 
     /// Süresi dolan kurallar kopyadan da düşer (belgede artık yoklar).
@@ -67,7 +153,7 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
 
     /// Korunan kısmı kopyadan geri yükler; geçici kurallar, liste girdileri, sayaçlar ve güncelleme durumları belgedeki
     /// hâliyle kalır.
-    public func restore(into document: RuleDocument, now: Date = Date()) -> RuleDocument {
+    public func restore(into document: RuleDocument, now: Date = Date(), allowsProfileSwitching: Bool = false) -> RuleDocument {
         let rules = active(at: now).rules
         var restored = document
         let current = Dictionary(document.rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -97,6 +183,27 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         let listIDs = Set(blocklists.map(\.id))
         restored.rules.removeAll { rule in rule.origin == .blocklist && rule.groupID.map { !listIDs.contains($0) } == true }
         if let active = restored.activeProfileID, !profiles.contains(where: { $0.id == active }) { restored.activeProfileID = nil }
+        guard let state else { return restored }
+        // Profil değişimi ayarları kopyadan; ağa katılınca değişen alanlar belgedeki hâliyle kalır.
+        if Self.normalized(restored.profileSwitching) != state.profileSwitching {
+            let live = Dictionary(restored.profileSwitching.assignments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var switching = state.profileSwitching
+            switching.assignments = switching.assignments.map { assignment in
+                guard var copy = live[assignment.id] else { return assignment }
+                copy.profileID = assignment.profileID
+                copy.keepsCurrentProfile = assignment.keepsCurrentProfile
+                return copy
+            }
+            restored.profileSwitching = switching
+        }
+        if !allowsActiveProfile(restored.activeProfileID, state: state, allowsProfileSwitching: allowsProfileSwitching) {
+            restored.activeProfileID = state.activeProfileID
+        }
+        // Dışarıdan kapatılan ret girdileri (kopyada engelleyen listenin girdileri dahil) yeniden açılır.
+        let check = entryCheck(state)
+        for index in restored.rules.indices where isWronglyDisabled(restored.rules[index], lists: check.lists, disabled: check.disabled, group: check.group) {
+            restored.rules[index].isEnabled = true
+        }
         return restored
     }
 }
