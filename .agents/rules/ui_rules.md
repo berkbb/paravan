@@ -40,7 +40,7 @@
 1. Icon-only buttons carry `.accessibilityLabel`; row indicators that repeat visible text are `.accessibilityHidden(true)`.
 2. Accessibility identifiers follow `paravan.<area>.<item>`.
 3. Buttons use `.glass` / `.glassProminent`, cards use `glassEffect`, forms use `.formStyle(.grouped)`, the About window uses `.containerBackground(.thickMaterial, for: .window)`.
-4. The connection alert is a non-activating floating `NSPanel` that never steals focus from the user's current app: it is ordered front without becoming key, and the first click makes it key and reaches the button. The only exception is while VoiceOver runs, when the panel becomes key so a screen-reader user can reach it. Decisions are ignored for `AlertInputGate.armingDelay` (0.8 s) after a panel appears. Pickers and the "once" checkbox accept a change without a real pointer or key event only while VoiceOver runs or when the menu was opened by real input (`AlertRealInput`); a refused change must be shown reverted (`controlsRefresh`).
+4. The connection alert is a non-activating floating `NSPanel` that never steals focus from the user's current app: it is ordered front without becoming key, and the first click makes it key and reaches the button. The only exception is while VoiceOver runs, when the panel becomes key so a screen-reader user can reach it. Decisions are ignored for `AlertInputGate.armingDelay` (0.8 s) after a panel appears. Pickers and the "once" checkbox accept a change without a real pointer or key event only while VoiceOver runs or while a menu opened by real input is still open (`AlertRealInput`, no grace period after it closes); a refused change must be shown reverted (`controlsRefresh`).
 
 ## 6. Safety Transparency
 
