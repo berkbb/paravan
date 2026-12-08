@@ -69,13 +69,14 @@ extension CommandLineTool {
         guard var document = loadDocumentForTool() else { return ExitCode.noInput }
         // Ayar okunamıyorsa güvenli taraf: girdiler onaysız gelir (uygulamanın varsayılanı da budur).
         let approved = !((preferences?.all()["markBlocklistEntriesUnapproved"] as? Bool) ?? true)
-        var updated = 0
+        var updated = 0, failed = 0
         for index in document.blocklists.indices where document.blocklists[index].isEnabled {
             let list = document.blocklists[index]
             guard BlocklistUpdate.isFetchable(list.url), let data = fetch(list.url),
                   let parsed = try? BlocklistUpdate.parse(data, blocklist: list, approved: approved) else {
                 document.blocklists[index].lastError = t(.cliDownloadFailed)
-                output(t(.cliDownloadFailedFor, list.name))
+                output(t(.cliDownloadFailedFor, Self.safe(list.name)))
+                failed += 1
                 continue
             }
             let previous = document.rules.filter { $0.groupID == list.id }
@@ -83,11 +84,20 @@ extension CommandLineTool {
             RuleOperations.replaceGroup(list.id, with: fresh, in: &document.rules)
             BlocklistUpdate.record(parsed, on: &document.blocklists[index])
             if parsed.isTruncated { document.blocklists[index].lastError = t(.errorBlocklistTruncated, BlocklistParser.maxEntries) }
-            output(list.name + "\t" + String(parsed.rules.count))
+            output(Self.safe(list.name) + "\t" + String(parsed.rules.count))
             updated += 1
         }
-        guard updated > 0 else { return ExitCode.failure }
-        return writeDocument(document)
+        guard updated > 0 else {
+            output(failed > 0 ? t(.cliUpdatePartial, failed) : t(.cliNothingToUpdate))
+            return ExitCode.failure
+        }
+        let status = writeDocument(document)
+        // Bir kısmı güncellenemediyse başarı bildirilmez (güncellenenler yine de kaydedilir).
+        if status == 0, failed > 0 {
+            output(t(.cliUpdatePartial, failed))
+            return ExitCode.failure
+        }
+        return status
     }
 
     /// `log-traffic [--since yyyy-mm-dd] [--until yyyy-mm-dd]`: şifreli geçmişteki bağlantılar CSV olarak.

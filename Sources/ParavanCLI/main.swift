@@ -28,10 +28,17 @@ let tool = CommandLineTool(
     },
     output: { print($0) },
     isAppRunning: {
-        // Bu kullanıcının "Paravan" adlı süreci (uygulama) çalışıyor mu?
-        var pids = [pid_t](repeating: 0, count: 4_096)
+        // Bu kullanıcının "Paravan" adlı süreci (uygulama) çalışıyor mu? Başka hesabın uygulaması sayılmaz; süreç sayısı
+        // önce sorulur (sabit bir üst sınır yok) ve arada yeni süreçler için pay bırakılır.
+        let uid = getuid()
+        let needed = Int(proc_listallpids(nil, 0))
+        guard needed > 0 else { return false }
+        var pids = [pid_t](repeating: 0, count: needed + 512)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         for pid in pids.prefix(Int(max(0, count))) where pid > 0 {
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == uid else { continue }
             var name = [CChar](repeating: 0, count: 256)
             if proc_name(pid, &name, UInt32(name.count)) > 0, String(cString: name) == "Paravan" { return true }
         }
@@ -44,9 +51,23 @@ configured.writesLocked = {
     func flag(_ key: String, _ fallback: Bool) -> Bool {
         (CFPreferencesCopyAppValue(key as CFString, ParavanIPC.appBundleIdentifier as CFString) as? Bool) ?? fallback
     }
-    // Kilit açıkken bile işaret dosyası varsa (yönetici korumalı kilit) yazma reddedilir.
-    let locked = flag("securityLockEditing", false) || EditingLockMarker().isPresent
-    return locked && flag("lockCoversCommandLine", true)
+    // Root'a ait işaret dosyası varsa (yönetici korumalı kilit) kilit komut satırını her durumda kapsar; kullanıcının
+    // yazabildiği "lockCoversCommandLine" ayarına bakılmaz. İşaret yoksa ayar geçerlidir.
+    if EditingLockMarker().isPresent { return true }
+    return flag("securityLockEditing", false) && flag("lockCoversCommandLine", true)
+}
+// Yönetici: root ya da "admin" grubu üyesi (uygulamadaki tanımla aynı).
+configured.isAdministrator = {
+    if geteuid() == 0 { return true }
+    guard let admin = getgrnam("admin")?.pointee.gr_gid else { return false }
+    var count: Int32 = 64
+    var groups = [Int32](repeating: 0, count: Int(count))
+    var result = getgrouplist(NSUserName(), Int32(bitPattern: getgid()), &groups, &count)
+    if result == -1, count > 0 {
+        groups = [Int32](repeating: 0, count: Int(count))
+        result = getgrouplist(NSUserName(), Int32(bitPattern: getgid()), &groups, &count)
+    }
+    return result != -1 && groups.prefix(Int(count)).contains(Int32(bitPattern: admin))
 }
 let domain = ParavanIPC.appBundleIdentifier as CFString
 configured.preferences = CommandLineTool.Preferences(

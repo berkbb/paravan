@@ -3,7 +3,9 @@ import Foundation
 
 /// `paravan-cli` komutları. Araç kural belgesini okur; yalnızca `restore` yazar, o da Paravan kapalıyken (açıkken
 /// yapılan değişikliğin üzerine yazılırdı): kuralları listeler, bir bağlantıyı kurallara göre sınar, yedek alır, dışa aktarır.
-/// Çıkış kodları: 0 başarı / izin, 1 ret, 2 kural yok (kip karar verir), 64 kullanım hatası, 66 belge yok.
+/// Çıkış kodları (sysexits): 0 başarı / izin, 1 ret, 2 kural yok (kip karar verir), 64 kullanım hatası, 66 girdi
+/// (belge, profil, liste) bulunamadı, 70 işlem başarısız (kısmi başarısızlık dahil), 77 yetki yok (yönetici kapısı,
+/// yönetilen liste). Sıfırdan farklı her çıkışta bir ileti yazılır.
 public struct CommandLineTool {
     public var store: RuleStore
     public var backups: BackupStore
@@ -24,6 +26,11 @@ public struct CommandLineTool {
     public var fetch: ((URL) -> Data?)?
     /// Şifreli trafik geçmişi (`log-traffic`); nil ise desteklenmez.
     public var history: (() -> HistorySnapshot?)?
+    /// Çağıran yönetici mi (root ya da "admin" grubu üyesi)? "Herkesi etkileyen kurallar için yönetici iste" açıkken
+    /// yönetici olmayan çağıran herkes / başka hesap kurallarını değiştiremez.
+    public var isAdministrator: () -> Bool = { false }
+    /// Çağıranın hesap adı (kural kullanıcı koşuluyla karşılaştırılır).
+    public var currentUserName: () -> String = { NSUserName() }
 
     public init(
         store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
@@ -35,7 +42,24 @@ public struct CommandLineTool {
         self.strings = strings
         self.language = language
         self.identify = identify
-        self.output = output
+        // Dışarıdan gelen adlardaki denetim karakterleri (ESC, BEL...) uçbirime ulaşmaz; satır sonu ve sekme kalır.
+        self.output = { output(CommandLineTool.safe($0, keepingLayout: true)) }
+    }
+
+    /// Verideki denetim karakterlerini (C0, DEL, C1) `\xNN` olarak yazar; `keepingLayout` ile sekme ve satır sonu kalır.
+    static func safe(_ text: String, keepingLayout: Bool = false) -> String {
+        guard text.unicodeScalars.contains(where: { isControl($0, keepingLayout) }) else { return text }
+        var result = ""
+        for scalar in text.unicodeScalars {
+            if isControl(scalar, keepingLayout) { result += String(format: "\\x%02X", scalar.value) } else { result.unicodeScalars.append(scalar) }
+        }
+        return result
+    }
+
+    private static func isControl(_ scalar: Unicode.Scalar, _ keepingLayout: Bool) -> Bool {
+        let value = scalar.value
+        if keepingLayout, value == 9 || value == 10 { return false }
+        return value < 0x20 || (0x7F...0x9F).contains(value)
     }
 
     public enum ExitCode {
@@ -45,6 +69,7 @@ public struct CommandLineTool {
         public static let usage: Int32 = 64
         public static let noInput: Int32 = 66
         public static let failure: Int32 = 70
+        public static let noPermission: Int32 = 77
     }
 
     func t(_ key: LKey, _ arguments: any CVarArg...) -> String {
@@ -112,7 +137,10 @@ public struct CommandLineTool {
     private func listRules(json: Bool) -> Int32 {
         guard let document = loadDocument() else { return ExitCode.noInput }
         if json {
-            guard let data = try? RuleDocument.encoder().encode(document.rules), let text = String(data: data, encoding: .utf8) else { return ExitCode.failure }
+            guard let data = try? RuleDocument.encoder().encode(document.rules), let text = String(data: data, encoding: .utf8) else {
+                output(t(.cliExportFailed))
+                return ExitCode.failure
+            }
             output(text)
             return 0
         }
@@ -132,7 +160,7 @@ public struct CommandLineTool {
         ]
         if !rule.isEnabled { fields.append(t(.cliDisabled)) }
         if let profile = profiles.first(where: { $0.id == rule.profileID }) { fields.append(profile.name) }
-        return fields.joined(separator: "\t")
+        return fields.map { Self.safe($0) }.joined(separator: "\t")
     }
 
     private func remoteTitle(_ remote: RemoteSpec) -> String {
@@ -217,7 +245,7 @@ public struct CommandLineTool {
             output(t(.cliNoDocument, url.path))
             return ExitCode.noInput
         }
-        for user in Set(document.rules.compactMap(\.user)).sorted() { output(user) }
+        for user in Set(document.rules.compactMap(\.user)).sorted() { output(Self.safe(user)) }
         return 0
     }
 
@@ -256,7 +284,33 @@ public struct CommandLineTool {
             return ExitCode.failure
         }
         do {
-            if let current = store.load() { try backups.write(current, prefix: "before-restore") }
+            // Şimdiki dosya okunamıyorsa ya da kısmen okunuyorsa özgün dosyanın kopyası saklanmadan üzerine yazılmaz.
+            var current: RuleDocument?
+            switch store.loadResult() {
+            case .missing: break
+            case .loaded(let loaded, let fromPreviousCopy):
+                current = loaded
+                if loaded.skippedRules > 0 {
+                    guard let copy = store.keepCopyOfPartlyReadFile(fromPreviousCopy: fromPreviousCopy) else {
+                        output(t(.cliCopyFailed))
+                        return ExitCode.failure
+                    }
+                    output(t(.cliKeptCopy, copy.path))
+                    output(t(.cliSkippedRules, loaded.skippedRules))
+                }
+            case .unreadable:
+                let copies = store.keepCopiesOfUnreadable(includingPreviousCopy: true)
+                guard !copies.isEmpty else {
+                    output(t(.cliCopyFailed))
+                    return ExitCode.failure
+                }
+                for copy in copies { output(t(.cliKeptCopy, copy.path)) }
+            }
+            guard !refusedByAdministratorGate(from: current, to: document) else {
+                output(t(.cliAdminRequired))
+                return ExitCode.noPermission
+            }
+            if let current { try backups.write(current, prefix: "before-restore") }
             try store.save(document)
             output(t(.cliRestored, document.rules.count))
             return 0
@@ -266,13 +320,19 @@ public struct CommandLineTool {
         }
     }
 
+    /// Yönetici kapısı: ayar açık, çağıran yönetici değil ve değişiklik herkes / başka hesap kurallarına dokunuyor.
+    func refusedByAdministratorGate(from old: RuleDocument?, to new: RuleDocument) -> Bool {
+        guard (preferences?.all()["securityAdminForGlobalRules"] as? Bool) ?? false, !isAdministrator() else { return false }
+        return GlobalRuleGate.touchesGlobalRules(from: old, to: new, currentUser: currentUserName())
+    }
+
     /// `profile` (liste), `profile --activate <ad>`, `profile --deactivate-all`. Değiştiren komutlar Paravan kapalıyken
     /// çalışır ve önce yedek alır.
     private func profileCommand(_ arguments: [String]) -> Int32 {
         guard var document = loadDocument() else { return ExitCode.noInput }
         if arguments.isEmpty {
             for profile in document.profiles {
-                output((profile.id == document.activeProfileID ? "* " : "  ") + profile.name)
+                output((profile.id == document.activeProfileID ? "* " : "  ") + Self.safe(profile.name))
             }
             return 0
         }
@@ -282,7 +342,7 @@ public struct CommandLineTool {
         case ("--activate", 2):
             guard let profile = document.profiles.first(where: { $0.name.caseInsensitiveCompare(arguments[1]) == .orderedSame }) else {
                 output(t(.cliNotFound, arguments[1]))
-                return ExitCode.usage
+                return ExitCode.noInput
             }
             target = profile.id
         default:
@@ -298,7 +358,7 @@ public struct CommandLineTool {
         guard var document = loadDocument() else { return ExitCode.noInput }
         if arguments.isEmpty {
             for list in document.blocklists {
-                output([list.isEnabled ? "on" : "off", list.name, String(list.entryCount), list.url.absoluteString].joined(separator: "\t"))
+                output([list.isEnabled ? "on" : "off", Self.safe(list.name), String(list.entryCount), Self.safe(list.url.absoluteString)].joined(separator: "\t"))
             }
             return 0
         }
@@ -308,7 +368,12 @@ public struct CommandLineTool {
         }
         guard let index = document.blocklists.firstIndex(where: { $0.name.caseInsensitiveCompare(arguments[1]) == .orderedSame }) else {
             output(t(.cliNotFound, arguments[1]))
-            return ExitCode.usage
+            return ExitCode.noInput
+        }
+        // Yönetilen (yapılandırma profiliyle gelen) liste araçtan kapatılamaz.
+        if arguments[0] == "--disable", document.blocklists[index].isManaged {
+            output(t(.cliManagedGroup, Self.safe(document.blocklists[index].name)))
+            return ExitCode.noPermission
         }
         let enabled = arguments[0] == "--enable"
         document.blocklists[index].isEnabled = enabled
@@ -330,8 +395,13 @@ public struct CommandLineTool {
             output(t(.cliQuitAppFirst))
             return ExitCode.failure
         }
+        let current = store.load()
+        guard !refusedByAdministratorGate(from: current, to: document) else {
+            output(t(.cliAdminRequired))
+            return ExitCode.noPermission
+        }
         do {
-            if let current = store.load() { try backups.write(current, prefix: "cli") }
+            if let current { try backups.write(current, prefix: "cli") }
             try store.save(document)
             output(t(.cliSaved))
             return 0
@@ -353,12 +423,29 @@ public struct CommandLineTool {
     private func export(to url: URL) -> Int32 {
         guard let document = loadDocument() else { return ExitCode.noInput }
         do {
-            try document.encoded().write(to: url, options: [.atomic])
+            try Self.writePrivately(try document.encoded(), to: url)
             output(t(.cliExported, url.path))
             return 0
         } catch {
             output(error.localizedDescription)
             return ExitCode.failure
+        }
+    }
+
+    /// Dosyayı oluşturulurken 0600 izniyle (başkalarının okuyabileceği bir an olmadan) yazar: aynı klasörde `O_EXCL` ile
+    /// açılan geçici dosyaya yazılır ve hedefin üzerine taşınır.
+    static func writePrivately(_ data: Data, to url: URL) throws {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path]) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path]) }
+        } catch {
+            unlink(temporary.path)
+            throw error
         }
     }
 }
