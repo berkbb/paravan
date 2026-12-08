@@ -138,7 +138,11 @@ private final class AlertPanel: NSPanel {
         if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
         // Gerçek bir fare / tuş olayı iletilirken (ve onunla açılan açılır menü izlenirken) yapılan seçici değişikliği
         // gerçek girdiden doğmuştur; olaysız gelen öteki değişiklikler (erişilebilirlik eylemi) böylece ayrılır.
-        let real = AlertRealInput.isReal(type: event.type, sourceStateID: event.cgEvent?.getIntegerValueField(.eventSourceStateID))
+        let cgEvent = event.cgEvent
+        let real = AlertRealInput.isReal(
+            type: event.type, sourceStateID: cgEvent?.getIntegerValueField(.eventSourceStateID),
+            sourcePID: cgEvent?.getIntegerValueField(.eventSourceUnixProcessID)
+        )
         AlertRealInput.shared.beginDispatch(real: real)
         defer { AlertRealInput.shared.endDispatch(real: real) }
         super.sendEvent(event)
@@ -148,22 +152,26 @@ private final class AlertPanel: NSPanel {
 /// Uyarı paneline gelen gerçek (donanımdan gelen) fare ve tuş olaylarını izler. Seçici ya da onay kutusu değişikliği
 /// sınıflandırılabilen bir olay olmadan geldiğinde (açılır menü izlemesi ya da erişilebilirlik eylemi) değişikliğin
 /// gerçek bir tıklamadan ya da tuştan doğup doğmadığını söyler.
+///
+/// Kapanan menüye süre tanınmaz. Ölçüm (macOS 27.2.1, 2026-12-08, uyarıdaki gibi bir SwiftUI `.menu` seçicisi): seçicinin
+/// bağlaması menü izlenirken, seçimi yapan fare bırakma ya da tuş olayı `NSApp.currentEvent` iken yazılır; sıra
+/// "bağlama yazıldı → didEndTracking → willSendAction → didSendAction". Gerçek seçim bu yüzden olayın kendi denetiminden
+/// geçer; menü kapandıktan sonra gelen olaysız değişiklik gerçek bir seçimden doğmamıştır. SwiftUI menüyü tıklamanın
+/// iletimi bittikten sonra açar (didBeginTracking iletim dışında gelir); bu menüler gerçek sayılmaz, seçimleri yine olay
+/// denetimiyle kabul edilir.
 final class AlertRealInput {
     static let shared = AlertRealInput()
-    /// Gerçek girdiyle açılan açılır menü kapandıktan sonra seçimin uygulanması için tanınan süre.
-    static let menuGrace: TimeInterval = 0.5
 
     private var dispatchDepth = 0
-    /// Gerçek bir olay iletilirken izlenmeye başlayan açılır menüler.
+    /// Gerçek bir olay iletilirken izlenmeye başlayan ve hâlâ açık olan açılır menüler.
     private var realMenus: Set<ObjectIdentifier> = []
-    private var realMenuClosedAt: Date?
     private var observers: [NSObjectProtocol] = []
 
     /// Olay donanımdan gelen bir fare ya da tuş olayı mı? Kaynağı bilinmeyen olay gerçek sayılmaz.
-    nonisolated static func isReal(type: NSEvent.EventType, sourceStateID: Int64?) -> Bool {
+    nonisolated static func isReal(type: NSEvent.EventType, sourceStateID: Int64?, sourcePID: Int64?) -> Bool {
         let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
         guard relevant.contains(type), let sourceStateID else { return false }
-        return !SyntheticInput.isSynthetic(sourceStateID: sourceStateID, voiceOverRunning: false)
+        return !SyntheticInput.isSynthetic(sourceStateID: sourceStateID, sourcePID: sourcePID, voiceOverRunning: false)
     }
 
     func beginDispatch(real: Bool) {
@@ -178,17 +186,13 @@ final class AlertRealInput {
         if dispatchDepth > 0 { realMenus.insert(menu) }
     }
 
-    func menuEndedTracking(_ menu: ObjectIdentifier, now: Date = Date()) {
-        guard realMenus.remove(menu) != nil, realMenus.isEmpty else { return }
-        realMenuClosedAt = now
+    func menuEndedTracking(_ menu: ObjectIdentifier) {
+        realMenus.remove(menu)
     }
 
-    /// Şu anki değişiklik gerçek bir olayın içinde mi, ya da gerçek bir olayla açılan (az önce kapanan) menüden mi geliyor?
-    func changeStemsFromRealInput(now: Date = Date()) -> Bool {
-        if dispatchDepth > 0 || !realMenus.isEmpty { return true }
-        guard let closed = realMenuClosedAt else { return false }
-        let elapsed = now.timeIntervalSince(closed)
-        return elapsed >= 0 && elapsed < Self.menuGrace
+    /// Şu anki değişiklik gerçek bir olayın içinde mi, ya da gerçek bir olayla açılan ve hâlâ izlenen menüden mi geliyor?
+    func changeStemsFromRealInput() -> Bool {
+        dispatchDepth > 0 || !realMenus.isEmpty
     }
 
     /// Açılır menülerin izleme başlangıç ve bitişi dinlenir (bir kez).

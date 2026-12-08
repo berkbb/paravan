@@ -205,7 +205,7 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
             guard let resolved = await Self.resolveGatewayMAC(
                 interface: facts.interfaceName, delays: Self.retryDelays,
                 isCurrent: { [self] in lock.withLock { self.generation == generation } },
-                gateway: Self.gateway, arp: Self.gatewayMAC
+                gateway: { Self.gateway(on: facts.interfaceName) }, arp: Self.gatewayMAC
             ) else { return }
             router = resolved.router ?? router
             routerMAC = resolved.mac
@@ -255,7 +255,7 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
     }
 
     static func facts(_ path: NWPath) -> Facts? {
-        guard path.status == .satisfied, let interface = path.availableInterfaces.first else { return nil }
+        guard path.status == .satisfied, let interface = ownerInterface(path.availableInterfaces, type: \.type) else { return nil }
         let typeName: String
         switch interface.type {
         case .wifi: typeName = "Wi-Fi"
@@ -265,7 +265,7 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
         case .other: typeName = interface.name
         @unknown default: typeName = interface.name
         }
-        var facts = Facts(interfaceName: interface.name, isWiFi: interface.type == .wifi, typeName: typeName, router: gatewayAddress())
+        var facts = Facts(interfaceName: interface.name, isWiFi: interface.type == .wifi, typeName: typeName, router: gateway(on: interface.name)?.router)
         if facts.isWiFi, let wifi = CWWiFiClient.shared().interface(withName: interface.name) {
             facts.ssid = wifi.ssid()
             facts.bssid = wifi.bssid()
@@ -273,17 +273,31 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
         return facts
     }
 
-    /// IPv4 varsayılan ağ geçidi (`State:/Network/Global/IPv4` → Router).
-    nonisolated static func gatewayAddress() -> String? {
-        gateway()?.router
+    /// Ağın sahibi olan arayüz: yolun ilk Wi-Fi ya da Ethernet arayüzü. Tam tünelli bir VPN ya da başka bir sanal arayüz
+    /// yolun başında olsa da ağ, yönlendiricisine ulaşılan fiziksel arayüzle tanınır; böyle bir arayüz yoksa ilk arayüz.
+    nonisolated static func ownerInterface<T>(_ interfaces: [T], type: (T) -> NWInterface.InterfaceType) -> T? {
+        interfaces.first { [.wifi, .wiredEthernet].contains(type($0)) } ?? interfaces.first
     }
 
-    /// IPv4 varsayılan ağ geçidi ve birincil arayüz (`State:/Network/Global/IPv4` → Router, PrimaryInterface).
-    nonisolated static func gateway() -> Gateway? {
-        guard let store = SCDynamicStoreCreate(nil, "Paravan" as CFString, nil, nil),
-              let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],
-              let router = global["Router"] as? String else { return nil }
-        return Gateway(router: router, interface: global["PrimaryInterface"] as? String)
+    /// Arayüzün IPv4 ağ geçidi: o arayüzdeki ağ hizmetinin yönlendiricisi (`State:/Network/Service/<kimlik>/IPv4` →
+    /// Router, InterfaceName; hizmetler `Setup:/Network/Global/IPv4` sırasıyla). VPN birincil arayüz olsa da Wi-Fi ya da
+    /// Ethernet hizmetinin yönlendiricisi bulunur. Hizmet bulunamazsa genel kayıt yalnızca birincil arayüz bu arayüzse
+    /// kullanılır.
+    nonisolated static func gateway(on interface: String) -> Gateway? {
+        guard let store = SCDynamicStoreCreate(nil, "Paravan" as CFString, nil, nil) else { return nil }
+        let order = (SCDynamicStoreCopyValue(store, "Setup:/Network/Global/IPv4" as CFString) as? [String: Any])?["ServiceOrder"] as? [String] ?? []
+        let services = order.compactMap { SCDynamicStoreCopyValue(store, "State:/Network/Service/\($0)/IPv4" as CFString) as? [String: Any] }
+        let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
+        return gateway(on: interface, services: services, global: global)
+    }
+
+    /// `gateway(on:)` hesabı (testler için sistemden bağımsız).
+    nonisolated static func gateway(on interface: String, services: [[String: Any]], global: [String: Any]?) -> Gateway? {
+        if let router = services.first(where: { $0["InterfaceName"] as? String == interface && $0["Router"] is String })?["Router"] as? String {
+            return Gateway(router: router, interface: interface)
+        }
+        guard let global, global["PrimaryInterface"] as? String == interface, let router = global["Router"] as? String else { return nil }
+        return Gateway(router: router, interface: interface)
     }
 
     /// Ağ geçidinin MAC adresi: ARP tablosu sabit argümanlı `arp -an` ile okunur (adres komuta verilmez).
@@ -326,7 +340,8 @@ final class FinderServices: NSObject {
     @objc func showConnectionsWithParavan(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         if let url = urls(from: pasteboard).first {
             let executable = Bundle(url: url)?.executableURL?.path ?? url.path
-            let identity = CodeSignature.identity(from: CodeSignature.info(path: executable), fallbackPath: executable)
+            // Yalnızca süreç seçilir: temel doğrulama yeter (tam doğrulama büyük paketlerde ana iş parçacığını dondurur).
+            let identity = CodeSignature.identity(from: CodeSignature.info(path: executable, validation: .basic), fallbackPath: executable)
             AppModel.shared.selectProcess(identity)
             AppModel.shared.monitorSearchText = identity.displayName
         }

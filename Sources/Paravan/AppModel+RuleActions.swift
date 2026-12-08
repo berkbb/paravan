@@ -121,10 +121,12 @@ extension AppModel {
 
 extension AppModel {
     /// Diskteki programı kuralın kimliğine uymayan (ya da diskte olmayan) kurallar; kural sürümüne göre önbellekli.
+    /// Diskteki imza ana iş parçacığının dışında okunur (`SignatureLookups`): okunmamış programların kuralları sonuç
+    /// gelene dek listede yoktur, liste sonuçlar geldikçe tamamlanır ve hepsi gelince önbelleğe alınır.
     var identityMismatchIDs: Set<UUID> {
         _ = rules.count
         if let cache = identityMismatchCache, cache.revision == rulesRevision { return cache.ids }
-        var onDisk: [String: ProcessIdentity] = [:]
+        var pending = false
         var ids: Set<UUID> = []
         for rule in rules where rule.origin != .factory && rule.origin != .blocklist && !rule.process.isAnyProcess && !rule.process.isAnyAppleProcess {
             let path = rule.process.path
@@ -135,11 +137,13 @@ extension AppModel {
             }
             // Klasör kuralının yolu bir programı değil klasörü gösterir; karşılaştırılacak tek bir kimlik yoktur.
             if rule.identityLevel == .folder { continue }
-            let identity = onDisk[path] ?? CodeSignature.identity(from: CodeSignature.info(path: path), fallbackPath: path)
-            onDisk[path] = identity
+            guard let identity = SignatureLookups.shared.diskIdentity(path: path) else {
+                pending = true
+                continue
+            }
             if !rule.process.matches(identity, level: rule.identityLevel) { ids.insert(rule.id) }
         }
-        identityMismatchCache = (rulesRevision, ids)
+        if !pending { identityMismatchCache = (rulesRevision, ids) }
         return ids
     }
 }

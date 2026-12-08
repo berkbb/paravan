@@ -97,7 +97,7 @@ extension AppModel {
             let verdict = Insights.shadowVerdict(for: record, index: ruleIndex, engine: engine, activeProfile: activeProfileID)
             record.shadowOutcome = Insights.outcome(of: verdict, mode: settings.operationMode)
             connections.upsert(record)
-            observeSignature(of: record.process, at: record.startedAt)
+            observeSignature(of: record.process, at: record.startedAt, user: record.user)
             connectionObserved(record)
             if let ruleID = verdict.ruleID { ruleMatched(ruleID, record: record, allowed: verdict.isAllowed, observed: true) }
         }

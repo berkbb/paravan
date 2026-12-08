@@ -669,20 +669,27 @@ struct ProcessRuleControl: View {
     @Environment(AppSettings.self) private var settings
     let process: ProcessIdentity
 
-    /// Bu sürecin "her yere giden" kuralları (etkin profilde geçerli olanlar; açık olan önce).
-    private var blanketRules: [Rule] {
-        model.rules.filter { rule in
+    /// Bu sürecin "her yere giden" kuralları (etkin profilde geçerli olanlar): kullanıcının kendi kuralları ve herkesin
+    /// kuralları; başka bir hesabın ya da sistem hesaplarının kuralı bu kullanıcının bağlantılarına uymaz, gösterilmez.
+    /// Kullanıcının kendi kuralı önce, sonra açık olan. `ownOnly`: yalnızca kullanıcının kendi kuralları.
+    static func blanketRules(in rules: [Rule], for process: ProcessIdentity, activeProfileID: UUID?, currentUser: String, ownOnly: Bool = false) -> [Rule] {
+        rules.filter { rule in
             rule.process.matchKey == process.matchKey && rule.process.codeHash == process.codeHash && rule.remote == .any
                 && rule.ports == .any && rule.localPorts == .any && rule.ipProtocol == .any && rule.direction == .outgoing
-                && (rule.profileID == nil || rule.profileID == model.activeProfileID)
+                && (rule.profileID == nil || rule.profileID == activeProfileID)
+                && (rule.user == currentUser || (!ownOnly && rule.user == nil))
         }
-        .sorted { $0.isEnabled && !$1.isEnabled }
+        .sorted { ($0.user != nil ? 1 : 0, $0.isEnabled ? 1 : 0) > ($1.user != nil ? 1 : 0, $1.isEnabled ? 1 : 0) }
     }
 
-    private var blanketRule: Rule? { blanketRules.first { $0.isEnabled } }
+    /// Düğmelerin değiştirdiği kurallar: yönetici kimliği gerekiyorsa yalnızca kullanıcının kendi kuralları (herkesin
+    /// kuralı yerine kullanıcının kendi kuralı oluşur ya da değişir), gerekmiyorsa gösterilenlerin hepsi.
+    private func blanketRules(ownOnly: Bool) -> [Rule] {
+        Self.blanketRules(in: model.rules, for: process, activeProfileID: model.activeProfileID, currentUser: model.currentUserName, ownOnly: ownOnly)
+    }
 
     var body: some View {
-        let current = blanketRule
+        let current = blanketRules(ownOnly: false).first { $0.isEnabled }
         HStack(spacing: 2) {
             button(.deny, active: current?.action == .deny, symbol: "xmark", tint: .red)
             button(.allow, active: current?.action == .allow, symbol: "checkmark", tint: .blue)
@@ -709,7 +716,9 @@ struct ProcessRuleControl: View {
     /// Aynı karara ikinci tıklama kuralı kaldırır; farklı karar kuralı değiştirir; kural yoksa oluşturur.
     private func toggle(_ action: RuleAction) {
         guard model.requireEditing() else { return }
-        if let rule = blanketRule {
+        let ownOnly = model.requiresAdministratorForGlobalRules
+        let blanketRules = blanketRules(ownOnly: ownOnly)
+        if let rule = blanketRules.first(where: \.isEnabled) {
             if rule.action == action {
                 model.delete([rule.id])
             } else {
@@ -722,7 +731,8 @@ struct ProcessRuleControl: View {
             model.enable(disabled.id, action: action)
             return
         }
-        let rule = Rule(process: process, action: action, direction: .outgoing, remote: .any, isApproved: !settings.markNewRulesUnapproved, origin: .monitor)
+        var rule = Rule(process: process, action: action, direction: .outgoing, remote: .any, isApproved: !settings.markNewRulesUnapproved, origin: .monitor)
+        if ownOnly { rule.user = model.currentUserName }
         model.rules.append(rule)
         model.documentChanged()
         model.showToast(settings.t(.toastRuleCreated, process.displayName))

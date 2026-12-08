@@ -15,6 +15,8 @@ struct RuleEditorSheet: View {
     @State private var localPortText: String
     @State private var userText: String
     @State private var confirmsWeakening = false
+    /// Yönetici kimliği soruluyor: alanlar ve düğmeler kapalıdır, kaydedilen yetki verilen taslaktır.
+    @State private var isAuthorizing = false
     private let originalLevel: IdentityLevel
     @State private var validationKey: LKey?
     /// Özel süre alanı (dakika; metin olarak tutulur, görünen değer kaydedilen değerdir) ve düzenlenen kural zaten özel
@@ -91,7 +93,7 @@ struct RuleEditorSheet: View {
                         Spacer()
                         Menu(settings.t(.editorChooseProcess)) {
                             Button(settings.t(.editorChooseApplication)) {
-                                if let identity = model.chooseApplication() { setProcess(identity) }
+                                model.chooseApplication { setProcess($0) }
                             }
                             Button(settings.t(.editorChooseFolder)) {
                                 if let identity = model.chooseFolder() { setProcess(identity, level: .folder) }
@@ -106,7 +108,7 @@ struct RuleEditorSheet: View {
                             Text(rule.via.map(model.processName) ?? settings.t(.editorViaAny)).foregroundStyle(rule.via == nil ? .secondary : .primary)
                             Menu(settings.t(.editorChooseProcess)) {
                                 Button(settings.t(.editorChooseApplication)) {
-                                    if let identity = model.chooseApplication() { rule.via = identity }
+                                    model.chooseApplication { rule.via = $0 }
                                 }
                                 if rule.via != nil { Button(settings.t(.editorViaClear)) { rule.via = nil } }
                             }
@@ -249,6 +251,7 @@ struct RuleEditorSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .disabled(isAuthorizing)
 
             Divider()
             HStack {
@@ -262,9 +265,11 @@ struct RuleEditorSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
+                .disabled(isAuthorizing)
                 Button(settings.t(model.isNewRule ? .buttonCreate : .buttonSave)) { save() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.glassProminent)
+                    .disabled(isAuthorizing)
             }
             .padding(14)
         }
@@ -360,7 +365,8 @@ struct RuleEditorSheet: View {
         return .other
     }
 
-    private func save(confirmed: Bool = false, authorized: Bool = false) {
+    private func save(confirmed: Bool = false) {
+        guard !isAuthorizing else { return }
         if remoteKind.needsValue, remoteText.trimmingCharacters(in: .whitespaces).isEmpty {
             validationKey = .validationRemoteRequired
             return
@@ -387,9 +393,16 @@ struct RuleEditorSheet: View {
             return
         }
         // Ayar açıksa taslak ya da özgün kural herkesi, sistemi ya da başka bir hesabı etkiliyorsa yönetici kimliği istenir.
-        if !authorized, model.editingNeedsAdministrator(draft) {
+        // Kimlik penceresi açıkken alanlar ve "Kaydet" kapalıdır; kaydedilen, yetki verilen taslağın kendisidir (alanlar
+        // yeniden okunmaz). Düzenleme bu arada kapandıysa hiçbir şey kaydedilmez.
+        if model.editingNeedsAdministrator(draft) {
+            isAuthorizing = true
             Task {
-                if await model.authorizeEditing(draft) { save(confirmed: true, authorized: true) }
+                let granted = await model.authorizeEditing(draft)
+                isAuthorizing = false
+                guard granted, model.editingRule != nil else { return }
+                model.commitEditing(draft)
+                dismiss()
             }
             return
         }

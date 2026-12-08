@@ -332,7 +332,8 @@ enum AppInfo {
         #endif
     }
     /// Uygulamayı imzalayan takım; ad-hoc imzada nil. Uzantının mach hizmet adı ve XPC bağlantısı buna bağlıdır.
-    static var teamIdentifier: String? { CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier }
+    /// Bir kez okunur: her çağrıda paketin tam doğrulaması yinelenmez.
+    static let teamIdentifier: String? = CodeSignature.info(path: Bundle.main.bundlePath)?.teamIdentifier
 }
 
 /// Çoklu kural düzenlemede istenen değişiklikler (nil: olduğu gibi kalır).

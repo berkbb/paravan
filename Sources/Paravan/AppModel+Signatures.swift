@@ -8,7 +8,8 @@ extension AppModel {
 
     /// Ağa bağlanan sürecin imzası kaydedilir; aynı yoldaki programın imzası değiştiyse bildirilir ve ayara göre
     /// kullanıcıya sorulur (varsayılan), onaylanmamış öncelikli bir reddetme kuralı oluşturulur ya da yalnızca listelenir.
-    func observeSignature(of process: ProcessIdentity, at date: Date = Date()) {
+    /// `user`: süreci çalıştıran hesap (bilinmiyorsa nil); önlem kuralının kimin için oluşacağını belirler.
+    func observeSignature(of process: ProcessIdentity, at date: Date = Date(), user: String? = nil) {
         // Paravan'ın kendi ikilileri (uygulama, komut satırı aracı, uzantı) denetlenmez: her derlemede imzaları değişir
         // ve kendine ret kuralı üretmek anlamsızdır.
         guard !Self.isOwnProcess(process) else { return }
@@ -32,18 +33,32 @@ extension AppModel {
             signatureQueue.append(change)
             showNextSignatureAlertIfNeeded()
         case .deny:
-            addSignatureDenyRule(for: change, approved: false, now: date)
+            addSignatureDenyRule(for: change, approved: false, now: date, ownFlow: user == currentUserName)
         case .report:
             break
         }
     }
 
-    /// Süreç Paravan'ın kendisi mi (paket kimliği ya da uygulama paketinin içindeki bir yol)?
+    /// Süreç Paravan'ın kendisi mi? Yalnızca taklit edilemeyenle tanınır: yürütülebilir dosya çalışan uygulamanın kendi
+    /// paketinin içindedir (bağlar çözülmüş yolla) ve uygulamanın takımı varsa süreç de aynı takımı ve Paravan'ın
+    /// tanımlayıcısını taşır. Paket kimliği (imzasız Info.plist beyanı) ve yolda geçen "Paravan.app" yetmez.
     static func isOwnProcess(_ process: ProcessIdentity) -> Bool {
-        if let bundle = process.bundleIdentifier, bundle == ParavanIPC.appBundleIdentifier || bundle.hasPrefix(ParavanIPC.appBundleIdentifier + ".") { return true }
-        if let signing = process.signingIdentifier, signing == ParavanIPC.appBundleIdentifier || signing.hasPrefix(ParavanIPC.appBundleIdentifier + ".") { return true }
-        return process.path.contains("/Paravan.app/")
+        isOwnProcess(process, appBundlePath: ownBundlePath, appTeam: ownTeamIdentifier)
     }
+
+    static func isOwnProcess(_ process: ProcessIdentity, appBundlePath: String, appTeam: String?) -> Bool {
+        guard !process.path.isEmpty, !appBundlePath.isEmpty else { return false }
+        let path = URL(fileURLWithPath: process.path).resolvingSymlinksInPath().path
+        guard ProcessIdentity.folder(appBundlePath, contains: path, orEqual: true) else { return false }
+        guard let appTeam else { return true }
+        let identifier = ParavanIPC.appBundleIdentifier
+        guard process.teamIdentifier == appTeam, let signing = process.signingIdentifier else { return false }
+        return signing == identifier || signing.hasPrefix(identifier + ".")
+    }
+
+    /// Çalışan uygulamanın paketi (bağlar çözülmüş) ve imzasındaki takım (ad-hoc derlemede nil); açılışta bir kez okunur.
+    private static let ownBundlePath = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+    private static let ownTeamIdentifier = CodeSignature.info(path: Bundle.main.bundlePath, validation: .basic)?.teamIdentifier
 
     /// "Sor" çalışma kipini izler: Uyarı kipinde sorulur; sessiz kiplerde soru gösterilemez, bu yüzden önlem amaçlı
     /// reddetme kuralı oluşur ("Bağlantı Reddini Geri Al…" ile kabul edilir).
@@ -111,7 +126,7 @@ extension AppModel {
     /// Bağlantı uyarısında değişikliği reddet: önlem kuralı oluşur ve bu bağlantı reddedilir.
     func denyModification(for flow: FlowDescriptor) {
         guard let change = pendingSignatureChange(for: flow) else { return }
-        denySignatureChange(change)
+        denySignatureChange(change, flowUser: flow.user)
         if pendingFlows.contains(where: { $0.id == flow.id }) { decide(flow, action: .deny, template: nil, once: true) }
     }
 
@@ -215,10 +230,11 @@ extension AppModel {
         resolveSignatureChange(change)
     }
 
-    /// "Bağlantıları Reddet": kullanıcının seçimiyle (onaylı) öncelikli reddetme kuralı.
-    func denySignatureChange(_ change: SignatureTracker.Change) {
+    /// "Bağlantıları Reddet": kullanıcının seçimiyle (onaylı) öncelikli reddetme kuralı. `flowUser`: soru bir bağlantı
+    /// uyarısında sorulduysa akışın hesabı; panelde ya da ayarlarda (akışsız) kullanıcı kendi adına karar verir.
+    func denySignatureChange(_ change: SignatureTracker.Change, flowUser: String? = nil) {
         guard requireEditing() else { return }
-        addSignatureDenyRule(for: change, approved: true, now: Date())
+        addSignatureDenyRule(for: change, approved: true, now: Date(), ownFlow: flowUser.map { $0 == currentUserName } ?? true)
         showToast(t(.toastSignatureDenied, change.displayName), systemImage: "xmark.shield.fill")
         resolveSignatureChange(change)
     }
@@ -235,10 +251,15 @@ extension AppModel {
         postponeSignatureChange(change)
     }
 
-    private func addSignatureDenyRule(for change: SignatureTracker.Change, approved: Bool, now: Date) {
+    /// Önlem kuralı. Yönetici kimliği gerekiyorsa ve değişiklik kullanıcının kendi akışında görüldüyse kural bu kullanıcı
+    /// içindir (öteki yeni kurallar gibi daralır): kullanıcı kendi programının güncellemesine yönetici olmadan güvenebilir
+    /// ve reddi geri alabilir. Başka bir hesabın (ya da hesabı bilinmeyen) akışında görülen değişikliğin kuralı herkes
+    /// içindir; ona güvenmek yönetici kimliği ister.
+    private func addSignatureDenyRule(for change: SignatureTracker.Change, approved: Bool, now: Date, ownFlow: Bool) {
         let before = seenSummary(change.previous)
         var rule = SignatureTracker.denyRule(for: change, notes: t(.signatureRuleNote, before, signatureSummary(change.current), settings.date(change.date)), now: now)
         rule.isApproved = approved
+        if requiresAdministratorForGlobalRules, ownFlow { rule.user = currentUserName }
         guard !rules.contains(where: { $0.signature == rule.signature }) else { return }
         rules.append(rule)
         documentChanged()
@@ -275,10 +296,12 @@ extension AppModel {
         return process.signingIdentifier == nil && !process.path.isEmpty ? .unsigned : nil
     }
 
-    /// Kütüphane yüzünden geçersiz imzada sorumlu kütüphaneler (çalışan süreçten okunur; yoksa nil).
+    /// Kütüphane yüzünden geçersiz imzada sorumlu kütüphaneler (çalışan süreçten okunur; yoksa nil). Kütüphanelerin
+    /// imzası arka planda doğrulanır: sonuç gelene dek nil döner, gelince görünüm yeniden çizilir.
     func invalidatingLibraries(pid: Int32, process: ProcessIdentity) -> String? {
-        guard signatureProblem(of: process) == .libraryInvalidated else { return nil }
-        let found = LoadedLibraries.unsignedLibraries(pid: pid, executable: process.path)
+        guard signatureProblem(of: process) == .libraryInvalidated,
+              let found = SignatureLookups.shared.unsignedLibraries(pid: pid, executable: process.path)
+        else { return nil }
         return found.isEmpty ? nil : t(.problemLibraryPaths, found.joined(separator: "\n"))
     }
 
@@ -341,6 +364,8 @@ extension AppModel {
     }
 
     private func scheduleSignatureSave(delay: Int) {
+        // "Tüm verileri sil"den sonra silinen klasör yeniden oluşmasın.
+        guard !uninstallDeletedData else { return }
         // Daha kısa bir gecikme istendiyse bekleyen yazma onunla değiştirilir; aksi hâlde bekleyen yazma korunur.
         if signatureSaveTask != nil, delay >= 60 { return }
         signatureSaveTask?.cancel()
@@ -354,6 +379,7 @@ extension AppModel {
     func saveSignaturesNow() {
         signatureSaveTask?.cancel()
         signatureSaveTask = nil
+        guard !uninstallDeletedData else { return }
         do {
             try signatureStore.save(signatureTracker)
         } catch {
@@ -371,14 +397,17 @@ extension AppModel {
         let event = app.currentEvent
         let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
         let stateID: Int64?
+        let sourcePID: Int64?
         if let event, relevant.contains(event.type) {
             // CGEvent yoksa olay sınıflandırılamaz; uyarı kullanılamaz hâle gelmesin diye kabul edilir.
             guard let cgEvent = event.cgEvent else { return true }
             stateID = cgEvent.getIntegerValueField(.eventSourceStateID)
+            sourcePID = cgEvent.getIntegerValueField(.eventSourceUnixProcessID)
         } else {
             stateID = nil
+            sourcePID = nil
         }
-        guard SyntheticInput.isSynthetic(sourceStateID: stateID, voiceOverRunning: NSWorkspace.shared.isVoiceOverEnabled) else { return true }
+        guard SyntheticInput.isSynthetic(sourceStateID: stateID, sourcePID: sourcePID, voiceOverRunning: NSWorkspace.shared.isVoiceOverEnabled) else { return true }
         let pid = event?.cgEvent.map { pid_t($0.getIntegerValueField(.eventSourceUnixProcessID)) } ?? 0
         let source = pid > 0 ? (NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(pid)) : t(.unknown)
         log.warning(.filter, "Ignored simulated input in a connection alert", detail: source)
