@@ -275,7 +275,8 @@ import Testing
         // Root yalnızca kendi oluşturduğu klasöre yazar; kullanıcının klasörlerindeki hiçbir yol komuta girmez.
         let command = PacketCapture.command(filter: "host 1.2.3.4", seconds: 30, owner: 501)
         #expect(command == "D=$(/usr/bin/mktemp -d /private/var/tmp/paravan-capture.XXXXXXXXXXXX) || exit 1; "
-            + "/usr/sbin/tcpdump -i any -n -G 30 -W 1 -w $D/capture.pcap host 1.2.3.4 2>/dev/null ; "
+            + "/usr/sbin/tcpdump -i any -n -w $D/capture.pcap host 1.2.3.4 >/dev/null 2>&1 & P=$!; "
+            + "/bin/sleep 30; /bin/kill -INT $P 2>/dev/null; /bin/sleep 1; /bin/kill -KILL $P 2>/dev/null; wait $P 2>/dev/null; "
             + "/usr/sbin/chown -h 501 $D/capture.pcap ; /usr/sbin/chown -h 501 $D && /bin/echo $D")
         #expect(command?.contains("/Users/") == false && command?.contains("Downloads") == false)
         #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", seconds: 30, owner: 501) == nil)
@@ -397,7 +398,7 @@ import Testing
             let data = Self.buffer(groups: [(pid: Int32(getpid()), uid: UInt32(getuid()), local: [10, 0, 0, 2], localPort: 1, remote: [1, 1, 1, 1], remotePort: 443, state: 4, rx: rx, tx: tx, ipv6: false)])
             return KernelSocketList.Snapshot(sockets: try #require(KernelSocketList.parse(data, tcp: true)))
         }
-        var names: [Int32: String] = [:], users: [UInt32: String] = [:]
+        var names = ProcessKeyedCache<String>(), users: [UInt32: String] = [:]
         let first = try snapshot(rx: 100, tx: 50)
         let open = KernelSocketList.openSockets(first, names: &names, users: &users)
         #expect(open.count == 1 && open[0].state == "ESTABLISHED" && open[0].remotePort == 443 && !open[0].command.isEmpty && open[0].user != nil)

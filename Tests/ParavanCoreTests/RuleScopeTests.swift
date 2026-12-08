@@ -134,37 +134,62 @@ import Testing
         #expect(tree.matchingRules(for: flow(curl), in: [inheritedDeny, ownAllow]).first?.id == ownAllow.id)
     }
 
-    @Test func ancestryWalksTheTreeAndKeepsTheLastKnownChain() {
+    @Test func ancestryWalksTheTreeAndForgetsEndedProcesses() {
         final class Tree: @unchecked Sendable {
             var parents: [pid_t: pid_t] = [300: 200, 200: 100, 100: 1]
-            var starts: [pid_t: UInt64] = [300: 7, 200: 5, 100: 3]
+            /// Her süreç üst sürecinin çatallanma anındaki sürümünü taşır (100 ← 200 ← 300).
+            var instances: [pid_t: ProcessInstance] = [
+                300: ProcessInstance(uniqueID: 7, version: 30, parentVersion: 20),
+                200: ProcessInstance(uniqueID: 5, version: 20, parentVersion: 10),
+                100: ProcessInstance(uniqueID: 3, version: 10, parentVersion: 1),
+            ]
             var lookups = 0
         }
+        func ancestry(_ tree: Tree, keepsEndedChains: Bool = false) -> ProcessAncestry {
+            ProcessAncestry(
+                parentOf: { tree.parents[$0] }, instanceOf: { tree.instances[$0] },
+                identityOf: { pid in
+                    tree.lookups += 1
+                    return identity("p\(pid)", signing: "test.p\(pid)")
+                },
+                keepsEndedChains: keepsEndedChains
+            )
+        }
         let tree = Tree()
-        let ancestry = ProcessAncestry(
-            parentOf: { tree.parents[$0] }, startOf: { tree.starts[$0] },
-            identityOf: { pid in
-                tree.lookups += 1
-                return identity("p\(pid)", signing: "test.p\(pid)")
-            }
-        )
-        #expect(ancestry.ancestors(of: 300).map(\.displayName) == ["p200", "p100"])
-        #expect(ancestry.ancestors(of: 300).count == 2 && tree.lookups == 2)
-        // Süreç bitti: son bilinen zincir kalır.
-        tree.starts[300] = nil
-        #expect(ancestry.ancestors(of: 300).map(\.displayName) == ["p200", "p100"])
+        let strict = ancestry(tree)
+        #expect(strict.ancestors(of: 300).map(\.displayName) == ["p200", "p100"])
+        #expect(strict.ancestors(of: 300).count == 2 && tree.lookups == 2)
+        // Süreç bitti: pid'in kime ait olduğu kanıtlanamaz, zincir boştur.
+        tree.instances[300] = nil
+        #expect(strict.ancestors(of: 300).isEmpty)
         // Aynı pid başka bir süreçte yeniden kullanıldı: zincir baştan okunur.
-        tree.starts[300] = 99
+        tree.instances[300] = ProcessInstance(uniqueID: 99, version: 40, parentVersion: 10)
         tree.parents[300] = 100
-        #expect(ancestry.ancestors(of: 300).map(\.displayName) == ["p100"])
-        #expect(ancestry.ancestors(of: 1).isEmpty && ancestry.ancestors(of: 4242).isEmpty)
+        #expect(strict.ancestors(of: 300).map(\.displayName) == ["p100"])
+        #expect(strict.ancestors(of: 1).isEmpty && strict.ancestors(of: 4242).isEmpty)
+        // Gözlem kipi: bitmiş sürecin son bilinen zinciri kalır.
+        let observed = Tree()
+        let lenient = ancestry(observed, keepsEndedChains: true)
+        #expect(lenient.ancestors(of: 300).count == 2)
+        observed.instances[300] = nil
+        #expect(lenient.ancestors(of: 300).map(\.displayName) == ["p200", "p100"])
     }
 
     // MARK: - Genel amaçlı ağ araçları
 
-    @Test func networkToolsAreAppleToolsInSystemFolders() {
+    @Test func networkToolsAreAppleToolsByTheirSigningIdentifier() {
         #expect(NetworkTools.contains(curl))
         #expect(NetworkTools.contains(identity("python3.9", path: "/usr/bin/python3.9", signing: "com.apple.python3", apple: true)))
+        // Kopyalanan ya da adı değiştirilen araç Apple imzasını taşır: yine araçtır.
+        let copied = identity("c", path: "/private/tmp/c", signing: "com.apple.curl", apple: true)
+        #expect(NetworkTools.contains(copied) && NetworkTools.name(of: copied) == "curl")
+        // python3 sistem klasörlerinin dışından, geliştirici araçlarının paketinden çalışır.
+        let python = identity("Python", path: "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python", signing: "com.apple.python3", team: "TEAMAPPLE1", apple: true)
+        #expect(NetworkTools.name(of: python) == "python3")
+        // Tabloda olmayan tanımlayıcı: sistem klasöründeki dosya adı.
+        #expect(NetworkTools.name(of: identity("telnet", path: "/usr/bin/telnet", signing: "com.apple.remote.telnet", apple: true)) == "telnet")
+        // Aynı tanımlayıcıyı kendine yazan ad-hoc ikili Apple kodu değildir.
+        #expect(!NetworkTools.contains(identity("c", path: "/private/tmp/c", signing: "com.apple.curl", apple: false)))
         #expect(!NetworkTools.contains(identity("curl", path: "/opt/homebrew/bin/curl", signing: "curl")))
         #expect(!NetworkTools.contains(identity("curl", path: "/usr/bin/curl", signing: "com.apple.curl", apple: false)))
         #expect(!NetworkTools.contains(identity("softwareupdated", path: "/usr/libexec/softwareupdated", signing: "com.apple.softwareupdated", apple: true)))
@@ -212,7 +237,8 @@ import Testing
     // MARK: - Argümanlar
 
     @Test func argumentsAreReadFromTheKernelBuffer() {
-        func buffer(argc: Int32, _ parts: [String], padding: Int = 3) -> [UInt8] {
+        // Çekirdek yolu NUL'uyla birlikte 8 baytın katına tamamlar: 16 baytlık yoldan sonra 8 NUL.
+        func buffer(argc: Int32, _ parts: [String], padding: Int = 8) -> [UInt8] {
             var bytes = withUnsafeBytes(of: argc.littleEndian) { Array($0) }
             bytes += Array("/usr/bin/python3".utf8) + [UInt8](repeating: 0, count: padding)
             for part in parts { bytes += Array(part.utf8) + [0] }

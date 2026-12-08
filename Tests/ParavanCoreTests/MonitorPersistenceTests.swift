@@ -43,10 +43,11 @@ private func temporaryFolder() -> URL {
         #expect(change.lostSignature)
     }
 
-    @Test func signingAPreviouslyUnsignedProgramIsNotAChange() {
+    @Test func signingAPreviouslyUnsignedProgramIsAChange() {
         var tracker = SignatureTracker()
         tracker.observe(identity("Tool", path: "/usr/local/bin/tool"))
-        #expect(tracker.observe(identity("Tool", path: "/usr/local/bin/tool", signing: "test.tool", team: "TEAM")) == nil)
+        // İmzasız programın yerine konan imzalı dosya başka bir programdır: kazanılan imza da bildirilir.
+        #expect(tracker.observe(identity("Tool", path: "/usr/local/bin/tool", signing: "test.tool", team: "TEAM")) != nil)
     }
 
     @Test func denyRuleTargetsTheNewIdentityAndIsUnapproved() throws {

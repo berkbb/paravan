@@ -6,7 +6,7 @@ import Testing
 @Suite struct PacketFilterTests {
     let resolver: (String) -> [String] = { name in
         switch name {
-        case "ads.example": ["203.0.113.10", "2001:db8::10", "203.0.113.10", "fe80::1%en0"]
+        case "ads.example": ["203.0.113.10", "2001:db8::10", "203.0.113.10", "2001:db8::20%en0", "fe80::1%en0", "127.0.0.1"]
         default: []
         }
     }
@@ -34,8 +34,10 @@ import Testing
         let plan = PacketFilter.plan(for: [rule, missing], activeProfile: nil, resolve: resolver)
         #expect(plan.addressCount == 3)
         #expect(plan.unresolvedNames == ["nothing.example"])
-        #expect(plan.ruleText.contains("block drop out quick proto tcp from any to { 2001:db8::10, 203.0.113.10, fe80::1 } port 443"))
-        #expect(plan.ruleText.contains("block drop in quick proto tcp from { 2001:db8::10, 203.0.113.10, fe80::1 } port 443 to any"))
+        // Bağlantı-yerel ve geri döngü yanıtları (fe80::1, 127.0.0.1) pf metnine girmez.
+        #expect(plan.ruleText.contains("block drop out quick proto tcp from any to { 2001:db8::10, 2001:db8::20, 203.0.113.10 } port 443"))
+        #expect(plan.ruleText.contains("block drop in quick proto tcp from { 2001:db8::10, 2001:db8::20, 203.0.113.10 } port 443 to any"))
+        #expect(!plan.ruleText.contains("fe80") && !plan.ruleText.contains("127.0.0.1"))
     }
 
     /// Kural dosyasından gelen adres metni pf metnine hiçbir zaman olduğu gibi girmez: satır sonu, boşluk ya da NUL ile

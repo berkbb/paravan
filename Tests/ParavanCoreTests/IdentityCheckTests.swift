@@ -41,7 +41,8 @@ import Testing
         #expect(adHocIdentity.hasSignatureIssue == false && adHocIdentity.codeHash == "0011")
         let team = CodeSignature.Info(path: "/z", identifier: "z", teamIdentifier: "TEAM", isApplePlatform: false, isValid: true, codeHash: "2233")
         #expect(CodeSignature.identity(from: team, fallbackPath: "/z").codeHash == nil)
-        #expect(CodeSignature.identity(from: nil, fallbackPath: "/gone").hasSignatureIssue == nil)
+        // İmza bilgisi okunamayan süreç doğrulanamamıştır: sorunlu sayılır.
+        #expect(CodeSignature.identity(from: nil, fallbackPath: "/gone").hasSignatureIssue == true)
     }
 
     @Test func rebuiltAdHocProgramIsAChangeButTeamSignedUpdatesAreNot() throws {
