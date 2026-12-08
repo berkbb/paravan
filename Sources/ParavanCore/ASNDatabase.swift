@@ -62,7 +62,8 @@ public struct ASNDatabase: Sendable {
         var offset = Self.headerSize + ipv4Count * Self.ipv4EntrySize + ipv6Count * Self.ipv6EntrySize
         guard data.count >= offset else { throw CityDatabase.LoadError.truncated }
         var organizations: [Organization] = []
-        organizations.reserveCapacity(Int(count))
+        // Sayı dosyadan gelir: ayırma, kalan baytların alabileceği kayıt sayısıyla sınırlıdır (bir kayıt en az 6 bayt).
+        organizations.reserveCapacity(min(Int(count), (data.count - offset) / 6))
         for _ in 0..<Int(count) {
             guard data.count >= offset + 6 else { throw CityDatabase.LoadError.truncated }
             let number: UInt32 = data.load(at: offset)
@@ -121,6 +122,9 @@ public struct ASNDatabaseBuilder: Sendable {
     var organizations: [ASNDatabase.Organization] = []
     var index: [UInt32: UInt32] = [:]
     public private(set) var skippedLines = 0
+    /// Aralık ve kurum sayısı sınırları (gerçek dosya: birkaç yüz bin aralık, ~80 bin kurum); aşan satırlar atlanır.
+    static let entryLimit = 16_000_000
+    static let organizationLimit = 1_000_000
 
     public init() {}
 
@@ -148,6 +152,10 @@ public struct ASNDatabaseBuilder: Sendable {
         if let existing = index[number] {
             org = existing
         } else {
+            guard organizations.count < Self.organizationLimit else {
+                skippedLines += 1
+                return
+            }
             org = UInt32(organizations.count)
             let name = String(decoding: fields[3], as: UTF8.self)
             organizations.append(ASNDatabase.Organization(number: number, name: String(name.prefix(200))))
@@ -156,12 +164,16 @@ public struct ASNDatabaseBuilder: Sendable {
         if let start = CityDatabaseBuilder.parseIPv4(fields[0]), let end = CityDatabaseBuilder.parseIPv4(fields[1]), start <= end {
             if let last = ipv4.last, last.org == org, last.end &+ 1 == start, last.end < UInt32.max {
                 ipv4[ipv4.count - 1].end = end
+            } else if ipv4.count >= Self.entryLimit {
+                skippedLines += 1
             } else {
                 ipv4.append(Entry4(start: start, end: end, org: org))
             }
         } else if let start = CityDatabaseBuilder.parseIPv6High(fields[0]), let end = CityDatabaseBuilder.parseIPv6High(fields[1]), start <= end {
             if let last = ipv6.last, last.org == org, last.end &+ 1 == start, last.end < UInt64.max {
                 ipv6[ipv6.count - 1].end = end
+            } else if ipv6.count >= Self.entryLimit {
+                skippedLines += 1
             } else {
                 ipv6.append(Entry6(start: start, end: end, org: org))
             }

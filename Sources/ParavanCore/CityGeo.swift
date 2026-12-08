@@ -91,12 +91,13 @@ public struct CityDatabase: Sendable {
         // Yer kayıtları değişken uzunluktadır (enlem, boylam, ülke, uzunluk + bölge, uzunluk + şehir); yalnızca
         // başlangıç konumları çıkarılır. Tek geçiş, dizgi çözülmez.
         var offsets: [UInt32] = []
-        offsets.reserveCapacity(Int(placeCount))
+        // Sayı dosyadan gelir: ayırma, kalan baytların alabileceği kayıt sayısıyla sınırlıdır (bir kayıt en az 12 bayt).
+        offsets.reserveCapacity(min(Int(placeCount), (data.count - tableEnd) / 12))
         let scanned = data.withUnsafeBytes { raw -> Int? in
             var offset = tableEnd
             for _ in 0..<Int(placeCount) {
-                guard raw.count >= offset + 11 else { return nil }
-                offsets.append(UInt32(offset))
+                guard raw.count >= offset + 11, let position = UInt32(exactly: offset) else { return nil }
+                offsets.append(position)
                 let regionLength = Int(raw[offset + 10])
                 offset += 11 + regionLength
                 guard raw.count >= offset + 1 else { return nil }
@@ -241,6 +242,10 @@ public struct CityDatabaseBuilder: Sendable {
     var places: [CityDatabase.Place] = []
     var placeIndex: [String: UInt32] = [:]
     public private(set) var skippedLines = 0
+    /// Aralık ve yer sayısı sınırları (gerçek dosya: aile başına ~3,5 milyon aralık, ~300 bin yer). Sınırı aşan satırlar
+    /// atlanır; bozuk ya da kötü niyetli bir kaynak belleği tüketemez.
+    static let entryLimit = 16_000_000
+    static let placeLimit = 2_000_000
 
     public init() {
         ipv4.reserveCapacity(3_500_000)
@@ -285,13 +290,18 @@ public struct CityDatabaseBuilder: Sendable {
             skippedLines += 1
             return
         }
-        let region = String(decoding: fields[4], as: UTF8.self)
-        let city = String(decoding: fields[5], as: UTF8.self)
+        // Adlar dosyada en çok 255 bayt tutar; burada da kısaltılır ki yer tablosunun anahtarları sınırlı kalsın.
+        let region = String(decoding: fields[4].prefix(255), as: UTF8.self)
+        let city = String(decoding: fields[5].prefix(255), as: UTF8.self)
         let place = CityDatabase.Place(country: country, region: region, city: city, latitude: latitude, longitude: longitude)
         let placeID: UInt32
         if let existing = placeIndex[place.key] {
             placeID = existing
         } else {
+            guard places.count < Self.placeLimit else {
+                skippedLines += 1
+                return
+            }
             placeID = UInt32(places.count)
             places.append(place)
             placeIndex[place.key] = placeID
@@ -303,6 +313,8 @@ public struct CityDatabaseBuilder: Sendable {
             }
             if let last = ipv4.last, last.place == placeID, last.end &+ 1 == start, last.end < UInt32.max {
                 ipv4[ipv4.count - 1].end = end
+            } else if ipv4.count >= Self.entryLimit {
+                skippedLines += 1
             } else {
                 ipv4.append(Entry4(start: start, end: end, place: placeID))
             }
@@ -313,6 +325,8 @@ public struct CityDatabaseBuilder: Sendable {
             }
             if let last = ipv6.last, last.place == placeID, last.end &+ 1 == start, last.end < UInt64.max {
                 ipv6[ipv6.count - 1].end = end
+            } else if ipv6.count >= Self.entryLimit {
+                skippedLines += 1
             } else {
                 ipv6.append(Entry6(start: start, end: end, place: placeID))
             }
@@ -434,7 +448,13 @@ public struct CityDatabaseBuilder: Sendable {
 public final class GzipStreamReader {
     public enum ReaderError: Error, Equatable, Sendable {
         case notGzip, corrupt
+        /// Açılan veri `outputLimit` sınırını aştı (sıkıştırma bombası).
+        case tooLarge
     }
+
+    /// Açılan toplam bayt sınırı. Küçük bir gzip dosyası gigabaytlarca veriye açılabilir; gerçek dosyalar 1–2 GB'ı geçmez.
+    public var outputLimit = 8 << 30
+    private var producedTotal = 0
 
     private let stream: UnsafeMutablePointer<compression_stream>
     private let outputCapacity = 1 << 20
@@ -500,6 +520,8 @@ public final class GzipStreamReader {
             stream.pointee.dst_size = outputCapacity
             let status = compression_stream_process(stream, flags)
             produced = outputCapacity - stream.pointee.dst_size
+            producedTotal += produced
+            guard producedTotal <= outputLimit else { throw ReaderError.tooLarge }
             if produced > 0 { try handler(UnsafeBufferPointer(start: output, count: produced)) }
             switch status {
             case COMPRESSION_STATUS_END:
@@ -550,34 +572,62 @@ public final class GzipStreamReader {
 /// Satır tabanlı tüketici: açılan parçalardan tam satırları çıkarır; yarım satır bir sonraki parçaya devreder.
 public struct LineSplitter: Sendable {
     private var remainder: [UInt8] = []
+    /// En uzun satır. Daha uzunu (satır sonu hiç gelmeyen bir akış bekleyen satırı sınırsız büyütürdü) atlanır:
+    /// sonraki satır sonuna dek gelen baytlar tutulmaz.
+    public static let maxLineLength = 1 << 16
+    private var skipping = false
+    public private(set) var oversizedLines = 0
 
     public init() {}
 
     public mutating func consume(_ chunk: UnsafeBufferPointer<UInt8>, line: (UnsafeBufferPointer<UInt8>) -> Void) {
         var start = 0
         var index = 0
-        if !remainder.isEmpty {
-            // Önceki yarım satırı tamamla.
+        if skipping || !remainder.isEmpty {
+            // Önceki yarım satırı tamamla (ya da atlanan aşırı uzun satırın sonunu bul).
             while index < chunk.count, chunk[index] != 0x0A { index += 1 }
-            remainder.append(contentsOf: UnsafeBufferPointer(rebasing: chunk[0..<index]))
+            if !skipping {
+                if remainder.count + index > Self.maxLineLength {
+                    skipping = true
+                    oversizedLines += 1
+                    remainder.removeAll()
+                } else {
+                    remainder.append(contentsOf: UnsafeBufferPointer(rebasing: chunk[0..<index]))
+                }
+            }
             if index == chunk.count { return }
-            remainder.withUnsafeBufferPointer { line($0) }
+            if skipping {
+                skipping = false
+            } else {
+                remainder.withUnsafeBufferPointer { line($0) }
+            }
             remainder.removeAll(keepingCapacity: true)
             index += 1
             start = index
         }
         while index < chunk.count {
             if chunk[index] == 0x0A {
-                line(UnsafeBufferPointer(rebasing: chunk[start..<index]))
+                if index - start <= Self.maxLineLength {
+                    line(UnsafeBufferPointer(rebasing: chunk[start..<index]))
+                } else {
+                    oversizedLines += 1
+                }
                 start = index + 1
             }
             index += 1
         }
-        if start < chunk.count { remainder.append(contentsOf: UnsafeBufferPointer(rebasing: chunk[start..<chunk.count])) }
+        guard start < chunk.count else { return }
+        if chunk.count - start > Self.maxLineLength {
+            skipping = true
+            oversizedLines += 1
+        } else {
+            remainder.append(contentsOf: UnsafeBufferPointer(rebasing: chunk[start..<chunk.count]))
+        }
     }
 
     /// Akış bitince kalan son satır.
     public mutating func finish(line: (UnsafeBufferPointer<UInt8>) -> Void) {
+        skipping = false
         guard !remainder.isEmpty else { return }
         remainder.withUnsafeBufferPointer { line($0) }
         remainder.removeAll()

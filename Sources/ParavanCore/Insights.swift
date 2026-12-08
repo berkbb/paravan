@@ -96,19 +96,31 @@ public enum Insights {
         let formatter = ISO8601DateFormatter()
         var lines = ["started,ended,process,path,pid,direction,protocol,host,address,port,country,sent_bytes,received_bytes,outcome"]
         for record in records {
+            // Sayı sütunları (pid, kapı, baytlar) olduğu gibi yazılır; metin sütunları `escape` ile etkisizleştirilir.
             let fields: [String] = [
-                formatter.string(from: record.startedAt), record.endedAt.map(formatter.string(from:)) ?? "", record.process.displayName,
-                record.process.path, String(record.pid), record.direction.rawValue, record.ipProtocol.shortName, record.remoteHost ?? "",
-                record.remoteAddress, record.remotePort.map(String.init) ?? "", countryOf?(record) ?? "", String(record.bytesOut),
-                String(record.bytesIn), record.outcome.rawValue,
+                escape(formatter.string(from: record.startedAt)), escape(record.endedAt.map(formatter.string(from:)) ?? ""),
+                escape(record.process.displayName), escape(record.process.path), String(record.pid), escape(record.direction.rawValue),
+                escape(record.ipProtocol.shortName), escape(record.remoteHost ?? ""), escape(record.remoteAddress),
+                record.remotePort.map(String.init) ?? "", escape(countryOf?(record) ?? ""), String(record.bytesOut), String(record.bytesIn),
+                escape(record.outcome.rawValue),
             ]
-            lines.append(fields.map(escape).joined(separator: ","))
+            lines.append(fields.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Metin alanını CSV'ye hazırlar. Süreç ve ana makine adları dışarıdan gelir:
+    /// - Satır sonu (tek `Character` sayılan CRLF dahil), virgül ya da tırnak içeren alan tırnağa alınır.
+    /// - `=`, `+`, `-`, `@`, sekme ya da satır başı ile başlayan alan hesap tablosunda formül sayılır; başına kesme imi
+    ///   konur ve tırnağa alınır, böylece metin olarak kalır.
     static func escape(_ field: String) -> String {
-        guard field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return field }
-        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        var text = field
+        var quoted = text.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline })
+        if let first = text.unicodeScalars.first, ["=", "+", "-", "@", "\t", "\r"].contains(first) {
+            text = "'" + text
+            quoted = true
+        }
+        guard quoted else { return text }
+        return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

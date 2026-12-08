@@ -17,7 +17,7 @@ public enum ProcessTree {
     /// Üst süreç: pid, yol ve görünen ad.
     public static func parent(of pid: pid_t) -> (pid: pid_t, path: String, name: String)? {
         guard let parent = parentPID(of: pid), let path = CodeSignature.executablePath(pid: parent) else { return nil }
-        let name = CodeSignature.enclosingBundle(ofExecutable: path)?.name ?? URL(fileURLWithPath: path).lastPathComponent
+        let name = CodeSignature.enclosingBundle(ofExecutable: path)?.name ?? CodeSignature.displayName(nil, fallback: URL(fileURLWithPath: path).lastPathComponent)
         return (parent, path, name)
     }
 }
@@ -39,16 +39,38 @@ public enum PacketCapture {
         return port.map { host + " and port " + String($0) } ?? host
     }
 
+    /// En uzun yakalama süresi (saniye); yönetici komutunun 180 saniyelik zaman aşımının altında kalır.
+    public static let maxSeconds = 120
+
     /// `seconds` saniye yakalayıp çıkan komut. Dosya root'un yeni oluşturduğu klasöre yazılır; dosya ve klasör
     /// (`chown -h`: simgesel bağ izlenmez) kullanıcıya devredilir ve klasörün yolu yazdırılır.
+    ///
+    /// Süreyi kabuk sınırlar: `tcpdump` arka planda başlar, süre dolunca durdurulur (SIGINT dosyayı kapatır; bir saniye
+    /// sonra hâlâ duruyorsa SIGKILL) ve beklenir. `tcpdump`un kendi süre seçeneği (`-G`) yalnızca paket geldiğinde
+    /// değerlendirilir; hiç paket gelmeyen bir yakalama root olarak sonsuza dek açık kalırdı. Çocuk süreç `wait` ile
+    /// toplanana dek kimliği yeniden kullanılamaz, bu yüzden sinyal başka bir sürece gidemez.
     public static func command(filter: String, seconds: Int, owner: uid_t) -> String? {
         guard filter.allSatisfy({ $0.isLetter || $0.isNumber || " .:".contains($0) }) else {
             return nil
         }
         let chown = "/usr/sbin/chown -h " + String(owner) + " "
+        let duration = String(min(maxSeconds, max(1, seconds)))
         return "D=$(/usr/bin/mktemp -d " + folderPrefix + "XXXXXXXXXXXX) || exit 1; "
-            + tcpdump + " -i any -n -G " + String(max(1, seconds)) + " -W 1 -w $D/" + fileName + " " + filter + " 2>/dev/null ; "
+            + tcpdump + " -i any -n -w $D/" + fileName + " " + filter + " >/dev/null 2>&1 & P=$!; "
+            + "/bin/sleep " + duration + "; /bin/kill -INT $P 2>/dev/null; /bin/sleep 1; /bin/kill -KILL $P 2>/dev/null; wait $P 2>/dev/null; "
             + chown + "$D/" + fileName + " ; " + chown + "$D && /bin/echo $D"
+    }
+
+    /// Önceki yakalamalardan kalmış klasörler (ör. yakalama sürerken uygulama kapandıysa): ön eki ve adı beklenen
+    /// biçimde olan, simgesel bağ olmayan klasörler. Çağıran yalnızca kendi kullanıcısına ait olanları silebilir.
+    public static func leftoverFolders() -> [URL] {
+        let parent = URL(fileURLWithPath: folderPrefix).deletingLastPathComponent()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        return names.compactMap { name in
+            guard let folder = capturedFolder(output: parent.appendingPathComponent(name).path) else { return nil }
+            let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            return values?.isDirectory == true && values?.isSymbolicLink != true ? folder : nil
+        }
     }
 
     /// Komutun yazdırdığı klasör yolu; yalnızca beklenen ön ek ve `mktemp`in eklediği harf ve rakamlar kabul edilir.

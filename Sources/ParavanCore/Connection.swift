@@ -76,23 +76,49 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
         localPort = try container.decodeIfPresent(UInt16.self, forKey: .localPort)
         startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt) ?? Date()
         endedAt = try container.decodeIfPresent(Date.self, forKey: .endedAt)
-        bytesIn = try container.decodeIfPresent(Int64.self, forKey: .bytesIn) ?? 0
-        bytesOut = try container.decodeIfPresent(Int64.self, forKey: .bytesOut) ?? 0
+        // Saklanan sayaçlar okunurken sınırlanır: bozuk bir değer sonraki toplamları taşırmasın.
+        bytesIn = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .bytesIn) ?? 0)
+        bytesOut = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .bytesOut) ?? 0)
         outcome = try container.decodeIfPresent(Outcome.self, forKey: .outcome) ?? .allowed
         ruleID = try container.decodeIfPresent(UUID.self, forKey: .ruleID)
         decidedByRule = try container.decodeIfPresent(Bool.self, forKey: .decidedByRule) ?? (ruleID != nil)
         shadowOutcome = try container.decodeIfPresent(Outcome.self, forKey: .shadowOutcome)
         via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
         user = try container.decodeIfPresent(String.self, forKey: .user)
-        packetsIn = try container.decodeIfPresent(Int64.self, forKey: .packetsIn) ?? 0
-        packetsOut = try container.decodeIfPresent(Int64.self, forKey: .packetsOut) ?? 0
+        packetsIn = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .packetsIn) ?? 0)
+        packetsOut = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .packetsOut) ?? 0)
     }
 
     public var isOpen: Bool { endedAt == nil && outcome == .allowed }
     public var remoteDisplay: String { remoteHost ?? remoteAddress }
     /// Alan adı özetleri için kayıtlı alan ("cdn.apple.com" → "apple.com"); ad yoksa adres.
     public var domain: String { remoteHost.map(DomainName.registrableDomain) ?? remoteAddress }
-    public var totalBytes: Int64 { bytesIn + bytesOut }
+    public var totalBytes: Int64 { Counter.sum(bytesIn, bytesOut) }
+}
+
+/// Bayt ve paket sayaçlarının aritmetiği. Sayaçlar dışarıdan gelir (sistem araçlarının çıktısı, akış kayıtları, eski
+/// geçmiş dosyaları): toplam taşarsa tuzağa düşmek yerine sınırda kalır, fark hiçbir zaman eksi olmaz.
+public enum Counter {
+    /// Tek bir örnekte akla yatkın en büyük fark (1 TB); üstü bozuk ya da uydurma sayaç sayılır.
+    public static let sampleLimit: Int64 = 1 << 40
+
+    /// Saklanan tek bir sayacın en büyük değeri (16 TB): yüz binlerce kaydın toplamı bile Int64'e sığar.
+    public static let storedLimit: Int64 = 1 << 44
+
+    /// Dosyadan okunan sayaç: eksi değer 0, aşırı değer `storedLimit` olur.
+    public static func stored(_ value: Int64) -> Int64 { min(max(0, value), storedLimit) }
+
+    public static func sum(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+        let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? (rhs < 0 ? .min : .max) : sum
+    }
+
+    /// `current - previous`; sayaç gerilediyse, taştıysa ya da fark `sampleLimit`i aşıyorsa 0.
+    public static func delta(_ current: Int64, since previous: Int64) -> Int64 {
+        let (difference, overflow) = current.subtractingReportingOverflow(previous)
+        guard !overflow, difference > 0, difference <= sampleLimit else { return 0 }
+        return difference
+    }
 }
 
 /// Bir saniyelik toplam trafik örneği (grafik ve menü çubuğu hızları).
@@ -153,10 +179,10 @@ public struct TrafficHistory: Sendable, Equatable {
     public mutating func accumulate(_ sample: TrafficSample, bucket: TimeInterval) {
         let start = Date(timeIntervalSince1970: (sample.date.timeIntervalSince1970 / bucket).rounded(.down) * bucket)
         if let last = samples.last, last.date == start {
-            samples[samples.count - 1].bytesIn += sample.bytesIn
-            samples[samples.count - 1].bytesOut += sample.bytesOut
-            samples[samples.count - 1].packetsIn += sample.packetsIn
-            samples[samples.count - 1].packetsOut += sample.packetsOut
+            samples[samples.count - 1].bytesIn = Counter.sum(last.bytesIn, sample.bytesIn)
+            samples[samples.count - 1].bytesOut = Counter.sum(last.bytesOut, sample.bytesOut)
+            samples[samples.count - 1].packetsIn = Counter.sum(last.packetsIn, sample.packetsIn)
+            samples[samples.count - 1].packetsOut = Counter.sum(last.packetsOut, sample.packetsOut)
         } else {
             append(TrafficSample(date: start, bytesIn: sample.bytesIn, bytesOut: sample.bytesOut, packetsIn: sample.packetsIn, packetsOut: sample.packetsOut))
         }
@@ -168,7 +194,7 @@ public struct TrafficHistory: Sendable, Equatable {
         let recent = samples.filter { $0.date > cutoff }
         guard !recent.isEmpty else { return (0, 0) }
         let span = Double(max(1, seconds))
-        return (Double(recent.reduce(0) { $0 + $1.bytesIn }) / span, Double(recent.reduce(0) { $0 + $1.bytesOut }) / span)
+        return (recent.reduce(0.0) { $0 + Double($1.bytesIn) } / span, recent.reduce(0.0) { $0 + Double($1.bytesOut) } / span)
     }
 
     /// Son `seconds` saniyedeki ortalama paket hızı (paket/sn); paket bilgisi yoksa 0.
@@ -176,7 +202,7 @@ public struct TrafficHistory: Sendable, Equatable {
         let cutoff = now.addingTimeInterval(-Double(seconds))
         let recent = samples.filter { $0.date > cutoff }
         let span = Double(max(1, seconds))
-        return (Double(recent.reduce(0) { $0 + $1.packetsIn }) / span, Double(recent.reduce(0) { $0 + $1.packetsOut }) / span)
+        return (recent.reduce(0.0) { $0 + Double($1.packetsIn) } / span, recent.reduce(0.0) { $0 + Double($1.packetsOut) } / span)
     }
 
     /// Grafiğin çubukları: son `window` saniye, `buckets` kovaya bölünmüş toplamlar (eski → yeni).
@@ -190,10 +216,10 @@ public struct TrafficHistory: Sendable, Equatable {
             // Pencerenin dışındaki örnekler (öncesi ya da geçmiş bir sayfada sonrası) sayılmaz.
             guard offset >= 0, offset <= window else { continue }
             let index = min(buckets - 1, Int(offset / bucketLength))
-            result[index].bytesIn += sample.bytesIn
-            result[index].bytesOut += sample.bytesOut
-            result[index].packetsIn += sample.packetsIn
-            result[index].packetsOut += sample.packetsOut
+            result[index].bytesIn = Counter.sum(result[index].bytesIn, sample.bytesIn)
+            result[index].bytesOut = Counter.sum(result[index].bytesOut, sample.bytesOut)
+            result[index].packetsIn = Counter.sum(result[index].packetsIn, sample.packetsIn)
+            result[index].packetsOut = Counter.sum(result[index].packetsOut, sample.packetsOut)
         }
         return result
     }
@@ -276,8 +302,8 @@ public struct TrafficSummary: Equatable, Sendable {
         var denied = 0, unconfirmed = 0, incoming = 0, shadowDenied = 0
         for record in visible {
             if record.shadowOutcome == .denied { shadowDenied += 1 }
-            bytesIn += record.bytesIn
-            bytesOut += record.bytesOut
+            bytesIn = Counter.sum(bytesIn, record.bytesIn)
+            bytesOut = Counter.sum(bytesOut, record.bytesOut)
             if record.outcome == .denied { denied += 1 }
             if record.outcome == .allowed && !record.decidedByRule { unconfirmed += 1 }
             if record.direction == .incoming { incoming += 1 }
@@ -293,7 +319,7 @@ public struct TrafficSummary: Equatable, Sendable {
         unconfirmedCount = unconfirmed
         incomingCount = incoming
         shadowDeniedCount = shadowDenied
-        let order: (Entry, Entry) -> Bool = { ($0.bytesIn + $0.bytesOut, $0.connectionCount) > ($1.bytesIn + $1.bytesOut, $1.connectionCount) }
+        let order: (Entry, Entry) -> Bool = { (Counter.sum($0.bytesIn, $0.bytesOut), $0.connectionCount) > (Counter.sum($1.bytesIn, $1.bytesOut), $1.connectionCount) }
         topProcesses = Array(byProcess.values.sorted(by: order).prefix(limit))
         topDomains = Array(byDomain.values.sorted(by: order).prefix(limit))
         topCountries = Array(byCountry.values.sorted(by: order).prefix(limit))
@@ -302,8 +328,8 @@ public struct TrafficSummary: Equatable, Sendable {
     private static func accumulate(_ table: inout [String: Entry], key: String, title: String, _ record: ConnectionRecord) {
         let current = table[key]
         table[key] = Entry(
-            key: key, title: title, bytesIn: (current?.bytesIn ?? 0) + record.bytesIn,
-            bytesOut: (current?.bytesOut ?? 0) + record.bytesOut, connectionCount: (current?.connectionCount ?? 0) + 1
+            key: key, title: title, bytesIn: Counter.sum(current?.bytesIn ?? 0, record.bytesIn),
+            bytesOut: Counter.sum(current?.bytesOut ?? 0, record.bytesOut), connectionCount: (current?.connectionCount ?? 0) + 1
         )
     }
 }

@@ -51,6 +51,15 @@ public struct FlowExportDecoder: Sendable {
 
     private(set) var templates: [TemplateKey: [Field]] = [:]
     public static let templateLimit = 1_024
+    /// Bir şablondaki en çok alan. Gerçek şablonlar onlarca alan taşır; binlerce alanlı şablon tek veri iletisinin
+    /// çözülmesini saniyelerce sürdürürdü.
+    public static let fieldLimit = 256
+    /// Bir dışa aktarıcının saklanan en çok şablonu; aşan dışa aktarıcının kendi şablonları boşaltılır.
+    public static let templatesPerExporterLimit = 64
+    /// Dışa aktarıcı başına şablon sayısı ve son şablon sırası (en uzun süredir şablon göndermeyen ilk boşaltılır).
+    private var exporterCounts: [String: Int] = [:]
+    private var exporterSequence: [String: UInt64] = [:]
+    private var sequence: UInt64 = 0
 
     public init() {}
 
@@ -136,10 +145,13 @@ public struct FlowExportDecoder: Sendable {
             guard let id = reader.u16(), let count = reader.u16() else { return }
             let key = TemplateKey(exporter: exporter, domain: domain, id: id)
             if count == 0 { // geri çekme
-                templates.removeValue(forKey: key)
+                remove(key)
                 continue
             }
+            // Aşırı alanlı şablon okunmaz; kümenin kalanı da bırakılır (çağıran küme sonuna atlar).
+            guard Int(count) <= Self.fieldLimit else { return }
             var fields: [Field] = []
+            var valid = true
             for _ in 0..<count {
                 guard let rawID = reader.u16(), let length = reader.u16() else { return }
                 var field = Field(id: rawID, length: length, enterprise: nil)
@@ -148,12 +160,51 @@ public struct FlowExportDecoder: Sendable {
                     field.id = rawID & 0x7FFF
                     field.enterprise = number
                 }
+                // Sıfır uzunluklu sabit alan yer kaplamaz: binlerce kaydın her birinde boşuna dönülürdü.
+                if length == 0 { valid = false }
                 fields.append(field)
             }
             guard reader.offset <= end, id >= 256 else { return }
-            if templates[key] == nil, templates.count >= Self.templateLimit { templates.removeAll() }
-            templates[key] = fields
+            guard valid else {
+                remove(key)
+                continue
+            }
+            store(fields, for: key)
         }
+    }
+
+    private mutating func remove(_ key: TemplateKey) {
+        guard templates.removeValue(forKey: key) != nil else { return }
+        exporterCounts[key.exporter, default: 1] -= 1
+        if exporterCounts[key.exporter, default: 0] <= 0 { forget(key.exporter) }
+    }
+
+    private mutating func forget(_ exporter: String) {
+        templates = templates.filter { $0.key.exporter != exporter }
+        exporterCounts.removeValue(forKey: exporter)
+        exporterSequence.removeValue(forKey: exporter)
+    }
+
+    /// Şablonu saklar. Sınırlar dışa aktarıcı başınadır: çok şablon gönderen yalnızca kendi şablonlarını yitirir; toplam
+    /// sınır dolunca en uzun süredir şablon göndermeyen başka bir dışa aktarıcı boşaltılır (herkesinki değil).
+    private mutating func store(_ fields: [Field], for key: TemplateKey) {
+        if templates[key] == nil {
+            if exporterCounts[key.exporter, default: 0] >= Self.templatesPerExporterLimit { forget(key.exporter) }
+            while templates.count >= Self.templateLimit {
+                let before = templates.count
+                let oldest = exporterSequence.filter { $0.key != key.exporter }.min { $0.value < $1.value }?.key
+                forget(oldest ?? key.exporter)
+                if templates.count == before { // tutarsız durum: baştan başla
+                    templates.removeAll()
+                    exporterCounts.removeAll()
+                    exporterSequence.removeAll()
+                }
+            }
+            exporterCounts[key.exporter, default: 0] += 1
+        }
+        sequence &+= 1
+        exporterSequence[key.exporter] = sequence
+        templates[key] = fields
     }
 
     enum FlowTimeBase {
@@ -169,7 +220,8 @@ public struct FlowExportDecoder: Sendable {
 
     private func readData(_ reader: inout ByteReader, until end: Int, fields: [Field], exporter: String, base: FlowTimeBase) -> [ExportedFlow] {
         let minimum = fields.reduce(0) { $0 + ($1.length == 0xFFFF ? 1 : Int($1.length)) }
-        guard minimum > 0 else { return [] }
+        // Her alan en az bir bayt tutmalı (şablon okunurken de denetlenir): kayıt başına iş, kaydın boyuyla sınırlı kalır.
+        guard minimum >= fields.count, !fields.isEmpty, fields.count <= Self.fieldLimit else { return [] }
         var flows: [ExportedFlow] = []
         while reader.offset + minimum <= end {
             var source: String?, destination: String?, sourcePort: UInt16?, destinationPort: UInt16?

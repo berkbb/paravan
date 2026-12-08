@@ -142,20 +142,37 @@ public struct MMDBReader: Sendable {
         return try decoder.decode(at: dataStart + offset)
     }
 
+    /// Dosya açılırken birkaç örnek adres çözülür: kayıtları bozuk (ya da çözme bütçesini aşacak biçimde hazırlanmış)
+    /// bir veritabanı içe aktarılırken reddedilir, her arama sessizce boş dönmez.
+    static let sampleAddresses = ["1.1.1.1", "8.8.8.8", "93.184.216.34", "203.0.113.1", "2001:4860:4860::8888", "2606:4700:4700::1111"]
+
+    func validateSamples() throws {
+        for address in Self.sampleAddresses { _ = try lookup(address) }
+    }
+
     /// Veri bölümü çözücüsü. `base`: işaretçilerin göreli olduğu başlangıç.
     struct Decoder {
         let data: Data
         let base: Int
         let limit: Int
         var depth = 0
+        /// Tek bir çözme işinin bütçesi: işaretçiler aynı veriyi defalarca gösterebildiğinden (iç içe diziler her düzeyde
+        /// katlanır) derinlik sınırı toplam işi sınırlamaz. Gerçek kayıtlar birkaç yüz değer ve birkaç KB tutar.
+        var remainingValues = Decoder.valueBudget
+        var remainingBytes = Decoder.byteBudget
+
+        static let valueBudget = 20_000
+        static let byteBudget = 1 << 20
 
         func byte(_ offset: Int) throws -> UInt8 {
             guard offset >= 0, offset < limit else { throw Failure.corrupt }
             return data[data.startIndex + offset]
         }
 
-        func bytes(_ offset: Int, _ count: Int) throws -> [UInt8] {
-            guard offset >= 0, count >= 0, offset + count <= limit else { throw Failure.corrupt }
+        mutating func bytes(_ offset: Int, _ count: Int) throws -> [UInt8] {
+            guard offset >= 0, count >= 0, count <= limit, offset <= limit - count else { throw Failure.corrupt }
+            remainingBytes -= count
+            guard remainingBytes >= 0 else { throw Failure.corrupt }
             return [UInt8](data[(data.startIndex + offset)..<(data.startIndex + offset + count)])
         }
 
@@ -168,6 +185,8 @@ public struct MMDBReader: Sendable {
             depth += 1
             defer { depth -= 1 }
             guard depth < 64 else { throw Failure.corrupt }
+            remainingValues -= 1
+            guard remainingValues >= 0 else { throw Failure.corrupt }
             let control = try byte(cursor)
             cursor += 1
             var type = Int(control >> 5)
@@ -257,6 +276,7 @@ public struct CustomGeoDatabase: Sendable {
     public init(contentsOf url: URL) throws {
         reader = try MMDBReader(contentsOf: url)
         fileName = url.lastPathComponent
+        try reader.validateSamples()
     }
 
     public init(reader: MMDBReader, fileName: String) {

@@ -39,8 +39,11 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         samples = try container.decodeIfPresent([TrafficSample].self, forKey: .samples) ?? []
         minuteSamples = try container.decodeIfPresent([TrafficSample].self, forKey: .minuteSamples) ?? []
         hourSamples = try container.decodeIfPresent([TrafficSample].self, forKey: .hourSamples) ?? []
-        processBytes = try container.decodeIfPresent([String: [Int64]].self, forKey: .processBytes) ?? [:]
+        processBytes = (try container.decodeIfPresent([String: [Int64]].self, forKey: .processBytes) ?? [:]).mapValues { $0.map(Counter.stored) }
     }
+
+    /// Süreç toplamları tablosunun en çok girdisi; aşılırsa en az trafiği olanlar düşer (tablo sınırsız büyümesin).
+    public static let processBytesLimit = 5_000
 
     /// Saklama sınırları: `days` günden eski kayıtlar ve `limit`i aşan en eski kayıtlar düşer. Açık kalmış bağlantılar
     /// kaydedildiği anda kapanmış sayılır (yeniden açılışta aynı yuva artık yoktur).
@@ -59,6 +62,10 @@ public struct HistorySnapshot: Codable, Equatable, Sendable {
         snapshot.minuteSamples = minuteSamples.filter { $0.date >= cutoff }
         let hourCutoff = now.addingTimeInterval(-Double(Self.hourHistoryDays) * 24 * 3600)
         snapshot.hourSamples = hourSamples.filter { $0.date >= hourCutoff }
+        if processBytes.count > Self.processBytesLimit {
+            let total: ([Int64]) -> Int64 = { $0.reduce(0, Counter.sum) }
+            snapshot.processBytes = Dictionary(uniqueKeysWithValues: processBytes.sorted { total($0.value) > total($1.value) }.prefix(Self.processBytesLimit).map { ($0.key, $0.value) })
+        }
         return snapshot
     }
 }

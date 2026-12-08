@@ -104,22 +104,29 @@ public enum SamplingParsers {
         var result: [ProcessBytes] = []
         var columns: [String] = []
         for line in text.split(whereSeparator: \.isNewline) {
-            let fields = splitCSV(String(line))
+            var fields = splitCSV(String(line))
+            // Satır sonundaki virgülün bıraktığı boş alan sütun sayımını bozmasın.
+            if fields.count > 1, fields.last == "" { fields.removeLast() }
             if columns.isEmpty {
                 if fields.contains("bytes_in") { columns = fields }
                 continue
             }
             guard let inIndex = columns.firstIndex(of: "bytes_in"), let outIndex = columns.firstIndex(of: "bytes_out") else { continue }
             let nameIndex = columns.firstIndex(of: "") ?? min(1, columns.count - 1)
-            guard fields.count > max(inIndex, outIndex, nameIndex) else { continue }
-            let name = fields[nameIndex]
-            guard let dot = name.lastIndex(of: "."), let pid = Int32(name[name.index(after: dot)...]) else { continue }
+            // nettop adları tırnağa almaz: adında virgül olan bir süreç satırı kaydırır ve sayaç sütunlarına kendi
+            // sayılarını yazabilirdi. Sütunlar bu yüzden sağdan sayılır; fazladan alanlar ada aittir.
+            let extra = fields.count - columns.count
+            guard extra >= 0, nameIndex + extra < fields.count else { continue }
+            let name = fields[nameIndex...(nameIndex + extra)].joined(separator: ",")
+            func value(_ column: Int) -> String { fields[column > nameIndex ? column + extra : column] }
+            guard let dot = name.lastIndex(of: "."), let pid = Int32(name[name.index(after: dot)...]), pid >= 0 else { continue }
+            // Sayaçlar eksi olamaz; okunamayan ya da eksi değer taşıyan satır atlanır.
+            guard let bytesIn = Int64(value(inIndex)), let bytesOut = Int64(value(outIndex)), bytesIn >= 0, bytesOut >= 0 else { continue }
             // Paket sütunları (`-J …,packets_in,packets_out`) varsa okunur; nettop sütunları kendi sırasıyla yazar.
-            let packetsIn = columns.firstIndex(of: "packets_in").flatMap { $0 < fields.count ? Int64(fields[$0]) : nil } ?? 0
-            let packetsOut = columns.firstIndex(of: "packets_out").flatMap { $0 < fields.count ? Int64(fields[$0]) : nil } ?? 0
+            let packetsIn = columns.firstIndex(of: "packets_in").flatMap { Int64(value($0)) } ?? 0
+            let packetsOut = columns.firstIndex(of: "packets_out").flatMap { Int64(value($0)) } ?? 0
             result.append(ProcessBytes(
-                pid: pid, name: String(name[..<dot]), bytesIn: Int64(fields[inIndex]) ?? 0, bytesOut: Int64(fields[outIndex]) ?? 0,
-                packetsIn: packetsIn, packetsOut: packetsOut
+                pid: pid, name: String(name[..<dot]), bytesIn: bytesIn, bytesOut: bytesOut, packetsIn: max(0, packetsIn), packetsOut: max(0, packetsOut)
             ))
         }
         return result
@@ -225,21 +232,21 @@ public struct SamplingState: Sendable {
             nextBytes[entry.pid] = entry
             let deltaIn: Int64, deltaOut: Int64, deltaPacketsIn: Int64, deltaPacketsOut: Int64
             if deltas {
-                deltaIn = max(0, entry.bytesIn)
-                deltaOut = max(0, entry.bytesOut)
-                deltaPacketsIn = max(0, entry.packetsIn)
-                deltaPacketsOut = max(0, entry.packetsOut)
+                deltaIn = Counter.delta(entry.bytesIn, since: 0)
+                deltaOut = Counter.delta(entry.bytesOut, since: 0)
+                deltaPacketsIn = Counter.delta(entry.packetsIn, since: 0)
+                deltaPacketsOut = Counter.delta(entry.packetsOut, since: 0)
             } else {
                 guard let previous = previousBytes[entry.pid] else { continue }
-                deltaIn = max(0, entry.bytesIn - previous.bytesIn)
-                deltaOut = max(0, entry.bytesOut - previous.bytesOut)
-                deltaPacketsIn = max(0, entry.packetsIn - previous.packetsIn)
-                deltaPacketsOut = max(0, entry.packetsOut - previous.packetsOut)
+                deltaIn = Counter.delta(entry.bytesIn, since: previous.bytesIn)
+                deltaOut = Counter.delta(entry.bytesOut, since: previous.bytesOut)
+                deltaPacketsIn = Counter.delta(entry.packetsIn, since: previous.packetsIn)
+                deltaPacketsOut = Counter.delta(entry.packetsOut, since: previous.packetsOut)
             }
-            totalIn += deltaIn
-            totalOut += deltaOut
-            packetsIn += deltaPacketsIn
-            packetsOut += deltaPacketsOut
+            totalIn = Counter.sum(totalIn, deltaIn)
+            totalOut = Counter.sum(totalOut, deltaOut)
+            packetsIn = Counter.sum(packetsIn, deltaPacketsIn)
+            packetsOut = Counter.sum(packetsOut, deltaPacketsOut)
             if deltaIn > 0 || deltaOut > 0 { perProcess[entry.pid] = (deltaIn, deltaOut) }
             if deltaPacketsIn > 0 || deltaPacketsOut > 0 { perProcessPackets[entry.pid] = (deltaPacketsIn, deltaPacketsOut) }
         }
@@ -281,21 +288,28 @@ public struct SamplingState: Sendable {
                 nextCounters[key] = counters
                 // İlk gözlem taban çizgisidir; sayaç gerilediyse (yuva yeniden kullanıldı) fark sayılmaz.
                 if let previous = previousSocketCounters[key] {
-                    let deltaIn = Int64(clamping: counters.rxBytes >= previous.rxBytes ? counters.rxBytes - previous.rxBytes : 0)
-                    let deltaOut = Int64(clamping: counters.txBytes >= previous.txBytes ? counters.txBytes - previous.txBytes : 0)
-                    let deltaPacketsIn = Int64(clamping: counters.rxPackets >= previous.rxPackets ? counters.rxPackets - previous.rxPackets : 0)
-                    let deltaPacketsOut = Int64(clamping: counters.txPackets >= previous.txPackets ? counters.txPackets - previous.txPackets : 0)
+                    // Tek örnekteki fark `Counter.sampleLimit` ile sınırlıdır: sonraki toplamlar taşmasın.
+                    func delta(_ current: UInt64, _ previous: UInt64) -> Int64 {
+                        min(Counter.sampleLimit, Int64(clamping: current >= previous ? current - previous : 0))
+                    }
+                    let deltaIn = delta(counters.rxBytes, previous.rxBytes)
+                    let deltaOut = delta(counters.txBytes, previous.txBytes)
+                    let deltaPacketsIn = delta(counters.rxPackets, previous.rxPackets)
+                    let deltaPacketsOut = delta(counters.txPackets, previous.txPackets)
                     if deltaIn > 0 || deltaOut > 0 || deltaPacketsIn > 0 || deltaPacketsOut > 0 {
                         let current = connectionBytes[id] ?? (0, 0, 0, 0)
-                        connectionBytes[id] = (current.bytesIn + deltaIn, current.bytesOut + deltaOut, current.packetsIn + deltaPacketsIn, current.packetsOut + deltaPacketsOut)
+                        connectionBytes[id] = (
+                            Counter.sum(current.bytesIn, deltaIn), Counter.sum(current.bytesOut, deltaOut),
+                            Counter.sum(current.packetsIn, deltaPacketsIn), Counter.sum(current.packetsOut, deltaPacketsOut)
+                        )
                         let process = countedProcessBytes[socket.pid] ?? (0, 0)
-                        countedProcessBytes[socket.pid] = (process.bytesIn + deltaIn, process.bytesOut + deltaOut)
+                        countedProcessBytes[socket.pid] = (Counter.sum(process.bytesIn, deltaIn), Counter.sum(process.bytesOut, deltaOut))
                         let packets = countedProcessPackets[socket.pid] ?? (0, 0)
-                        countedProcessPackets[socket.pid] = (packets.packetsIn + deltaPacketsIn, packets.packetsOut + deltaPacketsOut)
-                        totalIn += deltaIn
-                        totalOut += deltaOut
-                        totalPacketsIn += deltaPacketsIn
-                        totalPacketsOut += deltaPacketsOut
+                        countedProcessPackets[socket.pid] = (Counter.sum(packets.packetsIn, deltaPacketsIn), Counter.sum(packets.packetsOut, deltaPacketsOut))
+                        totalIn = Counter.sum(totalIn, deltaIn)
+                        totalOut = Counter.sum(totalOut, deltaOut)
+                        totalPacketsIn = Counter.sum(totalPacketsIn, deltaPacketsIn)
+                        totalPacketsOut = Counter.sum(totalPacketsOut, deltaPacketsOut)
                     }
                 }
             }

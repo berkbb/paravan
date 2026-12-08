@@ -32,7 +32,8 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
 
 /// Bilinen bir ağ ve otomatik profil değişiminde (APS) etkinleştirilecek profil.
 public struct NetworkAssignment: Codable, Identifiable, Hashable, Sendable {
-    /// Ağın kimliği: Wi-Fi SSID'si ya da kablolu ağ için yönlendiricinin MAC adresi / arayüz adı.
+    /// Ağın kimliği (`NetworkIdentity`): yönlendiricinin MAC adresine (yoksa erişim noktasının BSSID'sine) bağlıdır.
+    /// Eski sürümlerin yalnızca SSID'ye ya da yönlendirici IP'sine dayanan kimlikleri hiçbir ağla eşleşmez.
     public var id: String
     public var displayName: String
     /// nil: bu ağda profil değiştirme ("profilsiz" kalır).
@@ -90,5 +91,78 @@ public struct ProfileSwitching: Codable, Hashable, Sendable {
         case .deactivateProfile: return .some(nil)
         case .activateProfile: return .some(unknownNetworkProfileID)
         }
+    }
+}
+
+/// Bağlı ağın kimliği. Profil değişimi bu kimliğe göre yapıldığından kimlik, taklit edilmesi kolay değerlere (yalnızca
+/// SSID ya da yönlendiricinin IP adresi: aynı adlı sahte bir erişim noktası ya da her evdeki 192.168.1.1) dayanmaz;
+/// yönlendiricinin MAC adresine, o okunamıyorsa erişim noktasının BSSID'sine bağlanır. İkisi de bilinmiyorsa ağ
+/// kimliksizdir: profil kendiliğinden değişmez.
+public enum NetworkIdentity {
+    /// Kimlik ve görünen ad. `id` nil ise ağ doğrulanamadı.
+    public struct Result: Equatable, Sendable {
+        public var id: String?
+        public var name: String
+
+        public init(id: String?, name: String) {
+            self.id = id
+            self.name = name
+        }
+    }
+
+    /// - Parameters:
+    ///   - isWiFi: arayüz Wi-Fi mi?
+    ///   - typeName: görünen arayüz türü ("Wi-Fi", "Ethernet").
+    ///   - ssid, bssid: Konum izni yoksa nil.
+    ///   - router: IPv4 varsayılan ağ geçidi (görünen ad için).
+    ///   - routerMAC: ağ geçidinin MAC adresi (ARP tablosundan).
+    public static func identify(isWiFi: Bool, typeName: String, ssid: String?, bssid: String?, router: String?, routerMAC: String?) -> Result {
+        let ssid = (ssid ?? "").isEmpty ? nil : ssid
+        let fallbackName = "\(typeName) (\(router ?? "-"))"
+        let name = isWiFi ? (ssid ?? fallbackName) : fallbackName
+        let anchor: String
+        if let mac = routerMAC.flatMap(ArpTable.normalizedMAC) {
+            anchor = mac
+        } else if isWiFi, let station = bssid.flatMap(ArpTable.normalizedMAC) {
+            anchor = "bssid=" + station
+        } else {
+            return Result(id: nil, name: name)
+        }
+        // Çapa önde, serbest metin (SSID) sonda: SSID ne içerirse içersin başka bir ağın kimliğine dönüşemez. Eski
+        // kimlikler "wifi:" ve "iface:" ile başlar; yenileri "wifi@" ve "iface@" ile.
+        return Result(id: isWiFi ? "wifi@\(anchor):\(ssid ?? "")" : "iface@\(anchor)", name: name)
+    }
+
+    /// Eski sürümlerin kimliği mi (yalnızca SSID ya da arayüz adı + yönlendirici IP'si)? Böyle bir atama artık hiçbir
+    /// ağla eşleşmez; ağa yeniden katılınca kullanıcı profili bir kez daha seçer.
+    public static func isLegacy(_ id: String) -> Bool {
+        id.hasPrefix("wifi:") || id.hasPrefix("iface:")
+    }
+
+    /// Yeni kimliğin yerini aldığı eski Wi-Fi kimliği ("wifi:<SSID>"); kablolu ağlarda ve SSID bilinmiyorsa nil.
+    public static func legacyID(replacedBy id: String) -> String? {
+        guard id.hasPrefix("wifi@") else { return nil }
+        // Çapa sabit uzunluktadır: MAC 17 karakter, BSSID çapası "bssid=" + 17 karakter; ardından ":" ve SSID gelir.
+        let body = id.dropFirst("wifi@".count)
+        let length = body.hasPrefix("bssid=") ? "bssid=".count + 17 : 17
+        guard body.count > length + 1 else { return nil }
+        let separator = body.index(body.startIndex, offsetBy: length)
+        guard body[separator] == ":" else { return nil }
+        return "wifi:" + body[body.index(after: separator)...]
+    }
+
+    /// `arp -an` çıktısından ağ geçidinin MAC adresi: adres ve (biliniyorsa) arayüz eşleşmelidir; aynı ağ geçidi
+    /// adresi birden çok arayüzde görülebilir.
+    public static func gatewayMAC(arpOutput: String, router: String, interface: String?) -> String? {
+        for line in arpOutput.split(whereSeparator: \.isNewline) {
+            // "? (192.168.1.1) at 3c:22:fb:1:2:3 on en0 ifscope [ethernet]"
+            guard let open = line.firstIndex(of: "("), let close = line.firstIndex(of: ")"), open < close,
+                  line[line.index(after: open)..<close] == router else { continue }
+            let fields = line[line.index(after: close)...].split(separator: " ")
+            guard fields.count >= 2, fields[0] == "at", let mac = ArpTable.normalizedMAC(String(fields[1])) else { continue }
+            if let interface, let on = fields.firstIndex(of: "on"), on + 1 < fields.count, fields[on + 1] != interface { continue }
+            return mac
+        }
+        return nil
     }
 }

@@ -61,39 +61,29 @@ extension CommandLineTool {
         return 0
     }
 
-    /// `update-rule-groups`: açık engel listelerini ve kural gruplarını indirip kurallarını yeniler.
+    /// `update-rule-groups`: açık engel listelerini ve kural gruplarını indirip kurallarını yeniler. Uygulamanın
+    /// güncelleme kuralları geçerlidir (`BlocklistUpdate`): yalnızca https kaynakları, "engel listesi girdilerini
+    /// onaysız işaretle" ayarı, kapatılmış girdiler, grup politikası ve biçimin sabitlenmesi.
     func updateRuleGroups() -> Int32 {
         guard let fetch else { return unsupported() }
         guard var document = loadDocumentForTool() else { return ExitCode.noInput }
+        // Ayar okunamıyorsa güvenli taraf: girdiler onaysız gelir (uygulamanın varsayılanı da budur).
+        let approved = !((preferences?.all()["markBlocklistEntriesUnapproved"] as? Bool) ?? true)
         var updated = 0
         for index in document.blocklists.indices where document.blocklists[index].isEnabled {
             let list = document.blocklists[index]
-            guard let data = fetch(list.url) else {
+            guard BlocklistUpdate.isFetchable(list.url), let data = fetch(list.url),
+                  let parsed = try? BlocklistUpdate.parse(data, blocklist: list, approved: approved) else {
                 document.blocklists[index].lastError = t(.cliDownloadFailed)
                 output(t(.cliDownloadFailedFor, list.name))
                 continue
             }
-            let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: list.format)
-            var fresh: [Rule]
-            if result.format == .paravanRules {
-                fresh = result.rules.map { rule in
-                    var rule = rule
-                    rule.id = UUID()
-                    rule.groupID = list.id
-                    rule.origin = .blocklist
-                    rule.isEnabled = list.blocks && !list.disabledEntries.contains(Blocklist.entryKey(of: rule) ?? "")
-                    return rule
-                }
-                let previous = document.rules.filter { $0.groupID == list.id }
-                fresh = RuleOperations.applyGroupPolicy(fresh, previous: previous, newDisabled: list.addsNewRulesDisabled, rejectAllow: list.rejectsAllowRules)
-            } else {
-                fresh = BlocklistParser.rules(for: result, blocklist: list, approved: true)
-            }
+            let previous = document.rules.filter { $0.groupID == list.id }
+            let fresh = BlocklistUpdate.applied(parsed, blocklist: list, previous: previous)
             RuleOperations.replaceGroup(list.id, with: fresh, in: &document.rules)
-            document.blocklists[index].lastUpdated = Date()
-            document.blocklists[index].lastError = nil
-            document.blocklists[index].entryCount = fresh.count
-            output(list.name + "\t" + String(fresh.count))
+            BlocklistUpdate.record(parsed, on: &document.blocklists[index])
+            if parsed.isTruncated { document.blocklists[index].lastError = t(.errorBlocklistTruncated, BlocklistParser.maxEntries) }
+            output(list.name + "\t" + String(parsed.rules.count))
             updated += 1
         }
         guard updated > 0 else { return ExitCode.failure }

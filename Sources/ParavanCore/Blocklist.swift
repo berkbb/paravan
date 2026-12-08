@@ -128,8 +128,30 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Engel listelerinin hiçbir zaman engellemediği adres aralıkları: geri döngü, belirsiz adres, bağlantı-yerel, özel ağlar
+/// (RFC 1918, CGNAT, ULA), çoğa gönderim ve yayın. Bir liste ya da bir DNS yanıtı bunları gösterse bile kural üretilmez.
+enum ReservedAddresses {
+    static let ranges: [IPAddress.Range] = [
+        "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
+        "224.0.0.0/4", "255.255.255.255/32", "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8",
+    ].compactMap(IPAddress.parseCIDR)
+
+    static func contains(_ value: IPAddress.Value) -> Bool {
+        ranges.contains { $0.contains(value) }
+    }
+
+    /// Aralık ayrılmış bir aralıkla kesişiyor mu? (İki CIDR aralığı, biri ötekinin ağ adresini içeriyorsa kesişir.)
+    static func overlaps(_ range: IPAddress.Range) -> Bool {
+        ranges.contains { $0.contains(range.network) || range.contains($0.network) }
+    }
+}
+
 /// Engel listesi metnini kurallara çevirir.
 public enum BlocklistParser {
+    /// Bir listeden alınan en çok girdi. Her girdi bir kural olduğundan sınırsız liste belleği tüketir; fazlası alınmaz
+    /// ve sonuç `isTruncated` ile işaretlenir.
+    public static let maxEntries = 500_000
+
     public struct Result: Equatable, Sendable {
         public var format: Blocklist.Format
         /// Adlar: hosts biçiminde tam ana makine adları, öteki biçimlerde alan adları (alt alan adlarıyla).
@@ -139,36 +161,62 @@ public enum BlocklistParser {
         /// `paravanRules` biçiminde hazır kurallar.
         public var rules: [Rule]
         public var skippedLines: Int
+        /// Liste `maxEntries` sınırını aştı; sınırdan sonraki girdiler alınmadı.
+        public var isTruncated = false
     }
 
-    public static func parse(_ text: String, format: Blocklist.Format) -> Result {
+    public static func parse(_ text: String, format: Blocklist.Format, maxEntries: Int = BlocklistParser.maxEntries) -> Result {
         let resolved = format == .automatic ? detect(text) : format
         switch resolved {
         case .paravanRules:
             // Başka güvenlik duvarlarının kural grubu biçimi (süreçler yol olarak; imza okunmaz).
             if let group = RuleGroupFile.parse(Data(text.utf8)) {
-                return Result(format: .paravanRules, domains: [], rules: group.rules, skippedLines: group.skipped)
+                return Result(format: .paravanRules, domains: [], rules: Array(group.rules.prefix(maxEntries)), skippedLines: group.skipped,
+                              isTruncated: group.rules.count > maxEntries)
             }
             let rules = (try? RuleDocument.decode(Data(text.utf8)))?.rules ?? []
-            return Result(format: .paravanRules, domains: [], rules: rules, skippedLines: rules.isEmpty ? 1 : 0)
+            return Result(format: .paravanRules, domains: [], rules: Array(rules.prefix(maxEntries)), skippedLines: rules.isEmpty ? 1 : 0,
+                          isTruncated: rules.count > maxEntries)
         case .hosts, .domains, .adblock, .automatic:
             var seen: Set<String> = []
             var ordered: [String] = []
             var addresses: [String] = []
+            var exceptions: Set<String> = []
             var skipped = 0
-            for rawLine in text.split(whereSeparator: \.isNewline) {
+            var truncated = false
+            lines: for rawLine in text.split(whereSeparator: \.isNewline) {
                 let line = String(rawLine)
-                if resolved != .adblock, let address = address(fromLine: line) {
-                    if seen.insert(address).inserted { addresses.append(address) }
+                if resolved == .adblock, let exempt = exception(fromLine: line) {
+                    exceptions.insert(exempt)
                     continue
                 }
-                guard let domain = domain(fromLine: line, format: resolved) else {
+                if resolved != .adblock, let address = address(fromLine: line) {
+                    guard !seen.contains(address) else { continue }
+                    guard ordered.count + addresses.count < maxEntries else {
+                        truncated = true
+                        break lines
+                    }
+                    seen.insert(address)
+                    addresses.append(address)
+                    continue
+                }
+                let names = domains(fromLine: line, format: resolved)
+                if names.isEmpty {
                     if !rawLine.trimmingCharacters(in: .whitespaces).isEmpty, !isComment(rawLine) { skipped += 1 }
                     continue
                 }
-                if seen.insert(domain).inserted { ordered.append(domain) }
+                for name in names where !seen.contains(name) {
+                    guard ordered.count + addresses.count < maxEntries else {
+                        truncated = true
+                        break lines
+                    }
+                    seen.insert(name)
+                    ordered.append(name)
+                }
             }
-            return Result(format: resolved, domains: ordered, addresses: addresses, rules: [], skippedLines: skipped)
+            // Listenin kendi istisnaları ("@@||alan.adi^"): o alan adı için engel üretilmez.
+            if !exceptions.isEmpty { ordered.removeAll(where: exceptions.contains) }
+            return Result(format: resolved, domains: ordered, addresses: addresses, rules: [], skippedLines: skipped, isTruncated: truncated)
         }
     }
 
@@ -179,7 +227,7 @@ public enum BlocklistParser {
         for line in trimmed.split(whereSeparator: \.isNewline).prefix(200) where !isComment(line) {
             let content = line.trimmingCharacters(in: .whitespaces)
             if content.isEmpty { continue }
-            if content.hasPrefix("||") { return .adblock }
+            if content.hasPrefix("||") || content.hasPrefix("@@||") { return .adblock }
             if content.hasPrefix("0.0.0.0") || content.hasPrefix("127.0.0.1") || content.hasPrefix("::1") || content.hasPrefix("::") {
                 return .hosts
             }
@@ -193,47 +241,107 @@ public enum BlocklistParser {
         return content.hasPrefix("#") || content.hasPrefix("!") || content.hasPrefix("//") || content.hasPrefix("[")
     }
 
-    /// Tek başına IP adresi ya da CIDR aralığı içeren satır (adres listeleri); hosts satırlarındaki hedef adres değil.
-    static func address(fromLine line: String) -> String? {
+    /// Satırın yorumsuz içeriği. `#` yalnızca boşluktan sonra satır içi yorum başlatır ("alan.adi # açıklama"); sözcüğün
+    /// içindeki `#` (ör. görsel süzgeç kuralları: "alan.adi##.reklam", "alan.adi#@#.reklam") satırı geçersiz kılar, çünkü
+    /// öyle bir satır alan adı engeli değildir.
+    static func content(ofLine line: String) -> String? {
         guard !isComment(line) else { return nil }
-        let content = line.split(separator: "#", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        var content = Substring(line)
+        var previous: Character?
+        for index in content.indices {
+            if content[index] == "#", let previous, previous.isWhitespace {
+                content = content[..<index]
+                break
+            }
+            previous = content[index]
+        }
+        let trimmed = content.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty || trimmed.contains("#") ? nil : trimmed
+    }
+
+    /// Tek başına IP adresi ya da CIDR aralığı içeren satır (adres listeleri); hosts satırlarındaki hedef adres değil.
+    /// Aşırı geniş aralıklar (IPv4'te /8'den, IPv6'da /16'dan kısa ön ek) ve yerel, geri döngü, çoğa gönderim gibi
+    /// ayrılmış aralıklarla kesişenler kabul edilmez: bir liste ağın tamamını ya da yerel ağı kesemez.
+    static func address(fromLine line: String) -> String? {
+        guard let content = content(ofLine: line) else { return nil }
         let fields = content.split(whereSeparator: \.isWhitespace)
         guard fields.count == 1 else { return nil }
         let candidate = String(fields[0]).lowercased()
-        if candidate.contains("/") { return IPAddress.parseCIDR(candidate) != nil ? candidate : nil }
-        guard let value = IPAddress.parse(candidate) else { return nil }
-        // Hiçbir yere işaret etmeyen adresler (0.0.0.0, ::) engellenmez.
-        return value.bytes.allSatisfy { $0 == 0 } ? nil : candidate
+        let range: IPAddress.Range
+        if candidate.contains("/") {
+            guard let parsed = IPAddress.parseCIDR(candidate) else { return nil }
+            range = parsed
+        } else {
+            guard let value = IPAddress.parse(candidate) else { return nil }
+            range = IPAddress.Range(network: value, prefix: value.bytes.count * 8)
+        }
+        guard range.prefix >= (range.network.isIPv4 ? 8 : 16), !ReservedAddresses.overlaps(range) else { return nil }
+        return candidate
     }
 
-    /// Satırdan alan adı; yorumlar, yerel ana makine adları ve geçersiz adlar nil.
-    static func domain(fromLine line: String, format: Blocklist.Format) -> String? {
-        guard !isComment(line) else { return nil }
-        // Satır içi yorumlar ("alan.adi # açıklama").
-        let content = line.split(separator: "#", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        guard !content.isEmpty else { return nil }
-        var candidate: String
+    /// Anlamı değiştiren adblock seçenekleri: böyle bir kural düz alan adı engeli değildir (engeli kaldırır, yanıtı
+    /// değiştirir ya da yalnızca belirli sitelerde/istemcilerde geçerlidir).
+    static let meaningChangingOptions: Set<String> = [
+        "badfilter", "dnsrewrite", "denyallow", "redirect", "redirect-rule", "rewrite", "removeparam", "removeheader", "csp", "replace",
+        "cookie", "header", "domain", "from", "to", "app", "client", "ctag", "dnstype", "urltransform", "permissions", "jsonprune", "hls",
+        "stealth", "generichide", "elemhide", "genericblock", "specifichide", "content", "extension", "jsinject", "urlblock", "empty", "mp4",
+    ]
+
+    static func optionsKeepMeaning<S: StringProtocol>(_ options: S) -> Bool {
+        for option in options.split(separator: ",") {
+            var name = option.split(separator: "=", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+            if name.hasPrefix("~") { name.removeFirst() }
+            if meaningChangingOptions.contains(name) { return false }
+        }
+        return true
+    }
+
+    /// Adblock istisna satırının alan adı ("@@||alan.adi^…"); istisna değilse nil.
+    static func exception(fromLine line: String) -> String? {
+        guard let content = content(ofLine: line), content.hasPrefix("@@||") else { return nil }
+        let body = content.dropFirst(4)
+        let name = body.prefix { $0 != "^" && $0 != "$" && $0 != "/" }
+        return validName(String(name))
+    }
+
+    /// Geçerli, engellenebilir ad (küçük harfle); yerel ana makine adları, adresler ve geçersiz adlar nil.
+    static func validName(_ candidate: String) -> String? {
+        let name = candidate.lowercased()
+        let ignored: Set<String> = ["localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost", "ip6-loopback", "0.0.0.0"]
+        guard !ignored.contains(name), IPAddress.parse(name) == nil, DomainName.isValid(name), name.contains(".") else { return nil }
+        return name
+    }
+
+    /// Satırdaki alan adları; yorumlar, yerel ana makine adları ve geçersiz adlar atlanır. hosts biçiminde bir satır
+    /// birden çok ad taşıyabilir ("0.0.0.0 a.example b.example"); öteki biçimlerde en çok bir ad döner.
+    static func domains(fromLine line: String, format: Blocklist.Format) -> [String] {
+        guard let content = content(ofLine: line) else { return [] }
         switch format {
         case .hosts:
             let fields = content.split(whereSeparator: \.isWhitespace)
-            guard fields.count >= 2, IPAddress.parse(String(fields[0])) != nil else { return nil }
-            candidate = String(fields[1])
+            guard fields.count >= 2, IPAddress.parse(String(fields[0])) != nil else { return [] }
+            return fields.dropFirst().compactMap { validName(String($0)) }
         case .adblock:
-            guard content.hasPrefix("||") else { return nil }
+            guard content.hasPrefix("||") else { return [] }
             var body = content.dropFirst(2)
-            if let caret = body.firstIndex(of: "^") { body = body[..<caret] }
+            var rest: Substring = ""
+            if let caret = body.firstIndex(of: "^") {
+                rest = body[body.index(after: caret)...]
+                body = body[..<caret]
+            }
             // `$` seçenekli ya da yol içeren kurallar alan adı engeli değildir.
-            guard !body.contains("/"), !body.contains("$"), !body.contains("*") else { return nil }
-            candidate = String(body)
+            guard !body.contains("/"), !body.contains("$"), !body.contains("*") else { return [] }
+            // "^" ardından yalnızca satır sonu imi ya da anlamı değiştirmeyen seçenekler gelebilir ("^$third-party").
+            if rest == "|" { rest = "" }
+            if !rest.isEmpty {
+                guard rest.hasPrefix("$"), optionsKeepMeaning(rest.dropFirst()) else { return [] }
+            }
+            return validName(String(body)).map { [$0] } ?? []
         case .domains, .automatic, .paravanRules:
             let fields = content.split(whereSeparator: \.isWhitespace)
-            guard fields.count == 1 else { return nil }
-            candidate = String(fields[0])
+            guard fields.count == 1 else { return [] }
+            return validName(String(fields[0])).map { [$0] } ?? []
         }
-        candidate = candidate.lowercased()
-        let ignored: Set<String> = ["localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost", "ip6-loopback", "0.0.0.0"]
-        guard !ignored.contains(candidate), IPAddress.parse(candidate) == nil, DomainName.isValid(candidate), candidate.contains(".") else { return nil }
-        return candidate
     }
 
     /// Ayrıştırma sonucunu kurallara çevirir: hosts biçiminde tam ana makine (alt alan adları engellenmez), öteki

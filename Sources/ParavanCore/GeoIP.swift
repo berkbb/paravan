@@ -28,7 +28,8 @@ public struct GeoIPDatabase: Sendable {
             self.country = country
         }
         func contains(_ value: UInt64) -> Bool {
-            guard prefix > 0 else { return true }
+            // Ön eki olmayan (0 ya da eksi) satır bozuktur; her adrese uymaz.
+            guard prefix > 0 else { return false }
             let shift = 64 - min(prefix, 64)
             return shift == 64 ? true : (value >> shift) == (start >> shift)
         }

@@ -91,8 +91,13 @@ public enum PacketFilter {
             var seen: Set<String> = []
             var result: [String] = []
             for raw in resolve(name) {
-                guard let text = IPAddress.parse(raw.split(separator: "%").first.map(String.init) ?? raw).map(IPAddress.canonicalText),
-                      seen.insert(text).inserted else { continue }
+                guard let value = IPAddress.parse(raw.split(separator: "%").first.map(String.init) ?? raw) else { continue }
+                // DNS yanıtına güvenilmez: ad geri döngüye, yerel ağa, yayın ya da çoğa gönderim adresine çözülüyorsa
+                // (reklam engelleyen çözücüler 127.0.0.1 ya da 0.0.0.0 döndürür) o adres pf'ye yazılmaz; yoksa adı
+                // yöneten kişi bu Mac'in geri döngüsünü ya da yerel ağını kesebilirdi. Hepsi böyleyse ad çözülememiş sayılır.
+                guard !ReservedAddresses.contains(value) else { continue }
+                let text = IPAddress.canonicalText(value)
+                guard seen.insert(text).inserted else { continue }
                 result.append(text)
                 if result.count == addressesPerName { break }
             }
