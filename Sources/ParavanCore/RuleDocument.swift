@@ -178,9 +178,13 @@ public struct RuleStore: Sendable {
         keepCopy(of: fromPreviousCopy ? fileURL.appendingPathExtension("bak") : fileURL, suffix: "partly-read", now: now)
     }
 
-    /// `kaynak.<ek>-<zaman damgası>` adıyla, var olan hiçbir dosyanın üzerine yazmadan kopyalar (0600).
+    /// `kaynak.<ek>-<zaman damgası>` adıyla, var olan hiçbir dosyanın üzerine yazmadan kopyalar (0600). Aynı içerikli
+    /// bir kopya zaten varsa yenisi yazılmaz, o döner: okunamayan dosya her açılışta yeniden kopyalanıp klasörü
+    /// doldurmaz. Kopyalar hiç silinmez (her biri kullanıcının kurallarının tek kopyası olabilir); yalnızca içerik
+    /// değiştiğinde yeni kopya eklenir.
     private func keepCopy(of source: URL, suffix: String, now: Date) -> URL? {
         guard FileManager.default.fileExists(atPath: source.path) else { return nil }
+        if let existing = existingCopy(of: source, suffix: suffix) { return existing }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
@@ -199,6 +203,19 @@ public struct RuleStore: Sendable {
             AppLog.shared.error(.rules, "A copy of the rule file could not be kept", detail: error.localizedDescription)
             return nil
         }
+    }
+
+    /// Kaynakla bayt bayt aynı, daha önce saklanmış kopya (`kaynak.<ek>-…`).
+    private func existingCopy(of source: URL, suffix: String) -> URL? {
+        let prefix = source.lastPathComponent + "." + suffix + "-"
+        let folder = source.deletingLastPathComponent()
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+              let content = try? Data(contentsOf: source) else { return nil }
+        for name in names.sorted() where name.hasPrefix(prefix) {
+            let candidate = folder.appendingPathComponent(name)
+            if let data = try? Data(contentsOf: candidate), data == content { return candidate }
+        }
+        return nil
     }
 
     public func save(_ document: RuleDocument) throws {
@@ -235,14 +252,24 @@ public enum RuleOperations {
     /// Açılış anı bilinmiyorsa (ya da `bootTime` verilmezse) hepsi gider. Uygulamanın ya da uzantının yeniden
     /// başlaması bu kuralları silmez.
     public static func pruneSessionRules(_ rules: [Rule], bootTime: Date? = SystemClock.bootTime(), now: Date = Date()) -> [Rule] {
-        rules.filter { rule in
-            guard rule.lifetime.isSession else { return true }
-            guard let bootTime else { return false }
-            // Gelecekte "oluşturulmuş" bir oturum kuralı bu oturumdan olamaz (elle yazılmış dosya): her açılıştan sağ
-            // çıkmasın diye o da gider. Bir dakikalık pay saat kayması ve yuvarlama içindir.
-            return rule.createdAt >= bootTime && rule.createdAt <= now.addingTimeInterval(60)
+        rules.compactMap { rule in
+            guard rule.lifetime.isSession else { return rule }
+            guard let bootTime, rule.createdAt >= bootTime else { return nil }
+            // Bir dakikalık pay saat kayması ve yuvarlama içindir.
+            if rule.createdAt <= now.addingTimeInterval(60) { return rule }
+            // Saat geri alındıysa (ör. ağ saatiyle düzeltme) bu oturumun kuralı "gelecekte" görünür: `sessionClockStepLimit`
+            // içindeyse kalır ve oluşturulma anı şimdiye çekilir (sonraki budamalarda yine geleceğe düşmez, bir sonraki
+            // açılışta gider). Daha ilerideki oturum kuralı bu oturumdan olamaz (elle yazılmış dosya): her açılıştan sağ
+            // çıkmasın diye gider.
+            guard rule.createdAt <= now.addingTimeInterval(sessionClockStepLimit) else { return nil }
+            var copy = rule
+            copy.createdAt = PreciseDate.rounded(now)
+            return copy
         }
     }
+
+    /// Saatin geri alınmasına oturum kurallarında tanınan pay (saniye): bir gün.
+    static let sessionClockStepLimit: TimeInterval = 24 * 60 * 60
 
     /// Oturum kapanıyor: "oturum kapanana dek" ve "süreç kapanınca" kuralları gider; "yeniden başlatılana dek"
     /// kuralları Mac yeniden başlayana dek kalır.
@@ -272,6 +299,8 @@ public enum RuleOperations {
         public var added = 0
         public var replaced = 0
         public var removed = 0
+        /// Süreç kimliği güvenle eşlenemediği için alınmayan kurallar (`importedIdentity`).
+        public var skipped = 0
     }
 
     static func conflictKey(_ rule: Rule) -> String {
@@ -282,9 +311,18 @@ public enum RuleOperations {
 
     /// İçe aktarılan kural dosyadaki kökenine, grubuna ve sayaçlarına güvenilmeden eklenir: her zaman kullanıcı kuralıdır
     /// (kural listelerinde görünür, engel listesi girdisi gibi gizlenemez ve kimlik denetimi önceliğini alamaz), hiçbir
-    /// listeye ya da kural grubuna bağlı değildir, kullanım bilgisi sıfırdır ve gelecekte oluşturulmuş olamaz.
-    static func imported(_ rule: Rule, approved: Bool, now: Date = Date()) -> Rule {
+    /// listeye ya da kural grubuna bağlı değildir, kullanım bilgisi sıfırdır ve gelecekte oluşturulmuş olamaz. Süreç
+    /// kimliği (ve aracı süreç) `importedIdentity` ile denetlenir; "yalnızca kod tanımlayıcısı" düzeyi imza düzeyine
+    /// döner (gevşek düzeyi kullanıcı düzenleyicide onaylayarak seçer). Kimlik güvenle eşlenemiyorsa nil (kural alınmaz).
+    static func imported(_ rule: Rule, approved: Bool, now: Date = Date()) -> Rule? {
         var rule = rule
+        guard let process = importedIdentity(rule.process) else { return nil }
+        rule.process = process
+        if let via = rule.via {
+            guard let checked = importedIdentity(via) else { return nil }
+            rule.via = checked
+        }
+        if rule.identityLevel == .codeIdentifier { rule.identityLevel = .signature }
         rule.id = UUID()
         rule.isApproved = approved
         rule.origin = .user
@@ -293,6 +331,27 @@ public enum RuleOperations {
         rule.lastUsedAt = nil
         if rule.createdAt > now { rule.createdAt = PreciseDate.rounded(now) }
         return rule
+    }
+
+    /// İçe aktarılan süreç kimliği. Takımsız imza tanımlayıcısı tek başına kimlik değildir: ad-hoc imzayla herkes kendine
+    /// her tanımlayıcıyı verebilir. Bu yüzden takımsız, Apple dışı ve kod sağlaması olmayan kimlik:
+    /// - "com.apple." tanımlayıcısıysa Apple kodu sayılır (`RuleGroupFile.process` gibi): yalnızca gerçek Apple koduna uyar;
+    /// - değilse yola döner (tanımlayıcı ve paket kimliği atılır; ikisi de programın kendi beyanıdır);
+    /// - yol da yoksa eşlenemez: nil (aksi hâlde "herhangi bir süreç" kuralına dönüşürdü).
+    /// Kod sağlaması olan ad-hoc kimlik aynı derlemeye uyar ve olduğu gibi kalır. Boş takım alanı takımsız sayılır.
+    static func importedIdentity(_ identity: ProcessIdentity) -> ProcessIdentity? {
+        var identity = identity
+        if identity.teamIdentifier?.isEmpty == true { identity.teamIdentifier = nil }
+        guard let signing = identity.signingIdentifier, !signing.isEmpty, identity.teamIdentifier == nil, !identity.isAppleSystem,
+              (identity.codeHash ?? "").isEmpty else { return identity }
+        if signing.lowercased().hasPrefix("com.apple.") {
+            identity.isAppleSystem = true
+            return identity
+        }
+        guard !identity.path.isEmpty else { return nil }
+        identity.signingIdentifier = nil
+        identity.bundleIdentifier = nil
+        return identity
     }
 
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool, strategy: MergeStrategy) -> MergeReport {
@@ -305,7 +364,11 @@ public enum RuleOperations {
         var existing: [String: Int] = [:]
         for (index, rule) in rules.enumerated() where existing[conflictKey(rule)] == nil { existing[conflictKey(rule)] = index }
         var removals: Set<UUID> = []
-        for rule in imported.map({ Self.imported($0, approved: approved) }) {
+        for candidate in imported {
+            guard let rule = Self.imported(candidate, approved: approved) else {
+                report.skipped += 1
+                continue
+            }
             let key = conflictKey(rule)
             if let index = existing[key] {
                 guard strategy == .preferImported, replaceable(rules[index]), rules[index].signature != rule.signature else { continue }
@@ -324,8 +387,9 @@ public enum RuleOperations {
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool) -> Int {
         var signatures = Set(rules.map(\.signature))
         var added = 0
-        for rule in imported where signatures.insert(rule.signature).inserted {
-            rules.append(Self.imported(rule, approved: approved))
+        for candidate in imported {
+            guard let rule = Self.imported(candidate, approved: approved), signatures.insert(rule.signature).inserted else { continue }
+            rules.append(rule)
             added += 1
         }
         return added
@@ -429,6 +493,18 @@ public enum FactoryRules {
         copy.identityLevel = definition.identityLevel
         copy.includesChildren = definition.includesChildren
         copy.profileID = definition.profileID
+        return copy
+    }
+
+    /// Fabrika kökenli ama kimliği hiçbir fabrika tanımında olmayan kural (elle yazılmış dosya ya da artık olmayan bir
+    /// tanım) kullanıcı kuralına iner: kilitli değildir, silinebilir, onaysız işaretlenir ve imzasız kod ile ağ araçları
+    /// istisnalarına tabidir. Tanımlı fabrika kuralı ve fabrika kökenli olmayan kural aynen döner. Kural çözülürken
+    /// uygulanır; belge dışından gelen kurallar için de çağrılabilir.
+    public static func demotedIfUnknown(_ rule: Rule) -> Rule {
+        guard rule.origin == .factory, !all.contains(where: { $0.id == rule.id }) else { return rule }
+        var copy = rule
+        copy.origin = .user
+        copy.isApproved = false
         return copy
     }
 

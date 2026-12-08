@@ -116,10 +116,10 @@ public enum CodeSignature {
         let certificates = dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate] ?? []
         let leaf = certificates.first.flatMap { SecCertificateCopySubjectSummary($0) as String? }
         // Sertifikalı geçerli imzada zincirin Apple'a dayanıp dayanmadığı ("anchor apple generic": Developer ID, App Store,
-        // geliştirme sertifikaları).
+        // geliştirme sertifikaları). Geçerlilik (`valid`) zaten denetlendi; burada yalnızca zincir sınanır.
         var anchored = true
         if valid, !certificates.isEmpty, let requirement = appleGenericAnchor {
-            anchored = SecStaticCodeCheckValidity(staticCode, [], requirement) == errSecSuccess
+            anchored = satisfies(requirement, staticCode: staticCode, dynamic: dynamic)
         }
         let team = Self.trustedTeam(
             dictionary[kSecCodeInfoTeamIdentifier as String] as? String, valid: valid, hasCertificates: !certificates.isEmpty, appleAnchored: anchored
@@ -147,8 +147,16 @@ public enum CodeSignature {
     /// İmza Apple'ın kök sertifikasıyla (Apple yazılım imzası) doğrulanıyor mu?
     static func satisfiesAppleAnchor(staticCode: SecStaticCode, dynamic: SecCode?) -> Bool {
         guard let requirement = appleAnchor else { return false }
+        return satisfies(requirement, staticCode: staticCode, dynamic: dynamic)
+    }
+
+    /// İmza gereksinimi (sertifika zinciri) sağlanıyor mu? Çalışan süreçte çalışan kod sınanır: diskteki paket sonradan
+    /// değişse de (ör. güncelleme sürerken) çalışan programın takımı ve Apple kimliği kaybolmaz. Yalnızca diskteki kodda
+    /// imza, sertifika zinciri ve gereksinim sınanır; çalıştırılabilir ve kaynaklar yeniden özetlenmez (geçerliliği
+    /// çağıran zaten tam doğrulamayla denetledi; tam doğrulama büyük paketlerde saniyelerce sürüyordu).
+    static func satisfies(_ requirement: SecRequirement, staticCode: SecStaticCode, dynamic: SecCode?) -> Bool {
         if let dynamic { return SecCodeCheckValidity(dynamic, [], requirement) == errSecSuccess }
-        return SecStaticCodeCheckValidity(staticCode, [], requirement) == errSecSuccess
+        return SecStaticCodeCheckValidity(staticCode, Self.basicValidateOnly, requirement) == errSecSuccess
     }
 
     /// İmza bilgisi ve yoldan kural kimliği. Paket içindeki ikili dosyanın uygulama adı ve paket kimliği bulunur.
@@ -193,7 +201,7 @@ public enum CodeSignature {
     static let maxNameLength = 64
 
     /// Görünen ad programın kendi beyanıdır (paket adı ya da dosya adı) ve uyarı cümlesinin içine yazılır. Tek satıra
-    /// indirilir: denetim karakterleri, satır sonları ve yazı yönünü değiştiren görünmez karakterler atılır, boşluk
+    /// indirilir: denetim karakterleri, satır sonları, yazı yönünü değiştiren ve öteki görünmez biçim karakterleri atılır, boşluk
     /// dizileri tek boşluğa iner ve ad `maxNameLength` karakterde kesilir. Geriye bir şey kalmazsa `fallback` kullanılır.
     static func displayName(_ name: String?, fallback: String) -> String {
         for candidate in [name, fallback] {
@@ -212,13 +220,24 @@ public enum CodeSignature {
             switch scalar.properties.generalCategory {
             case .control, .lineSeparator, .paragraphSeparator, .spaceSeparator:
                 pendingSpace = !scalars.isEmpty
+            case .format:
+                // Görünmez biçim karakterleri (sıfır genişlikli boşluk, sözcük birleştirici, BOM, yumuşak tire, etiket
+                // karakterleri …) atılır. Yalnızca ZWNJ ve ZWJ iki görünür karakterin arasında kalır: Farsça ve Hint
+                // yazılarında harf biçimini, emoji dizilerinde birleşmeyi belirlerler.
+                if isJoiner(scalar), !pendingSpace, let last = scalars.last, !isJoiner(last) { scalars.append(scalar) }
             default:
                 if pendingSpace { scalars.append(" ") }
                 pendingSpace = false
                 scalars.append(scalar)
             }
         }
+        while let last = scalars.last, isJoiner(last) { scalars.removeLast() }
         return String(String(scalars).prefix(maxNameLength))
+    }
+
+    /// Sıfır genişlikli birleştirmeyen (U+200C) ve birleştiren (U+200D) karakter.
+    private static func isJoiner(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value == 0x200C || scalar.value == 0x200D
     }
 
     /// Yazı yönü imleri, gömme/geçersiz kılma ve yalıtım karakterleri (U+061C, U+200E–F, U+202A–E, U+2066–9).

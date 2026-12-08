@@ -77,6 +77,11 @@ public enum RuleAnalysis {
         // Ayar açıkken toplu izin kuralları genel amaçlı ağ araçlarına uygulanmaz: o araçların kendi izin kuralını kapsamazlar.
         if engine.asksForNetworkTools, outer.action == .allow, outer.origin != .factory, outer.process.isAnyProcess || outer.process.isAnyAppleProcess,
            NetworkTools.contains(inner.process) { return false }
+        // "Herhangi bir süreç" izin kuralı imzası olmayan ya da geçersiz süreçlere uygulanmaz (fabrika kuralları hariç;
+        // `RuleEngine.matchesConditions`): böyle süreçlere uyabilen bir kuralı kapsamaz. İçteki kural da aynı istisnaya
+        // tabi bir toplu izinse ikisi aynı süreçlere uyar.
+        if outer.process.isAnyProcess, outer.action == .allow, outer.origin != .factory, mayMatchUnsignedCode(inner),
+           !(inner.process.isAnyProcess && inner.action == .allow && inner.origin != .factory) { return false }
         return outer.identityLevel == inner.identityLevel && outer.includesChildren == inner.includesChildren
             && covers(outer.process, inner.process, level: outer.identityLevel)
             && (outer.via == nil || inner.via.map { covers(outer.via!, $0) } == true)
@@ -85,6 +90,15 @@ public enum RuleAnalysis {
             && (outer.ipProtocol == .any || outer.ipProtocol == inner.ipProtocol)
             && covers(outer.ports, inner.ports) && covers(outer.localPorts, inner.localPorts)
             && inner.remotes.allSatisfy { innerRemote in outer.remotes.contains { covers($0, innerRemote, engine: engine) } }
+    }
+
+    /// Kural imzası olmayan ya da geçersiz bir sürece uyabilir mi? Geçerli imzalı süreçlerin kimliğinde imza
+    /// tanımlayıcısı vardır (`CodeSignature.identity`); imza tanımlayıcısı olmayan Apple dışı kimlikler (yol, paket
+    /// kimliği, dosya özeti), imzaya bakmayan yol ve klasör düzeyleri ve programın başlattığı (imzasız olabilecek)
+    /// süreçlere de uyan kurallar böyle süreçlere de uyar.
+    static func mayMatchUnsignedCode(_ rule: Rule) -> Bool {
+        if rule.identityLevel == .path || rule.identityLevel == .folder || rule.includesChildren { return true }
+        return !rule.process.isAppleSystem && (rule.process.signingIdentifier ?? "").isEmpty
     }
 
     /// Aynı kimlik düzeyindeki iki kuralın süreç kapsaması; karşılaştırma o düzeyin gerçek eşleşme kuralıyla yapılır

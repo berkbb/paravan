@@ -123,8 +123,9 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         if let mine = signingIdentifier, !mine.isEmpty {
             guard let theirs = other.signingIdentifier, !theirs.isEmpty, mine == theirs,
                   (teamIdentifier ?? "") == (other.teamIdentifier ?? "") else { return false }
-            if teamIdentifier == nil {
-                // Takımsız imza: Apple kodu ya da ad-hoc. Apple kuralı Apple'a, ad-hoc kural aynı sağlamaya uyar.
+            if (teamIdentifier ?? "").isEmpty {
+                // Takımsız imza: Apple kodu ya da ad-hoc. Apple kuralı Apple'a, ad-hoc kural aynı sağlamaya uyar. Dosyaya
+                // boş takımla yazılmış kural da takımsızdır (yoksa bu denetimleri atlardı).
                 if isAppleSystem { return other.isAppleSystem }
                 if let hash = codeHash, !hash.isEmpty { return other.codeHash == hash }
             }
@@ -692,8 +693,9 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         includesChildren = try container.decodeIfPresent(Bool.self, forKey: .includesChildren) ?? false
         expiresAt = Self.sanitizedExpiry(expiresAt, lifetime: lifetime, createdAt: createdAt)
         // Fabrika kuralının kapsamı dosyadan değil güncel tanımından gelir: eski belgelerdeki fabrika kuralları yeni
-        // tanıma taşınır, elle genişletilmiş (ya da öncelik verilmiş) bir fabrika kuralı tanımına geri döner.
-        if origin == .factory { self = FactoryRules.canonical(self) }
+        // tanıma taşınır, elle genişletilmiş (ya da öncelik verilmiş) bir fabrika kuralı tanımına geri döner. Tanımı
+        // olmayan "fabrika" kuralı kullanıcı kuralına iner (`FactoryRules.demotedIfUnknown`).
+        if origin == .factory { self = FactoryRules.canonical(FactoryRules.demotedIfUnknown(self)) }
     }
 
     /// Dosyadan okunan bitiş anı, yaşam türünün izin verdiği en geç ana çekilir: hazır süreli kural "şimdi + süre"den,
