@@ -225,7 +225,7 @@
 "intervalMonthly" = "Lunar";
 "intervalNever" = "Manual";
 "toastBlocklistExists" = "Această listă de blocare este deja adăugată.";
-"errorBlocklistHTTPS" = "Listele de blocare trebuie încărcate prin HTTPS.";
+"errorBlocklistHTTPS" = "Listele de blocare trebuie încărcate prin HTTPS de la o adresă de pe internet (nu de pe acest Mac sau din rețeaua locală).";
 "errorBlocklistTruncated" = "Au fost încărcate doar primele %1$ld intrări din această listă; restul au fost omise.";
 
 "exportDefaultName" = "Reguli Paravan";
@@ -385,6 +385,8 @@
 "notifyBlocklistFailedBody" = "%@ nu a putut fi descărcată.";
 "notifyProfileTitle" = "Profil activat";
 "notifyProfileBody" = "„%@” a fost activat după conectarea la o rețea.";
+"notifyProfileUnidentifiedTitle" = "Profil dezactivat";
+"notifyProfileUnidentifiedBody" = "Rețeaua nu a putut fi identificată, așa că „%@” a fost dezactivat. Îl puteți selecta din nou manual.";
 
 "settingsGeneral" = "General";
 "settingsStatusMenu" = "Meniu de stare";
@@ -471,9 +473,11 @@
 "rulesUnreadableBackups" = "Puteți restaura una dintre copiile de rezervă automate (%1$ld disponibile, cea mai recentă din %2$@) sau puteți continua cu regulile din fabrică.";
 "rulesUnreadableNoBackups" = "Nu există nicio copie de rezervă automată de restaurat, așa că Paravan continuă cu regulile din fabrică.";
 "rulesUnreadableContinue" = "Continuă cu regulile din fabrică";
+"rulesUnreadableNotCopied" = "Paravan nu a putut păstra o copie a fișierului de reguli care nu a putut fi citit, așa că fișierul nu a fost înlocuit și nu s-a modificat nimic. Verificați spațiul liber pe disc și permisiunile dosarului de date al Paravan, apoi încercați din nou.";
 "rulesPreviousCopyMessage" = "Paravan nu a putut citi fișierul dumneavoastră de reguli și a încărcat în locul lui copia anterioară. Cele mai recente modificări pot lipsi. O copie a fișierului care nu a putut fi citit a fost păstrată ca „%@” în dosarul de date al Paravan.";
 "rulesSkippedTitle" = "Unele reguli nu au putut fi citite";
 "rulesSkippedMessage" = "%1$ld reguli din fișierul de reguli nu au putut fi citite de această versiune de Paravan și au fost lăsate deoparte. O copie a fișierului original a fost păstrată ca „%2$@” în dosarul de date al Paravan.";
+"rulesCopyFailedHold" = "Paravan nu a putut păstra o copie a fișierului de reguli, așa că lasă fișierul și filtrul neschimbate în această sesiune: modificările pe care le faceți acum nu sunt salvate.";
 "importSkippedUnreadable" = "%ld reguli din fișier nu au putut fi citite și vor fi lăsate deoparte.";
 "editorFolderTooBroadTitle" = "Acest dosar este prea cuprinzător pentru o regulă";
 "editorFolderTooBroadMessage" = "O regulă de dosar se aplică fiecărui program din dosar, indiferent de semnătura de cod. „%@” cuprinde prea mult din sistem sau din contul dumneavoastră. Alegeți un dosar mai specific.";
@@ -484,6 +488,7 @@
 "securityUnlockUntilQuit" = "Deblochează până la închidere…";
 "securityUnlockReason" = "deblocarea editării regulilor";
 "securityLockedMessage" = "Editarea regulilor este blocată. Deblocați-o cu Touch ID sau cu parola de administrator.";
+"lockRaiseOnlyHint" = "Editarea este blocată: protecțiile pot fi activate sau înăsprite, dar nu pot fi dezactivate sau slăbite.";
 "settingsSecurityOther" = "Altele";
 "securityDenyUnsigned" = "Refuză procesele nesemnate fără a întreba";
 "securityDenyUnsignedNote" = "Încercările de conectare ale proceselor fără semnătură de cod validă sunt refuzate automat în modul Alertă.";
@@ -942,6 +947,7 @@
 "securityLockUnprotected" = "Blocarea este stocată doar în preferințele dvs. și ar putea fi dezactivată din Terminal. Protejați-o cu parola unui administrator.";
 "securityLockProtect" = "Protejează cu parola administratorului";
 "securityLockFailed" = "Blocarea nu a putut fi modificată.";
+"securityLockWaitsForRuleFile" = "Blocarea poate fi protejată după ce decideți ce faceți cu fișierul de reguli care nu a putut fi citit.";
 "iapTitle" = "Explicația dezvoltatorului";
 "iapIfDenied" = "Dacă este refuzată: %@";
 "iapFrom" = "Sursa: %@";
@@ -1385,6 +1391,14 @@
 "lockCoversSettingsLabel" = "Blocarea protejează și setările";
 "lockCoversCLI" = "Blocarea oprește și modificările din paravan-cli";
 "cliLocked" = "Editarea este blocată în Paravan; deblocați-o înainte de a modifica regulile din linia de comandă.";
+"cliAdminRequired" = "Regulile pentru toți utilizatorii sau pentru alte conturi pot fi modificate doar de un administrator; nu s-a modificat nimic.";
+"cliManagedGroup" = "Grupul de reguli „%@” este gestionat de un profil de configurare și nu poate fi dezactivat aici.";
+"cliSkippedRules" = "%ld reguli din fișierul curent de reguli nu au putut fi citite și au fost omise.";
+"cliKeptCopy" = "S-a păstrat o copie a fișierului de reguli ilizibil: %@";
+"cliCopyFailed" = "Nu s-a putut păstra o copie a fișierului curent de reguli; nu s-a modificat nimic.";
+"cliUpdatePartial" = "%ld grupuri de reguli nu au putut fi actualizate.";
+"cliNothingToUpdate" = "Niciun grup de reguli activ de actualizat.";
+"cliExportFailed" = "Regulile nu au putut fi codificate.";
 "cliPreferenceFailed" = "Preferința „%@” nu a putut fi scrisă.";
 "cliDownloadFailed" = "Descărcarea a eșuat";
 "cliDownloadFailedFor" = "Descărcarea a eșuat: %@";

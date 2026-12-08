@@ -225,7 +225,7 @@
 "intervalMonthly" = "Her ay";
 "intervalNever" = "Elle";
 "toastBlocklistExists" = "Bu engel listesi zaten ekli.";
-"errorBlocklistHTTPS" = "Engel listeleri HTTPS üzerinden yüklenmelidir.";
+"errorBlocklistHTTPS" = "Engel listeleri HTTPS üzerinden, internetteki bir adresten yüklenmelidir (bu Mac ya da yerel ağ olamaz).";
 "errorBlocklistTruncated" = "Bu listenin yalnızca ilk %1$ld girdisi yüklendi; kalanı alınmadı.";
 
 "exportDefaultName" = "Paravan Kuralları";
@@ -385,6 +385,8 @@
 "notifyBlocklistFailedBody" = "%@ indirilemedi.";
 "notifyProfileTitle" = "Profil Etkinleştirildi";
 "notifyProfileBody" = "Bir ağa katılınca “%@” etkinleştirildi.";
+"notifyProfileUnidentifiedTitle" = "Profil Kapatıldı";
+"notifyProfileUnidentifiedBody" = "Ağ doğrulanamadığı için “%@” kapatıldı. Profili elle yeniden seçebilirsiniz.";
 
 "settingsGeneral" = "Genel";
 "settingsStatusMenu" = "Durum Menüsü";
@@ -471,9 +473,11 @@
 "rulesUnreadableBackups" = "Otomatik yedeklerden birini geri yükleyebilir (%1$ld yedek var, en yenisi %2$@ tarihli) ya da fabrika kurallarıyla sürdürebilirsiniz.";
 "rulesUnreadableNoBackups" = "Geri yüklenecek otomatik yedek yok; Paravan fabrika kurallarıyla sürüyor.";
 "rulesUnreadableContinue" = "Fabrika Kurallarıyla Sürdür";
+"rulesUnreadableNotCopied" = "Paravan okunamayan kural dosyasının bir kopyasını saklayamadı; bu yüzden dosya değiştirilmedi ve hiçbir şey değişmedi. Boş disk alanını ve Paravan'ın veri klasörünün izinlerini denetleyip yeniden deneyin.";
 "rulesPreviousCopyMessage" = "Paravan kural dosyanızı okuyamadı ve onun yerine önceki kopyasını yükledi. Son değişiklikleriniz eksik olabilir. Okunamayan dosyanın bir kopyası Paravan'ın veri klasöründe “%@” adıyla saklandı.";
 "rulesSkippedTitle" = "Bazı kurallar okunamadı";
 "rulesSkippedMessage" = "Kural dosyasındaki %1$ld kural Paravan'ın bu sürümünce okunamadı ve dışarıda bırakıldı. Özgün dosyanın bir kopyası Paravan'ın veri klasöründe “%2$@” adıyla saklandı.";
+"rulesCopyFailedHold" = "Paravan kural dosyasının bir kopyasını saklayamadı; bu yüzden bu oturumda dosyayı ve süzgeci olduğu gibi bırakıyor: şimdi yaptığınız değişiklikler kaydedilmez.";
 "importSkippedUnreadable" = "Dosyadaki %ld kural okunamadı ve dışarıda bırakılacak.";
 "editorFolderTooBroadTitle" = "Bu klasör bir kural için fazla geniş";
 "editorFolderTooBroadMessage" = "Klasör kuralı, kod imzası ne olursa olsun klasörün içindeki her programa uyar. “%@” sistemin ya da hesabınızın çok büyük bir bölümünü içeriyor. Daha belirli bir klasör seçin.";
@@ -484,6 +488,7 @@
 "securityUnlockUntilQuit" = "Çıkana Dek Kilidi Aç…";
 "securityUnlockReason" = "kural düzenleme kilidini açmak";
 "securityLockedMessage" = "Kural düzenleme kilitli. Touch ID ya da yönetici parolanızla açın.";
+"lockRaiseOnlyHint" = "Düzenleme kilitli: korumalar açılabilir ya da sıkılaştırılabilir, ancak kapatılamaz ya da gevşetilemez.";
 "settingsSecurityOther" = "Diğer";
 "securityDenyUnsigned" = "İmzasız süreçleri sormadan reddet";
 "securityDenyUnsignedNote" = "Geçerli kod imzası olmayan süreçlerin bağlantı girişimleri Uyarı kipinde kendiliğinden reddedilir.";
@@ -942,6 +947,7 @@
 "securityLockUnprotected" = "Kilit yalnızca tercihlerinizde saklanıyor ve Terminal'den kapatılabilir. Yönetici parolasıyla koruyun.";
 "securityLockProtect" = "Yönetici Parolasıyla Koru";
 "securityLockFailed" = "Kilit değiştirilemedi.";
+"securityLockWaitsForRuleFile" = "Okunamayan kural dosyası hakkında karar verdikten sonra kilit korunabilir.";
 "iapTitle" = "Geliştiricinin Açıklaması";
 "iapIfDenied" = "Reddedilirse: %@";
 "iapFrom" = "Kaynak: %@";
@@ -1385,6 +1391,14 @@
 "lockCoversSettingsLabel" = "Kilit ayarları da korusun";
 "lockCoversCLI" = "Kilit paravan-cli değişikliklerini de engellesin";
 "cliLocked" = "Paravan'da düzenleme kilitli; komut satırından kural değiştirmeden önce kilidi açın.";
+"cliAdminRequired" = "Herkes ya da başka hesaplar için geçerli kuralları yalnızca bir yönetici değiştirebilir; hiçbir şey değiştirilmedi.";
+"cliManagedGroup" = "“%@” kural grubu bir yapılandırma profiliyle yönetiliyor ve burada kapatılamaz.";
+"cliSkippedRules" = "Şimdiki kural dosyasındaki %ld kural okunamadı ve atlandı.";
+"cliKeptCopy" = "Okunamayan kural dosyasının bir kopyası saklandı: %@";
+"cliCopyFailed" = "Şimdiki kural dosyasının kopyası saklanamadı; hiçbir şey değiştirilmedi.";
+"cliUpdatePartial" = "%ld kural grubu güncellenemedi.";
+"cliNothingToUpdate" = "Güncellenecek etkin kural grubu yok.";
+"cliExportFailed" = "Kurallar kodlanamadı.";
 "cliPreferenceFailed" = "“%@” tercihi yazılamadı.";
 "cliDownloadFailed" = "İndirme başarısız";
 "cliDownloadFailedFor" = "İndirme başarısız: %@";

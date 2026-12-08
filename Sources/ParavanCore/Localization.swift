@@ -149,6 +149,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case notifyBlocklistFailedBody, notifyBlocklistFailedOption, notifyBlocklistFailedOptionNote, notifyBlocklistFailedTitle
     case notifyBlocklistOption, notifyBlocklistOptionNote, notifyBlocklistUpdatedBody, notifyBlocklistUpdatedTitle
     case notifyProfileBody, notifyProfileOption, notifyProfileOptionNote, notifyProfileTitle, notifySilentAllowedTitle
+    case notifyProfileUnidentifiedBody, notifyProfileUnidentifiedTitle
     case notifySilentBody, notifySilentDeniedTitle, notifySilentOption, notifySilentOptionNote, notifyTimeoutAllowed
     case notifyTimeoutDenied, notifyTimeoutOption, notifyTimeoutOptionNote, notifyTimeoutTitle
     case optionOff, optionOn
@@ -178,7 +179,8 @@ public enum LKey: String, CaseIterable, Sendable {
     case secondsFormat
     case securityDenyUnsigned, securityDenyUnsignedNote, securityLock, securityLockNote, securityLockedMessage
     case securityLockedTitle, securityUnlock, securityUnlockReason, securityUnlockUntilQuit, securityUnlockedTitle
-    case rulesUnreadableTitle, rulesUnreadableMessage, rulesUnreadableBackups, rulesUnreadableNoBackups, rulesUnreadableContinue, rulesPreviousCopyMessage, rulesSkippedTitle, rulesSkippedMessage, importSkippedUnreadable, editorFolderTooBroadTitle, editorFolderTooBroadMessage, ownerNarrowedToast
+    case lockRaiseOnlyHint
+    case rulesUnreadableTitle, rulesUnreadableMessage, rulesUnreadableBackups, rulesUnreadableNoBackups, rulesUnreadableContinue, rulesUnreadableNotCopied, rulesPreviousCopyMessage, rulesSkippedTitle, rulesSkippedMessage, rulesCopyFailedHold, importSkippedUnreadable, editorFolderTooBroadTitle, editorFolderTooBroadMessage, ownerNarrowedToast
     case securityVerifyNames, securityVerifyNamesNote
     case settingsAPSEnable, settingsAPSNote, settingsAPSUnknown, settingsActiveProfile, settingsAdvanced, settingsAlert
     case settingsAlertDetail, settingsAlertDetailNote, settingsAppearance, settingsAutoConfirm, settingsAutoConfirmAction
@@ -231,6 +233,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case summaryOver, summaryOverRange
     case cliPreferenceFailed, cliDownloadFailed, cliDownloadFailedFor, cliNoHistory, cliUnsupported
     case lockAllowsProfiles, lockCoversSettingsLabel, lockCoversCLI, cliLocked
+    case cliAdminRequired, cliManagedGroup, cliSkippedRules, cliKeptCopy, cliCopyFailed, cliUpdatePartial, cliNothingToUpdate, cliExportFailed
     case networksSearch, networksKind, networksKindAll, networksKindWiFi, networksKindWired, networksAction, networksActionAll, networksActionProfile, networksForgetSelected, networksIdentifier, networksLastSeenLabel, profileIcon, profileEdit, menuNewProfile
     case alertKeepMinimized
     case alertNoteSection
@@ -297,7 +300,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case widgetDenied24h, widgetShadowDenied24h, widgetBlocked24h, widgetTraffic24h, widgetSent24h, widgetReceived24h, widgetRate, widgetUnapproved, ccEditWidgets, ccDoneEditing, ccMoveUp, ccMoveDown, ccDetach, ccWindowTitle, ccFocus, ccFocusTitle
     case problemAdHoc, problemNotAppleRoot, problemProcessEnded, warningTranslocated, warningInternationalDomain
     case iapTitle, iapIfDenied, iapFrom, iapServices, iapEssential
-    case securityLockProtected, securityLockUnprotected, securityLockProtect, securityLockFailed
+    case securityLockProtected, securityLockUnprotected, securityLockProtect, securityLockFailed, securityLockWaitsForRuleFile
     case problemUnsigned, problemInvalid, problemLibraryInvalidated, problemRevoked, problemDeveloperBuild, problemUnreadable, identityLevelTitle, identityLevelSignature, identityLevelCodeIdentifier, identityLevelPath, identityLevelNote, identityWeakenTitle, identityWeakenMessage, identityWeakenConfirm
     case cliUsage, cliUnknownCommand, cliNoDocument, cliDisabled, cliVerdictAllow, cliVerdictDeny, cliVerdictNoRule, cliBackupWritten, cliExported
     case inspectorVia, inspectorUser, editorViaAny, editorViaClear, editorUserPrompt, editorViaNote, ruleVia, ruleUser, monitorRuleForHelper

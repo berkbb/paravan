@@ -225,7 +225,7 @@
 "intervalMonthly" = "Monthly";
 "intervalNever" = "Manually";
 "toastBlocklistExists" = "This blocklist is already added.";
-"errorBlocklistHTTPS" = "Blocklists must be loaded over HTTPS.";
+"errorBlocklistHTTPS" = "Blocklists must be loaded over HTTPS from an internet address (not from this Mac or the local network).";
 "errorBlocklistTruncated" = "Only the first %1$ld entries of this list were loaded; the rest was left out.";
 
 "exportDefaultName" = "Paravan Rules";
@@ -385,6 +385,8 @@
 "notifyBlocklistFailedBody" = "%@ could not be downloaded.";
 "notifyProfileTitle" = "Profile Activated";
 "notifyProfileBody" = "“%@” was activated after joining a network.";
+"notifyProfileUnidentifiedTitle" = "Profile Turned Off";
+"notifyProfileUnidentifiedBody" = "The network could not be identified, so “%@” was turned off. You can select it again by hand.";
 
 "settingsGeneral" = "General";
 "settingsStatusMenu" = "Status Menu";
@@ -471,9 +473,11 @@
 "rulesUnreadableBackups" = "You can restore one of the automatic backups (%1$ld available, the newest from %2$@) or continue with the factory rules.";
 "rulesUnreadableNoBackups" = "There is no automatic backup to restore, so Paravan continues with the factory rules.";
 "rulesUnreadableContinue" = "Continue with Factory Rules";
+"rulesUnreadableNotCopied" = "Paravan could not keep a copy of the unreadable rule file, so the file was not replaced and nothing was changed. Check the free disk space and the permissions of Paravan's data folder, then try again.";
 "rulesPreviousCopyMessage" = "Paravan could not read your rule file and loaded its previous copy instead. Your most recent changes may be missing. A copy of the unreadable file was kept as “%@” in Paravan's data folder.";
 "rulesSkippedTitle" = "Some rules could not be read";
 "rulesSkippedMessage" = "%1$ld rules in the rule file could not be read by this version of Paravan and were left out. A copy of the original file was kept as “%2$@” in Paravan's data folder.";
+"rulesCopyFailedHold" = "Paravan could not keep a copy of the rule file, so it leaves the file and the filter unchanged in this session: changes you make now are not saved.";
 "importSkippedUnreadable" = "%ld rules in the file could not be read and will be left out.";
 "editorFolderTooBroadTitle" = "This folder is too broad for a rule";
 "editorFolderTooBroadMessage" = "A folder rule matches every program inside the folder, whatever its code signature. “%@” contains too much of the system or of your account. Choose a more specific folder.";
@@ -484,6 +488,7 @@
 "securityUnlockUntilQuit" = "Unlock Until Quit…";
 "securityUnlockReason" = "unlock rule editing";
 "securityLockedMessage" = "Rule editing is locked. Unlock it with Touch ID or your administrator password.";
+"lockRaiseOnlyHint" = "Editing is locked: protections can be turned on or made stricter, but not turned off or weakened.";
 "settingsSecurityOther" = "Other";
 "securityDenyUnsigned" = "Deny unsigned processes without asking";
 "securityDenyUnsignedNote" = "Connection attempts from processes without a valid code signature are denied automatically in Alert mode.";
@@ -942,6 +947,7 @@
 "securityLockUnprotected" = "The lock is only stored in your preferences and could be turned off from Terminal. Protect it with an administrator password.";
 "securityLockProtect" = "Protect with Administrator Password";
 "securityLockFailed" = "The lock could not be changed.";
+"securityLockWaitsForRuleFile" = "The lock can be protected once you have decided what to do about the unreadable rule file.";
 "iapTitle" = "Developer’s Explanation";
 "iapIfDenied" = "If denied: %@";
 "iapFrom" = "Source: %@";
@@ -1385,6 +1391,14 @@
 "lockCoversSettingsLabel" = "Lock also protects settings";
 "lockCoversCLI" = "Lock also blocks changes from paravan-cli";
 "cliLocked" = "Editing is locked in Paravan; unlock it before changing rules from the command line.";
+"cliAdminRequired" = "Rules for everyone or for other accounts can only be changed by an administrator; nothing was changed.";
+"cliManagedGroup" = "The rule group “%@” is managed by a configuration profile and cannot be disabled here.";
+"cliSkippedRules" = "%ld rules in the current rule file could not be read and were skipped.";
+"cliKeptCopy" = "A copy of the unreadable rule file was kept: %@";
+"cliCopyFailed" = "A copy of the current rule file could not be kept; nothing was changed.";
+"cliUpdatePartial" = "%ld rule groups could not be updated.";
+"cliNothingToUpdate" = "No enabled rule group to update.";
+"cliExportFailed" = "The rules could not be encoded.";
 "cliPreferenceFailed" = "Could not write the preference “%@”.";
 "cliDownloadFailed" = "Download failed";
 "cliDownloadFailedFor" = "Download failed: %@";
