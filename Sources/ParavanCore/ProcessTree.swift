@@ -45,19 +45,36 @@ public enum PacketCapture {
     /// `seconds` saniye yakalayıp çıkan komut. Dosya root'un yeni oluşturduğu klasöre yazılır; dosya ve klasör
     /// (`chown -h`: simgesel bağ izlenmez) kullanıcıya devredilir ve klasörün yolu yazdırılır.
     ///
-    /// Süreyi kabuk sınırlar: `tcpdump` arka planda başlar, süre dolunca durdurulur (SIGINT dosyayı kapatır; bir saniye
-    /// sonra hâlâ duruyorsa SIGKILL) ve beklenir. `tcpdump`un kendi süre seçeneği (`-G`) yalnızca paket geldiğinde
-    /// değerlendirilir; hiç paket gelmeyen bir yakalama root olarak sonsuza dek açık kalırdı. Çocuk süreç `wait` ile
-    /// toplanana dek kimliği yeniden kullanılamaz, bu yüzden sinyal başka bir sürece gidemez.
+    /// Süreyi kabuk sınırlar: `tcpdump` arka planda başlar ve her saniye hâlâ çalışıp çalışmadığına bakılır. Süre
+    /// dolunca SIGTERM ile durdurulur (arka plan işinde SIGINT kabukça yok sayılabilir; SIGTERM sayılmaz), bir saniye
+    /// içinde çıkmazsa SIGKILL gönderilir; `-U` her paketi hemen dosyaya yazdığından zorla durdurmada da yakalanan
+    /// kaybolmaz. `tcpdump` süre dolmadan hata ile çıkarsa (ör. geçersiz süzgeç) beklenmez: klasör silinir ve komut
+    /// hata ile biter. `tcpdump`un kendi süre seçeneği (`-G`) yalnızca paket geldiğinde değerlendirilir; hiç paket
+    /// gelmeyen bir yakalama root olarak sonsuza dek açık kalırdı. Canlılık `kill -0` ile değil `ps` ile sınanır
+    /// (toplanmamış bir çocuk "Z" görünür ve `kill -0`a yanıt verir). Çocuk süreç `wait` ile toplanana dek kimliği
+    /// yeniden kullanılamaz, bu yüzden sinyal başka bir sürece gidemez.
     public static func command(filter: String, seconds: Int, owner: uid_t) -> String? {
+        command(filter: filter, seconds: seconds, owner: owner, tcpdumpPath: tcpdump, prefix: folderPrefix)
+    }
+
+    /// Testler sahte bir `tcpdump` ve geçici bir klasör önekiyle çalıştırır (root olmadan).
+    static func command(filter: String, seconds: Int, owner: uid_t, tcpdumpPath: String, prefix: String) -> String? {
         guard filter.allSatisfy({ $0.isLetter || $0.isNumber || " .:".contains($0) }) else {
             return nil
         }
         let chown = "/usr/sbin/chown -h " + String(owner) + " "
         let duration = String(min(maxSeconds, max(1, seconds)))
-        return "D=$(/usr/bin/mktemp -d " + folderPrefix + "XXXXXXXXXXXX) || exit 1; "
-            + tcpdump + " -i any -n -w $D/" + fileName + " " + filter + " >/dev/null 2>&1 & P=$!; "
-            + "/bin/sleep " + duration + "; /bin/kill -INT $P 2>/dev/null; /bin/sleep 1; /bin/kill -KILL $P 2>/dev/null; wait $P 2>/dev/null; "
+        // A: tcpdump hâlâ çalışıyor mu (yoksa ya da toplanmayı bekliyorsa, "Z", hayır). Komut AppleScript dizgisine
+        // girdiği için tırnak ve ters bölü kullanılmaz.
+        let alive = "A() { /bin/ps -o stat= -p $P 2>/dev/null | /usr/bin/grep -qv Z; }; "
+        // Süre saatle ölçülür (`ps` her denemede biraz zaman alır; sayaç süreyi uzatırdı). E=1: tcpdump kendisi bitti.
+        return "D=$(/usr/bin/mktemp -d " + prefix + "XXXXXXXXXXXX) || exit 1; "
+            + tcpdumpPath + " -i any -n -U -w $D/" + fileName + " " + filter + " >/dev/null 2>&1 & P=$!; " + alive
+            + "T=$(($(/bin/date +%s) + " + duration + ")); E=1; "
+            + "while A; do if [ $(/bin/date +%s) -ge $T ]; then E=0; break; fi; /bin/sleep 1; done; "
+            + "if [ $E -eq 0 ]; then /bin/kill -TERM $P 2>/dev/null; J=0; while [ $J -lt 10 ] && A; do /bin/sleep 0.1; J=$((J+1)); done; "
+            + "/bin/kill -KILL $P 2>/dev/null; fi; wait $P; S=$?; "
+            + "if [ $E -eq 1 ] && [ $S -ne 0 ]; then /bin/rm -rf $D; exit 1; fi; "
             + chown + "$D/" + fileName + " ; " + chown + "$D && /bin/echo $D"
     }
 

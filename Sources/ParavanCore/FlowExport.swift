@@ -341,23 +341,57 @@ public struct FlowAggregate: Identifiable, Equatable, Sendable {
             .joined(separator: "|")
     }
 
+    /// Görünümdeki en çok satır.
+    public static let tableLimit = 5_000
+
     /// Yeni kayıtları ekler; en çok `limit` satır, en eski görülen düşer.
-    public static func merge(_ flows: [ExportedFlow], into table: inout [String: FlowAggregate], now: Date = Date(), limit: Int = 5_000) {
+    public static func merge(_ flows: [ExportedFlow], into table: inout [String: FlowAggregate], now: Date = Date(), limit: Int = tableLimit) {
+        for flow in flows {
+            add(FlowAggregate(id: Self.key(of: flow), flow: flow, records: 1, lastSeen: now), into: &table)
+        }
+        trim(&table, limit: limit)
+    }
+
+    /// Toplayıcının biriktirdiği (önceden toplanmış) satırları ekler; en çok `limit` satır, en eski görülen düşer.
+    public static func merge(_ batch: [String: FlowAggregate], into table: inout [String: FlowAggregate], limit: Int = tableLimit) {
+        for aggregate in batch.values { add(aggregate, into: &table) }
+        trim(&table, limit: limit)
+    }
+
+    /// Toplayıcı kuyruğunda biriktirir: bilinen satır güncellenir, yeni satır yalnızca `capacity` dolmadıysa eklenir.
+    /// Dolu kuyruğa gelen yeni satırlar düşürülür ve sayıları döner (ana iş parçacığı yetişemezse bellek büyümez).
+    @discardableResult
+    public static func accumulate(_ flows: [ExportedFlow], into pending: inout [String: FlowAggregate], now: Date = Date(), capacity: Int = tableLimit) -> Int {
+        var dropped = 0
         for flow in flows {
             let key = Self.key(of: flow)
-            if var existing = table[key] {
-                existing.flow.bytes = FlowExportDecoder.saturatingSum(existing.flow.bytes, flow.bytes)
-                existing.flow.packets = FlowExportDecoder.saturatingSum(existing.flow.packets, flow.packets)
-                existing.flow.end = flow.end ?? existing.flow.end
-                existing.records += 1
-                existing.lastSeen = now
-                table[key] = existing
-            } else {
-                table[key] = FlowAggregate(id: key, flow: flow, records: 1, lastSeen: now)
+            guard pending[key] != nil || pending.count < capacity else {
+                dropped += 1
+                continue
             }
+            add(FlowAggregate(id: key, flow: flow, records: 1, lastSeen: now), into: &pending)
         }
-        if table.count > limit {
-            for (key, _) in table.sorted(by: { $0.value.lastSeen < $1.value.lastSeen }).prefix(table.count - limit) { table.removeValue(forKey: key) }
+        return dropped
+    }
+
+    static func add(_ aggregate: FlowAggregate, into table: inout [String: FlowAggregate]) {
+        guard var existing = table[aggregate.id] else {
+            table[aggregate.id] = aggregate
+            return
         }
+        existing.flow.bytes = FlowExportDecoder.saturatingSum(existing.flow.bytes, aggregate.flow.bytes)
+        existing.flow.packets = FlowExportDecoder.saturatingSum(existing.flow.packets, aggregate.flow.packets)
+        existing.flow.end = aggregate.flow.end ?? existing.flow.end
+        existing.records += aggregate.records
+        existing.lastSeen = max(existing.lastSeen, aggregate.lastSeen)
+        table[aggregate.id] = existing
+    }
+
+    /// Sınır aşılınca en eski görülenler düşer. Tablo sınırın onda biri kadar daha boşaltılır: sınırdaki bir tabloya
+    /// her yeni satırda bütün tabloyu yeniden sıralamak gerekmez.
+    static func trim(_ table: inout [String: FlowAggregate], limit: Int) {
+        guard table.count > limit else { return }
+        let target = limit - limit / 10
+        for (key, _) in table.sorted(by: { $0.value.lastSeen < $1.value.lastSeen }).prefix(table.count - target) { table.removeValue(forKey: key) }
     }
 }

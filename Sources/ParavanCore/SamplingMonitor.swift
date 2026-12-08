@@ -132,21 +132,13 @@ public enum SamplingParsers {
         return result
     }
 
+    /// Satırı virgüllerden böler. nettop adları tırnağa almaz ve süreç adında tırnak olabilir: tırnak bölmeyi
+    /// etkilemez (eskiden tek tırnaklı bir ad satırın geri kalanını tek alana çevirip satırı düşürürdü). Yalnızca
+    /// baştan sona tırnak içindeki alanın tırnakları atılır.
     static func splitCSV(_ line: String) -> [String] {
-        var fields: [String] = []
-        var current = ""
-        var quoted = false
-        for character in line {
-            switch character {
-            case "\"": quoted.toggle()
-            case "," where !quoted:
-                fields.append(current)
-                current = ""
-            default: current.append(character)
-            }
+        line.split(separator: ",", omittingEmptySubsequences: false).map { field in
+            field.count >= 2 && field.hasPrefix("\"") && field.hasSuffix("\"") ? String(field.dropFirst().dropLast()) : String(field)
         }
-        fields.append(current)
-        return fields
     }
 }
 

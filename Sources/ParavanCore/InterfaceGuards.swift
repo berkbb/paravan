@@ -23,6 +23,18 @@ public enum AlertInputGate {
         canEdit ? RuleLifetime.presets : RuleLifetime.presets.filter(\.isSession)
     }
 
+    /// Uyarıdaki seçici ya da onay kutusu değişikliği kabul edilir mi?
+    /// - `pointerOrKeyEvent`: güncel olay bir fare ya da klavye olayı; karar düğmelerle aynı denetimindir (`eventAccepted`).
+    /// - Olay yoksa ya da başka türdense (erişilebilirlik eylemi, açılır menü izlemesi) benzetilmiş girdi engeli açıkken
+    ///   yalnızca VoiceOver çalışıyorsa ya da değişiklik panele gelen gerçek bir fare / tuş olayından (onunla açılan
+    ///   açılır menüden) doğduysa kabul edilir. Erişilebilirlik izni olan bir süreç kapsamı ya da süreyi değiştiremez.
+    public static func acceptsControlChange(
+        blocksSimulatedInput: Bool, pointerOrKeyEvent: Bool, eventAccepted: Bool, voiceOverRunning: Bool, stemsFromRealInput: Bool
+    ) -> Bool {
+        if pointerOrKeyEvent { return eventAccepted }
+        return !blocksSimulatedInput || voiceOverRunning || stemsFromRealInput
+    }
+
     /// Seçili süre sunulanlar arasında değilse (ör. uyarı açıkken düzenleme kilitlendiyse) "program kapanana dek".
     public static func effectiveLifetime(_ lifetime: RuleLifetime, canEdit: Bool) -> RuleLifetime {
         offeredLifetimes(canEdit: canEdit).contains(lifetime) ? lifetime : .untilQuit
@@ -44,6 +56,8 @@ public enum RuleEditorInput {
     /// değer her zaman kaydedilebilir bir değerdir.
     public static func remainingMinutesText(until expiry: Date, now: Date = Date()) -> String {
         let minutes = (expiry.timeIntervalSince(now) / 60).rounded(.up)
+        // Sayı olmayan bir süre (NaN) `Int(_:)` ile çökerdi; en kısa kaydedilebilir değer gösterilir.
+        guard !minutes.isNaN else { return "1" }
         return String(Int(min(max(minutes, 1), Double(RuleLifetime.maxCustomMinutes))))
     }
 
@@ -66,6 +80,11 @@ public enum RuleSelection {
     /// Seçimin görünen bölümü.
     public static func visible<ID: Hashable>(_ selection: Set<ID>, in visible: some Sequence<ID>) -> Set<ID> {
         selection.intersection(visible)
+    }
+
+    /// Seçimin görünen öğeleri, listedeki sırayla (menü komutları ve denetçideki sayı ile tek kural ayrıntısı).
+    public static func visibleItems<Item: Identifiable>(_ selection: Set<Item.ID>, in visible: [Item]) -> [Item] {
+        selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
     }
 
     /// Sağ tık menüsünün hedefi: tıklanan satır seçiliyse seçimin görünen bölümü, değilse yalnızca tıklanan satır.

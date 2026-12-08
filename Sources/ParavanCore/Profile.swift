@@ -160,7 +160,10 @@ public enum NetworkIdentity {
                   line[line.index(after: open)..<close] == router else { continue }
             let fields = line[line.index(after: close)...].split(separator: " ")
             guard fields.count >= 2, fields[0] == "at", let mac = ArpTable.normalizedMAC(String(fields[1])) else { continue }
-            if let interface, let on = fields.firstIndex(of: "on"), on + 1 < fields.count, fields[on + 1] != interface { continue }
+            // Arayüz istenmişse girdi o arayüzde olmalıdır; arayüzü yazılmamış girdi başka bir ağa ait olabilir.
+            if let interface {
+                guard let on = fields.firstIndex(of: "on"), on + 1 < fields.count, fields[on + 1] == interface else { continue }
+            }
             return mac
         }
         return nil

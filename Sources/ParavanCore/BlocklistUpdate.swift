@@ -19,9 +19,10 @@ public enum BlocklistUpdate {
         Blocklist.isAcceptableSource(url) && url.scheme?.lowercased() == "https"
     }
 
-    /// İndirilen metni ayrıştırır ve listenin kurallarını üretir. İndirilen dosyadaki onay durumu, köken ve grup
-    /// kimliği dikkate alınmaz: onay `approved` ile, köken ve grup listeyle belirlenir. Ağır iştir (yüz binlerce girdi);
-    /// ana iş parçacığının dışında çağrılmalıdır.
+    /// İndirilen metni ayrıştırır ve listenin kurallarını üretir. İndirilen dosyadaki onay durumu, köken, grup kimliği
+    /// ve kullanıcı dikkate alınmaz: onay `approved` ile, köken ve grup listeyle belirlenir; grup kuralları her zaman
+    /// herkes içindir (dosya bir hesabı ya da sistem hesaplarını seçemez, kapı da onları herkes kuralı olarak denetler).
+    /// Ağır iştir (yüz binlerce girdi); ana iş parçacığının dışında çağrılmalıdır.
     public static func parse(_ data: Data, blocklist: Blocklist, approved: Bool) throws -> Parsed {
         let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: blocklist.format)
         let rules: [Rule]
@@ -31,6 +32,7 @@ public enum BlocklistUpdate {
                 rule.id = UUID()
                 rule.groupID = blocklist.id
                 rule.origin = .blocklist
+                rule.user = nil
                 rule.isApproved = approved
                 return rule
             }

@@ -121,10 +121,25 @@ public struct Blocklist: Codable, Identifiable, Hashable, Sendable {
         return now.timeIntervalSince(lastUpdated) >= seconds
     }
 
-    /// Yalnızca https (ve yerel dosya) kaynakları kabul edilir; düz http ile gelen liste yolda değiştirilebilir.
+    /// Yalnızca https kaynakları kabul edilir; düz http ile gelen liste yolda değiştirilebilir. Yerel dosya adresi
+    /// kabul edilmez (güncelleme onu hiç indiremezdi). Kullanıcı adı ya da parola taşıyan adresler, bu Mac
+    /// (`localhost`), yerel ağ adları (`.local`) ve geri döngü, özel, bağlantı-yerel gibi ayrılmış adresler de
+    /// reddedilir: abonelik, uygulamaya yerel ağdaki aygıtlara istek yaptıramaz. Yönlendirmeler de aynı denetimden
+    /// geçer (`CappedDownload`).
     public static func isAcceptableSource(_ url: URL) -> Bool {
-        let scheme = url.scheme?.lowercased()
-        return scheme == "https" || (scheme == "file" && url.isFileURL)
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              var host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty else { return false }
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty, host != "localhost", !host.hasSuffix(".localhost"), !host.hasSuffix(".local") else { return false }
+        // `inet_aton` "127.1", "2130706433" ve "0x7f.1" gibi kısa ve sayısal IPv4 yazımlarını da çözer (sistem çözücüsü
+        // de bunları adres sayar).
+        var v4 = in_addr()
+        if inet_aton(host, &v4) != 0 {
+            return !ReservedAddresses.contains(IPAddress.Value(bytes: withUnsafeBytes(of: v4.s_addr) { Array($0) }))
+        }
+        if let value = IPAddress.parse(host) { return !ReservedAddresses.contains(value) }
+        return true
     }
 }
 
@@ -134,15 +149,27 @@ enum ReservedAddresses {
     static let ranges: [IPAddress.Range] = [
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
         "224.0.0.0/4", "255.255.255.255/32", "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8",
+        // Yerel kullanım için NAT64 öneki (RFC 8215).
+        "64:ff9b:1::/48",
     ].compactMap(IPAddress.parseCIDR)
 
+    /// İyi bilinen NAT64 öneki (RFC 6052): son 32 bit bir IPv4 adresidir ("64:ff9b::7f00:1" = 127.0.0.1).
+    static let nat64 = IPAddress.parseCIDR("64:ff9b::/96")!
+
     static func contains(_ value: IPAddress.Value) -> Bool {
-        ranges.contains { $0.contains(value) }
+        if nat64.contains(value) { return contains(IPAddress.Value(bytes: Array(value.bytes[12..<16]))) }
+        return ranges.contains { $0.contains(value) }
     }
 
     /// Aralık ayrılmış bir aralıkla kesişiyor mu? (İki CIDR aralığı, biri ötekinin ağ adresini içeriyorsa kesişir.)
+    /// NAT64 önekindeki aralık, gömülü IPv4 aralığına göre denetlenir; öneki bütünüyle kapsayan aralık ayrılmış
+    /// adresleri de kapsar.
     static func overlaps(_ range: IPAddress.Range) -> Bool {
-        ranges.contains { $0.contains(range.network) || range.contains($0.network) }
+        if range.network.isIPv6, range.prefix < 96, range.contains(nat64.network) { return true }
+        if range.network.isIPv6, range.prefix >= 96, nat64.contains(range.network) {
+            return overlaps(IPAddress.Range(network: IPAddress.Value(bytes: Array(range.network.bytes[12..<16])), prefix: range.prefix - 96))
+        }
+        return ranges.contains { $0.contains(range.network) || range.contains($0.network) }
     }
 }
 
@@ -184,12 +211,15 @@ public enum BlocklistParser {
             var exceptions: Set<String> = []
             var skipped = 0
             var truncated = false
+            // Sınıra varılınca okuma durur; adblock listesinde ise kalan satırlardan yalnızca istisnalar okunur. Sınırdan
+            // sonra gelen bir istisna kaybolursa izin verilmesi gereken alan adı engellenirdi.
             lines: for rawLine in text.split(whereSeparator: \.isNewline) {
                 let line = String(rawLine)
                 if resolved == .adblock, let exempt = exception(fromLine: line) {
                     exceptions.insert(exempt)
                     continue
                 }
+                if truncated { continue }
                 if resolved != .adblock, let address = address(fromLine: line) {
                     guard !seen.contains(address) else { continue }
                     guard ordered.count + addresses.count < maxEntries else {
@@ -208,6 +238,7 @@ public enum BlocklistParser {
                 for name in names where !seen.contains(name) {
                     guard ordered.count + addresses.count < maxEntries else {
                         truncated = true
+                        if resolved == .adblock { continue lines }
                         break lines
                     }
                     seen.insert(name)

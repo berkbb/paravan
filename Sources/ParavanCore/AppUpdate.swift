@@ -164,18 +164,30 @@ public enum AppUpdateChecker {
         tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
     }
 
-    /// Sayısal karşılaştırma; eksik bileşenler 0 sayılır ("1.1" == "1.1.0", "1.0.10" > "1.0.9").
+    /// Sayısal karşılaştırma; eksik bileşenler 0 sayılır ("1.1" == "1.1.0", "1.0.10" > "1.0.9"). Ön sürüm eki ("-rc1")
+    /// aynı numaralı sürümden eskidir ("2.0.0-rc1" < "2.0.0"); iki ön sürüm eki parça parça, sayılar sayı olarak
+    /// karşılaştırılır ("rc2" < "rc10"). Yapı eki ("+…") yok sayılır.
     public static func isNewer(_ candidate: String, than current: String) -> Bool {
-        func parts(_ value: String) -> [Int] {
-            normalizedVersion(value).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+        func split(_ value: String) -> (numbers: [Int], prerelease: [Substring]) {
+            let core = normalizedVersion(value).split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+            let pieces = core.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+            let numbers = (pieces.first ?? "").split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+            let prerelease = pieces.count > 1 ? pieces[1].split(separator: ".", omittingEmptySubsequences: false) : []
+            return (numbers, prerelease)
         }
-        let lhs = parts(candidate), rhs = parts(current)
-        for index in 0..<max(lhs.count, rhs.count) {
-            let left = index < lhs.count ? lhs[index] : 0
-            let right = index < rhs.count ? rhs[index] : 0
+        let lhs = split(candidate), rhs = split(current)
+        for index in 0..<max(lhs.numbers.count, rhs.numbers.count) {
+            let left = index < lhs.numbers.count ? lhs.numbers[index] : 0
+            let right = index < rhs.numbers.count ? rhs.numbers[index] : 0
             if left != right { return left > right }
         }
-        return false
+        // Numaralar aynı: ön sürüm eki olmayan daha yenidir.
+        if lhs.prerelease.isEmpty || rhs.prerelease.isEmpty { return lhs.prerelease.isEmpty && !rhs.prerelease.isEmpty }
+        for (left, right) in zip(lhs.prerelease, rhs.prerelease) {
+            let order = String(left).compare(String(right), options: [.numeric, .caseInsensitive])
+            if order != .orderedSame { return order == .orderedDescending }
+        }
+        return lhs.prerelease.count > rhs.prerelease.count
     }
 
     /// Yalnızca herkese açık sürüm listesi istenir; kullanıcı verisi gönderilmez.
@@ -185,7 +197,7 @@ public enum AppUpdateChecker {
             guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=15") else { throw CheckError.invalidData }
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await metadata(request, session: session)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 404 { throw CheckError.noReleases }
             guard (200..<300).contains(status) else { throw CheckError.badResponse(status) }
@@ -194,11 +206,38 @@ public enum AppUpdateChecker {
         guard let url = latestReleaseURL(repository: repository) else { throw CheckError.invalidData }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await metadata(request, session: session)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 { throw CheckError.noReleases }
         guard (200..<300).contains(status) else { throw CheckError.badResponse(status) }
         return try parse(data, repository: repository)
+    }
+
+    /// Sürüm listesi, özet listesi ve imza: boyutu ve süresi sınırlı; yönlendirmeler de yalnızca https ve yerel olmayan
+    /// adreslere izlenir (`CappedDownload`). Durum kodu çağırana kalır.
+    static func metadata(_ request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
+        try await CappedDownload.dataResponse(
+            for: request, session: session, limit: CappedDownload.updateMetadataLimit, deadline: CappedDownload.updateMetadataDeadline
+        )
+    }
+
+    /// İndirilenler'de aynı adda bir dosya varsa onun yerine "Ad 2.dmg", "Ad 3.dmg" … seçilir: kullanıcının dosyası
+    /// silinmez. Taşıma da var olan dosyanın üzerine yazmaz.
+    static func availableURL(for fileName: String, in directory: URL) -> URL {
+        // Kırık simgesel bağ da (`fileExists` false döndürür) dolu bir ad sayılır.
+        func isTaken(_ url: URL) -> Bool {
+            FileManager.default.fileExists(atPath: url.path) || (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
+        }
+        let first = directory.appendingPathComponent(fileName)
+        guard isTaken(first) else { return first }
+        let base = (fileName as NSString).deletingPathExtension
+        let ext = (fileName as NSString).pathExtension
+        var number = 2
+        while true {
+            let candidate = directory.appendingPathComponent(base + " " + String(number) + (ext.isEmpty ? "" : "." + ext))
+            if !isTaken(candidate) { return candidate }
+            number += 1
+        }
     }
 
     /// Sürüm arşivini geçici bir dosyaya indirir; Ed25519 `.relsig` imzasını (zorunlu) ve varsa SHA-256 özetini doğruladıktan sonra hedef klasöre taşır.
@@ -232,11 +271,13 @@ public enum AppUpdateChecker {
         try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stagingDir) }
 
-        let (archiveTempURL, archiveResponse) = try await session.download(from: downloadURL)
-        let archiveStatus = (archiveResponse as? HTTPURLResponse)?.statusCode ?? 200
-        guard (200..<300).contains(archiveStatus) else {
-            try? fm.removeItem(at: archiveTempURL)
-            throw VerifiedDownloadError.downloadFailed(archiveStatus)
+        // Arşiv boyutu ve süresi sınırlıdır; yönlendirmeler yalnızca https ve yerel olmayan adreslere izlenir.
+        let (downloadedURL, archiveResponse) = try await CappedDownload.fileResponse(
+            for: URLRequest(url: downloadURL), session: session,
+            limit: CappedDownload.updateArchiveLimit, deadline: CappedDownload.updateArchiveDeadline
+        )
+        guard let archiveTempURL = downloadedURL else {
+            throw VerifiedDownloadError.downloadFailed((archiveResponse as? HTTPURLResponse)?.statusCode ?? 0)
         }
 
         let fileName = downloadURL.lastPathComponent
@@ -244,15 +285,20 @@ public enum AppUpdateChecker {
         if fm.fileExists(atPath: stagedFileURL.path) {
             try fm.removeItem(at: stagedFileURL)
         }
-        try fm.moveItem(at: archiveTempURL, to: stagedFileURL)
+        do {
+            try fm.moveItem(at: archiveTempURL, to: stagedFileURL)
+        } catch {
+            try? fm.removeItem(at: archiveTempURL)
+            throw error
+        }
 
         let actualSHA = try UpdateChecksums.sha256(of: stagedFileURL)
         var checksumVerified = false
         var signatureVerified = false
 
         if let checksumsURL = release.checksumsURL {
-            let (sumData, sumResponse) = try await session.data(from: checksumsURL)
-            let sumStatus = (sumResponse as? HTTPURLResponse)?.statusCode ?? 200
+            let (sumData, sumResponse) = try await metadata(URLRequest(url: checksumsURL), session: session)
+            let sumStatus = (sumResponse as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(sumStatus) else {
                 throw VerifiedDownloadError.downloadFailed(sumStatus)
             }
@@ -270,8 +316,8 @@ public enum AppUpdateChecker {
             guard let publicKey = publicKeyOverride ?? UpdateSignature.bundledPublicKey, !publicKey.isEmpty else {
                 throw VerifiedDownloadError.missingPublicKey
             }
-            let (sigData, sigResponse) = try await session.data(from: signatureURL)
-            let sigStatus = (sigResponse as? HTTPURLResponse)?.statusCode ?? 200
+            let (sigData, sigResponse) = try await metadata(URLRequest(url: signatureURL), session: session)
+            let sigStatus = (sigResponse as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(sigStatus) else {
                 throw VerifiedDownloadError.downloadFailed(sigStatus)
             }
@@ -288,10 +334,8 @@ public enum AppUpdateChecker {
         }
 
         try fm.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
-        let finalURL = destinationDirectory.appendingPathComponent(fileName)
-        if fm.fileExists(atPath: finalURL.path) {
-            try fm.removeItem(at: finalURL)
-        }
+        // Aynı adda bir dosya varsa silinmez; yeni dosya çakışmayan bir ad alır.
+        let finalURL = availableURL(for: fileName, in: destinationDirectory)
         try fm.moveItem(at: stagedFileURL, to: finalURL)
 
         AppLog.shared.info(.update, "Verified update downloaded to \(finalURL.path)", detail: "SHA-256: \(actualSHA), Ed25519: \(signatureVerified)")

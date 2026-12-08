@@ -35,7 +35,7 @@ RAW="$WORK/delegated.txt"
 : > "$RAW"
 for url in "${SOURCES[@]}"; do
   echo "▸ İndiriliyor: $url"
-  curl -fsSL --retry 3 --connect-timeout 20 "$url" >> "$RAW"
+  curl -fsSL --proto =https --max-filesize 67108864 --max-time 600 --retry 3 --connect-timeout 20 "$url" >> "$RAW"
   echo >> "$RAW"
 done
 
