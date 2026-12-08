@@ -236,6 +236,8 @@
 "toastBackupRestored" = "Backup restored.";
 "toastRuleCreated" = "Rule created for %@.";
 "toastRuleExists" = "An identical rule already exists.";
+"toastCheckingSignature" = "Checking the code signature of %@…";
+"toastCheckingImportSignatures" = "Checking the code signatures of the programs in the file…";
 "toastDenyWarningsReset" = "Deny warnings will be shown again.";
 "errorTitle" = "Error";
 "errorExportFailed" = "The file could not be written.";
@@ -557,6 +559,8 @@
 "advancedTrafficUnitNote" = "Traffic rates are displayed in the menu bar, in the status menu and in the network monitor.";
 "advancedLocalRanges" = "Additional IP Ranges in Local Network";
 "advancedLocalRangesNote" = "One CIDR range per line, such as 100.64.0.0/10. Rules for the local network also match these addresses.";
+"advancedLocalRangesApply" = "Apply Ranges";
+"advancedLocalRangesRefused" = "Only ranges inside private, link-local, shared (100.64.0.0/10) and unique local address space can be added. Not accepted: %@";
 "settingsShortcuts" = "Keyboard Shortcuts";
 "shortcutShowRules" = "Show Rules";
 "shortcutShowMonitor" = "Show Network Monitor";
@@ -821,6 +825,7 @@
 "pfPreview" = "%1$ld rules can be applied; %2$ld deny rules for specific programs cannot.";
 "pfSummary" = "Last apply: %1$ld rules, %2$ld addresses.";
 "pfUnresolved" = "Could not resolve: %@";
+"pfSkippedReserved" = "%ld deny rules were left out: their address is this Mac, the local network or a range that is too wide, and pf would cut it off for every program.";
 "pfShowRules" = "Show pf Rules";
 "pfAppliedToast" = "pf rules applied (%ld rules).";
 "pfRemovedToast" = "pf rules removed.";
@@ -978,6 +983,7 @@
 "managedBanner" = "Some settings are managed by your organization with a configuration profile.";
 "managedSettingToast" = "Managed by your organization";
 "lockRestoredToast" = "Rules changed outside Paravan while editing was locked were undone.";
+"lockSnapshotUnreadableToast" = "The protected copy of your rules could not be read. Nothing was restored and editing stays locked; to renew the copy, unlock editing for this session and quit Paravan.";
 "inspectorService" = "Service";
 "inspectorOrganization" = "Organization";
 "inspectorReverseDNS" = "Reverse DNS";
@@ -1133,6 +1139,7 @@
 "ownerGlobalReason" = "change a rule that affects every user";
 "securityAdminGlobal" = "Require an administrator for rules that affect everyone";
 "securityAdminGlobalNote" = "On a Mac shared by several people, creating or changing a rule for anyone or for system accounts asks for an administrator; rules for your own processes do not.";
+"securityAdminGlobalOffReason" = "turn off the administrator requirement for rules that affect everyone";
 "privacyHideFromOthers" = "Hide my connections from other users";
 "privacyHideFromOthersNote" = "The network filter then sends the connections of your processes only to your own Paravan, not to the Paravan of another logged-in user.";
 "monitorShowOtherUsers" = "Show Connections of Other Users";
@@ -1394,7 +1401,7 @@
 "cliAdminRequired" = "Rules for everyone or for other accounts can only be changed by an administrator; nothing was changed.";
 "cliManagedGroup" = "The rule group “%@” is managed by a configuration profile and cannot be disabled here.";
 "cliSkippedRules" = "%ld rules in the current rule file could not be read and were skipped.";
-"cliKeptCopy" = "A copy of the unreadable rule file was kept: %@";
+"cliKeptCopy" = "A copy of the rule file that could not be read completely was kept: %@";
 "cliCopyFailed" = "A copy of the current rule file could not be kept; nothing was changed.";
 "cliUpdatePartial" = "%ld rule groups could not be updated.";
 "cliNothingToUpdate" = "No enabled rule group to update.";

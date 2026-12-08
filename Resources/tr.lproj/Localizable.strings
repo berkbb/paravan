@@ -236,6 +236,8 @@
 "toastBackupRestored" = "Yedek geri yüklendi.";
 "toastRuleCreated" = "%@ için kural oluşturuldu.";
 "toastRuleExists" = "Özdeş bir kural zaten var.";
+"toastCheckingSignature" = "%@ programının kod imzası denetleniyor…";
+"toastCheckingImportSignatures" = "Dosyadaki programların kod imzaları denetleniyor…";
 "toastDenyWarningsReset" = "Reddetme uyarıları yeniden gösterilecek.";
 "errorTitle" = "Hata";
 "errorExportFailed" = "Dosya yazılamadı.";
@@ -557,6 +559,8 @@
 "advancedTrafficUnitNote" = "Trafik hızları menü çubuğunda, durum menüsünde ve ağ izleyicide gösterilir.";
 "advancedLocalRanges" = "Yerel Ağdaki Ek IP Aralıkları";
 "advancedLocalRangesNote" = "Her satıra bir CIDR aralığı, ör. 100.64.0.0/10. Yerel ağ kuralları bu adreslere de uyar.";
+"advancedLocalRangesApply" = "Aralıkları Uygula";
+"advancedLocalRangesRefused" = "Yalnızca özel, bağlantı-yerel, paylaşılan (100.64.0.0/10) ve benzersiz yerel adres alanındaki aralıklar eklenebilir. Kabul edilmeyen: %@";
 "settingsShortcuts" = "Klavye Kısayolları";
 "shortcutShowRules" = "Kuralları Göster";
 "shortcutShowMonitor" = "Ağ İzleyiciyi Göster";
@@ -821,6 +825,7 @@
 "pfPreview" = "%1$ld kural uygulanabilir; belirli programlara yazılmış %2$ld reddetme kuralı uygulanamaz.";
 "pfSummary" = "Son uygulama: %1$ld kural, %2$ld adres.";
 "pfUnresolved" = "Çözülemedi: %@";
+"pfSkippedReserved" = "%ld reddetme kuralı dışarıda bırakıldı: adresleri bu Mac, yerel ağ ya da çok geniş bir aralık ve pf onu her program için keserdi.";
 "pfShowRules" = "pf Kurallarını Göster";
 "pfAppliedToast" = "pf kuralları uygulandı (%ld kural).";
 "pfRemovedToast" = "pf kuralları kaldırıldı.";
@@ -978,6 +983,7 @@
 "managedBanner" = "Bazı ayarlar kuruluşunuz tarafından bir yapılandırma profiliyle yönetiliyor.";
 "managedSettingToast" = "Kuruluşunuz tarafından yönetiliyor";
 "lockRestoredToast" = "Düzenleme kilitliyken Paravan dışından yapılan kural değişiklikleri geri alındı.";
+"lockSnapshotUnreadableToast" = "Kurallarınızın korunan kopyası okunamadı. Hiçbir şey geri yüklenmedi ve düzenleme kilitli kalıyor; kopyayı yenilemek için kilidi bu oturum için açıp Paravan'dan çıkın.";
 "inspectorService" = "Hizmet";
 "inspectorOrganization" = "Kurum";
 "inspectorReverseDNS" = "Ters DNS";
@@ -1133,6 +1139,7 @@
 "ownerGlobalReason" = "her kullanıcıyı etkileyen bir kuralı değiştirmek";
 "securityAdminGlobal" = "Herkesi etkileyen kurallar için yönetici iste";
 "securityAdminGlobalNote" = "Birkaç kişinin paylaştığı bir Mac'te herkes ya da sistem hesapları için kural oluşturmak veya değiştirmek yönetici ister; yalnızca sizin süreçlerinizin kuralları istemez.";
+"securityAdminGlobalOffReason" = "herkesi etkileyen kurallar için yönetici isteme ayarını kapatmak";
 "privacyHideFromOthers" = "Bağlantılarımı diğer kullanıcılardan gizle";
 "privacyHideFromOthersNote" = "Ağ süzgeci bu durumda süreçlerinizin bağlantılarını yalnızca sizin Paravan'ınıza gönderir; oturum açmış başka bir kullanıcının Paravan'ına göndermez.";
 "monitorShowOtherUsers" = "Diğer Kullanıcıların Bağlantılarını Göster";
@@ -1394,7 +1401,7 @@
 "cliAdminRequired" = "Herkes ya da başka hesaplar için geçerli kuralları yalnızca bir yönetici değiştirebilir; hiçbir şey değiştirilmedi.";
 "cliManagedGroup" = "“%@” kural grubu bir yapılandırma profiliyle yönetiliyor ve burada kapatılamaz.";
 "cliSkippedRules" = "Şimdiki kural dosyasındaki %ld kural okunamadı ve atlandı.";
-"cliKeptCopy" = "Okunamayan kural dosyasının bir kopyası saklandı: %@";
+"cliKeptCopy" = "Tam okunamayan kural dosyasının bir kopyası saklandı: %@";
 "cliCopyFailed" = "Şimdiki kural dosyasının kopyası saklanamadı; hiçbir şey değiştirilmedi.";
 "cliUpdatePartial" = "%ld kural grubu güncellenemedi.";
 "cliNothingToUpdate" = "Güncellenecek etkin kural grubu yok.";

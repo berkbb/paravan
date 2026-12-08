@@ -82,7 +82,7 @@ public struct StringTable: Sendable {
 /// Tüm arayüz metinlerinin anahtarları. Her anahtar en/tr/ro tablolarında bulunmalıdır (testlerle denetlenir).
 public enum LKey: String, CaseIterable, Sendable {
     case aboutAppLicense, aboutCopyright, aboutFrameworkCredit, aboutNotices, aboutPoweredBy, aboutRepository, aboutVersion
-    case advancedApproveOnSelection, advancedApproveOnSelectionNote, advancedLocalRanges, advancedLocalRangesNote
+    case advancedApproveOnSelection, advancedApproveOnSelectionNote, advancedLocalRanges, advancedLocalRangesNote, advancedLocalRangesApply, advancedLocalRangesRefused
     case advancedMarkBlocklistUnapproved, advancedMarkBlocklistUnapprovedNote, advancedMarkUnapproved, advancedMarkUnapprovedNote
     case advancedTrafficUnit, advancedTrafficUnitNote
     case alertAddressLine, alertAutoAllow, alertAutoDeny, alertDenyAnyway, alertDenyConsequencesMessage, alertDenyConsequencesTitle
@@ -204,7 +204,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case summaryConnections, summaryDenied, summaryEntryDetail, summaryIncoming, summaryNone, summaryTitle, summaryTopDomains
     case summaryTopProcesses, summaryUnconfirmed
     case toastBackupRestored, toastBackupSaved, toastBlocklistExists, toastDenyWarningsReset, toastExported, toastImported
-    case toastRuleCreated, toastRuleExists
+    case toastRuleCreated, toastRuleExists, toastCheckingSignature, toastCheckingImportSignatures
     case toolbarInspector
     case unitBitsPerSecond, unitBytesPerSecond
     case monitorClearFilter, settingsAdvancedNote, settingsNotificationsNote
@@ -279,7 +279,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case ccVersionLine, ccDragToDetach
     case ccWiden, ccNarrow, ccOpenWidget, ccRemoveWidget
     case cliQuitAppFirst, cliRestored
-    case ownerTitle, ownerAnyone, ownerMe, ownerSystem, ownerOther, ownerGlobalReason, securityAdminGlobal, securityAdminGlobalNote, privacyHideFromOthers, privacyHideFromOthersNote, monitorShowOtherUsers
+    case ownerTitle, ownerAnyone, ownerMe, ownerSystem, ownerOther, ownerGlobalReason, securityAdminGlobal, securityAdminGlobalNote, securityAdminGlobalOffReason, privacyHideFromOthers, privacyHideFromOthersNote, monitorShowOtherUsers
     case setupRestart, setupRestartHelp
     case navAdBlocker, adBlockerSubtitle, adBlockerNote, adBlockerAllLists, adBlockerLists, adBlockerEntries, adBlockerBlocked, adBlockerWouldBlock, adBlockerNoLists, adBlockerSuggested, adBlockerRecent, adBlockerNothingBlocked, adBlockerListLine, adBlockerShowEntries
     case ipfixExportOption, ipfixExportNote, ipfixExportHost, ipfixInvalidTarget, ipfixLastExport
@@ -294,7 +294,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case monitorViewDevices, inspectorInterface, interfaceVPN, interfaceLoopback, devicesHeader, devicesRefresh, devicesLocalHint, devicesConnections, devicesEmpty
     case notifyFlaggedTitle, notifyFlaggedBody, notifyFavoriteTitle, notifyFavoriteBody, notifyRateTitle, notifyRateBody, notifyVolumeTitle, notifyVolumeBody, settingsNotificationsTraffic, notifyFlaggedOption, notifyFlaggedOptionNote, notifyFavoriteOption, notifyFavoriteOptionNote, notifyVolumeOption, notifyRateOption, thresholdOff, thresholdMegabytes, thresholdMegabytesPerSecond, monitorFavoriteProcess, monitorFavoriteDomain, monitorFavoritesOnly, monitorFlaggedOnly, monitorFlagged, blocklistWatchOnly, blocklistWatchNote
     case inspectorService, inspectorOrganization, inspectorReverseDNS, settingsASNEnable, settingsASNNote, settingsASNDownload, settingsASNRemove, settingsASNVersion, settingsASNCount, settingsReverseDNS, settingsReverseDNSNote
-    case lockRestoredToast
+    case lockRestoredToast, lockSnapshotUnreadableToast
     case managedBanner, managedSettingToast
     case toastImportedSkipped
     case widgetDenied24h, widgetShadowDenied24h, widgetBlocked24h, widgetTraffic24h, widgetSent24h, widgetReceived24h, widgetRate, widgetUnapproved, ccEditWidgets, ccDoneEditing, ccMoveUp, ccMoveDown, ccDetach, ccWindowTitle, ccFocus, ccFocusTitle
@@ -317,7 +317,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsLockedBanner
     case mapRouteTitle, mapRouteSummary, mapRouteRepeat, mapRouteClose
     case originIdentityCheck, ruleRevokeDenial, ruleRevokeDenialTitle, ruleRevokeDenialMessage, ruleIdentityDenialHelp, alertModifiedHeadline, alertAcceptModification, alertWildcardSkipped, signatureAdHocFormat
-    case pfSection, pfNote, pfStatusOff, pfStatusActive, pfStatusOutdated, pfStatusRestart, pfApply, pfRemove, pfPreview, pfSummary, pfUnresolved, pfShowRules, pfAppliedToast, pfRemovedToast, pfFailed
+    case pfSection, pfNote, pfStatusOff, pfStatusActive, pfStatusOutdated, pfStatusRestart, pfApply, pfRemove, pfPreview, pfSummary, pfUnresolved, pfSkippedReserved, pfShowRules, pfAppliedToast, pfRemovedToast, pfFailed
     case securitySignatureResponse, securitySignatureResponseNote, signatureResponseAsk, signatureResponseDeny, signatureResponseReport, signatureAlertTitle, signatureAlertMessage, signatureTrust, signatureDenyAction, signatureLater, toastSignatureTrusted, toastSignatureDenied, notifySignatureOption, notifySignatureOptionNote, notifySignatureTitle, notifySignatureBody, signatureUnsigned, signatureRuleNote, toastSignatureChanged, settingsSignatureSection, signatureChangesEmpty, signatureChangeDetail, signatureDismiss, signatureClearAll, tileSignatureChanges, monitorViewListening, listeningIntro, listeningEmptyTitle, listeningEmptyMessage, listeningAllInterfaces, listeningLoopback, listeningAllowIncoming, listeningDenyIncoming, listeningCount, listeningRefresh, listeningPIDs, inspectorLocalPorts, ruleLocalPort, editorLocalPortNote, editorOnMatchSection, ruleNotifyOnMatch, rulePlaySoundOnMatch, editorOnMatchNote, notifyRuleOption, notifyRuleOptionNote, notifyRuleAllowedTitle, notifyRuleDeniedTitle, notifyRuleObservedTitle, notifyRuleBody, inspectorOnMatch, onMatchNotification, onMatchSound, monitorHideProcess, monitorShowHidden, monitorHiddenCount, toastProcessHidden, settingsHiddenSection, settingsHiddenNote, settingsHiddenEmpty, buttonUnhide, scopeRedundant, scopeRedundantDescription, redundantCoveredBy, redundantPriority, redundantDeleteCovered, redundantRemovePriorities, toastPrioritiesRemoved, settingsHistorySection, settingsHistoryPersist, settingsHistoryNote, settingsHistoryDays, historyDaysFormat, settingsHistoryClear, toastHistoryCleared, settingsAlertMinimized, settingsAlertMinimizedNote, alertExpand, alertReviewOthers, alertCancelAll, alertCancelAllHelp, alertQueueTitle, alertAllowOnce, alertDenyOnce, alertShowAlert
     case remotePattern, remoteKindPattern, editorPatternNote, validationPatternInvalid, identityLevelFolder, editorChooseFolder, editorFolderNote, ruleFolderScope, editorIncludesChildren, editorIncludesChildrenNote, ruleIncludesChildren, inspectorProcessScope, inspectorArguments, warningNetworkTool, securityAskNetworkTools, securityAskNetworkToolsNote
     case lifetimeCustom, editorCustomMinutes, validationDurationInvalid

@@ -236,6 +236,8 @@
 "toastBackupRestored" = "Copia de rezervă a fost restaurată.";
 "toastRuleCreated" = "Regulă creată pentru %@.";
 "toastRuleExists" = "Există deja o regulă identică.";
+"toastCheckingSignature" = "Se verifică semnătura de cod pentru %@…";
+"toastCheckingImportSignatures" = "Se verifică semnăturile de cod ale programelor din fișier…";
 "toastDenyWarningsReset" = "Avertismentele de refuz vor fi afișate din nou.";
 "errorTitle" = "Eroare";
 "errorExportFailed" = "Fișierul nu a putut fi scris.";
@@ -557,6 +559,8 @@
 "advancedTrafficUnitNote" = "Vitezele de trafic sunt afișate în bara de meniu, în meniul de stare și în monitorul de rețea.";
 "advancedLocalRanges" = "Intervale IP suplimentare în rețeaua locală";
 "advancedLocalRangesNote" = "Un interval CIDR pe linie, de exemplu 100.64.0.0/10. Regulile pentru rețeaua locală se potrivesc și cu aceste adrese.";
+"advancedLocalRangesApply" = "Aplică intervalele";
+"advancedLocalRangesRefused" = "Pot fi adăugate doar intervale din spațiul de adrese private, link-local, partajate (100.64.0.0/10) și locale unice. Neacceptate: %@";
 "settingsShortcuts" = "Scurtături de tastatură";
 "shortcutShowRules" = "Afișează regulile";
 "shortcutShowMonitor" = "Afișează monitorul de rețea";
@@ -821,6 +825,7 @@
 "pfPreview" = "%1$ld reguli pot fi aplicate; %2$ld reguli de refuz pentru programe anume nu pot.";
 "pfSummary" = "Ultima aplicare: %1$ld reguli, %2$ld adrese.";
 "pfUnresolved" = "Nu s-a putut rezolva: %@";
+"pfSkippedReserved" = "%ld reguli de refuz au fost omise: adresa lor este acest Mac, rețeaua locală sau un interval prea larg, iar pf l-ar tăia pentru toate programele.";
 "pfShowRules" = "Afișează regulile pf";
 "pfAppliedToast" = "Regulile pf au fost aplicate (%ld reguli).";
 "pfRemovedToast" = "Regulile pf au fost eliminate.";
@@ -978,6 +983,7 @@
 "managedBanner" = "Unele setări sunt gestionate de organizația dvs. printr-un profil de configurare.";
 "managedSettingToast" = "Gestionat de organizația dvs.";
 "lockRestoredToast" = "Modificările regulilor făcute în afara Paravan cât timp editarea era blocată au fost anulate.";
+"lockSnapshotUnreadableToast" = "Copia protejată a regulilor dvs. nu a putut fi citită. Nu a fost restaurat nimic, iar editarea rămâne blocată; pentru a reînnoi copia, deblocați editarea pentru această sesiune și închideți Paravan.";
 "inspectorService" = "Serviciu";
 "inspectorOrganization" = "Organizație";
 "inspectorReverseDNS" = "DNS invers";
@@ -1133,6 +1139,7 @@
 "ownerGlobalReason" = "a modifica o regulă care afectează toți utilizatorii";
 "securityAdminGlobal" = "Cere un administrator pentru regulile care afectează pe toată lumea";
 "securityAdminGlobalNote" = "Pe un Mac folosit de mai multe persoane, crearea sau modificarea unei reguli pentru oricine sau pentru conturile de sistem cere un administrator; regulile pentru propriile procese nu.";
+"securityAdminGlobalOffReason" = "a dezactiva cerința unui administrator pentru regulile care afectează pe toată lumea";
 "privacyHideFromOthers" = "Ascunde conexiunile mele de alți utilizatori";
 "privacyHideFromOthersNote" = "Filtrul de rețea trimite atunci conexiunile proceselor dvs. doar către propriul Paravan, nu și către Paravan-ul altui utilizator conectat.";
 "monitorShowOtherUsers" = "Afișează conexiunile altor utilizatori";
@@ -1394,7 +1401,7 @@
 "cliAdminRequired" = "Regulile pentru toți utilizatorii sau pentru alte conturi pot fi modificate doar de un administrator; nu s-a modificat nimic.";
 "cliManagedGroup" = "Grupul de reguli „%@” este gestionat de un profil de configurare și nu poate fi dezactivat aici.";
 "cliSkippedRules" = "%ld reguli din fișierul curent de reguli nu au putut fi citite și au fost omise.";
-"cliKeptCopy" = "S-a păstrat o copie a fișierului de reguli ilizibil: %@";
+"cliKeptCopy" = "S-a păstrat o copie a fișierului de reguli care nu a putut fi citit complet: %@";
 "cliCopyFailed" = "Nu s-a putut păstra o copie a fișierului curent de reguli; nu s-a modificat nimic.";
 "cliUpdatePartial" = "%ld grupuri de reguli nu au putut fi actualizate.";
 "cliNothingToUpdate" = "Niciun grup de reguli activ de actualizat.";
