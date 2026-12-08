@@ -78,10 +78,10 @@ final class AppModel {
     @ObservationIgnored var lockMarker = EditingLockMarker()
     /// Açılışta dışarıdan yapılan değişiklikler geri alındı (kullanıcıya bildirilir).
     @ObservationIgnored var lockRestoreNotice = false
+    /// Açılışta bu hesabın korunan kopyası okunamadı: hiçbir şey geri yüklenmedi, kilit kaldı (kullanıcıya bildirilir).
+    @ObservationIgnored var lockSnapshotUnreadableNotice = false
     /// Yapılandırma profiliyle zorunlu kılınan ayarlar (MDM).
     var managed = ManagedConfiguration(forcedKeys: [], ruleGroupURLs: [])
-    /// Okunan bağlantı açıklamaları (yol + dil → politika ya da yok).
-    @ObservationIgnored var accessPolicyCache: [String: InternetAccessPolicy?] = [:]
     /// Düzenleme kilidinin yönetici korumalı işareti var mı?
     var lockMarkerPresent = false
     @ObservationIgnored let historyStore: HistoryStore
@@ -312,6 +312,10 @@ final class AppModel {
         if lockRestoreNotice {
             showToast(t(.lockRestoredToast), systemImage: "lock.shield")
             notify(title: t(.securityLockedTitle), body: t(.lockRestoredToast))
+        }
+        if lockSnapshotUnreadableNotice {
+            showToast(t(.lockSnapshotUnreadableToast), systemImage: "lock.trianglebadge.exclamationmark")
+            notify(title: t(.securityLockedTitle), body: t(.lockSnapshotUnreadableToast))
         }
         presentDocumentLoadProblemIfNeeded()
         let system = ProcessInfo.processInfo
@@ -657,7 +661,10 @@ final class AppModel {
         // Kopya geçici dosyaya yazılmaz: parola penceresi açıkken kullanıcının süreçleri dosyayı değiştirebilirdi.
         let snapshot: Data
         do {
-            snapshot = try EditingLockMarker.encodeSnapshot(LockSnapshot(document: document))
+            // Kopya bu hesabındır: açılışta kimliği karşılaştırılır.
+            var copy = LockSnapshot(document: document)
+            copy.uid = lockMarker.uid
+            snapshot = try EditingLockMarker.encodeSnapshot(copy)
         } catch {
             log.error(.app, "Lock snapshot could not be prepared", detail: error.localizedDescription)
             return false
@@ -680,10 +687,19 @@ final class AppModel {
             log.warning(.rules, "Removed \(untrusted.count) session allow or ask rule(s) found in the rule file while the protected lock is on")
         }
         let allowsSwitching = settings.lockAllowsProfileSwitching
-        guard let snapshot = lockMarker.loadSnapshot(), !snapshot.matches(document, allowsProfileSwitching: allowsSwitching) else {
+        let read = lockMarker.readSnapshot()
+        if read == .unreadable {
+            // Bu hesabın işareti var ama kopyası okunamıyor (ya da başka bir hesabın): kilit kalır, hiçbir şey geri
+            // yüklenmez; kullanıcıya söylenir. Kopya, kilit bu oturum için açılıp uygulamadan çıkılınca yenilenir.
+            lockSnapshotUnreadableNotice = true
+            log.error(.app, "The protected rule snapshot of this account could not be read; nothing was restored and editing stays locked")
+        }
+        guard case .loaded(let snapshot) = read, !snapshot.matches(document, allowsProfileSwitching: allowsSwitching) else {
             if !untrusted.isEmpty { documentChanged() }
             return
         }
+        // Girdileri açıklanmadan değişen listeler yeniden indirilir ("güncelleme yok" seçili olanlar da).
+        let stale = snapshot.listsNeedingUpdate(document)
         let restored = snapshot.restore(into: document, allowsProfileSwitching: allowsSwitching)
         rules = restored.rules
         profiles = restored.profiles
@@ -700,12 +716,21 @@ final class AppModel {
         }
         // Korunan kopyadan gelen kurallar yönetici onaylıdır: "herkes" kuralları daraltılmaz.
         performAuthorizedGlobalChange { documentChanged() }
+        if !stale.isEmpty {
+            log.warning(.rules, "\(stale.count) blocklist(s) lost entries outside Paravan while editing was locked; they are downloaded again")
+            Task { [weak self] in for id in stale { await self?.updateBlocklist(id) } }
+        }
     }
 
-    /// "Bu oturum için" açılmış korumalı kilit: korunan kurallar değiştiyse kopya, kapanışta yönetici izniyle yenilenir.
+    /// "Bu oturum için" açılmış korumalı kilit: korunan kurallar değiştiyse (ya da bu hesabın kopyası okunamıyorsa) kopya,
+    /// kapanışta yönetici izniyle yenilenir.
     var lockSnapshotIsStale: Bool {
-        guard lockMarkerPresent, let snapshot = lockMarker.loadSnapshot() else { return false }
-        return !snapshot.matches(document, allowsProfileSwitching: settings.lockAllowsProfileSwitching)
+        guard lockMarkerPresent else { return false }
+        switch lockMarker.readSnapshot() {
+        case .loaded(let snapshot): return !snapshot.matches(document, allowsProfileSwitching: settings.lockAllowsProfileSwitching)
+        case .unreadable: return true
+        case .missing: return false
+        }
     }
 
     /// Kilitliyse uyarı gösterip false döndürür.

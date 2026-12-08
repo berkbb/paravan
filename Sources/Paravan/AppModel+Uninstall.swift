@@ -18,8 +18,10 @@ extension AppModel {
 
     /// Paravan'ı sistemden ayırır: ağ uzantısı, pf kuralları, oturum açma öğesi ve yönetici işaretleri kaldırılır;
     /// `deleteData` ise kurallar, ayarlar, geçmiş, günlükler ve Anahtar Zinciri anahtarı da silinir. Uygulama en sonda,
-    /// `moveToTrash` açıksa Çöp Sepeti'ne taşınır. Her adımın sonucu raporlanır.
+    /// `moveToTrash` açıksa Çöp Sepeti'ne taşınır. Her adımın sonucu raporlanır. Düzenleme kilitliyken hiçbir şey
+    /// yapılmaz (boş rapor; kilit uyarısı gösterilir).
     func uninstall(deleteData: Bool, moveToTrash: Bool) async -> [UninstallStep] {
+        guard requireEditing() else { return [] }
         var steps: [UninstallStep] = []
         let isRealApp = Bundle.main.bundleIdentifier == ParavanIPC.appBundleIdentifier
 
@@ -43,7 +45,7 @@ extension AppModel {
         // Root'a ait dosyalar (kilit işareti ve kopyası; veri silinecekse uzantının yapılandırması ve günlükleri) tek
         // yönetici parolasıyla kaldırılır.
         var privileged: [String] = []
-        if lockMarkerPresent || FileManager.default.fileExists(atPath: lockMarker.snapshotURL.path) { privileged.append(lockMarker.removeCommand) }
+        if lockMarkerPresent || [lockMarker.snapshotURL, lockMarker.legacySnapshotURL].contains(where: { FileManager.default.fileExists(atPath: $0.path) }) { privileged.append(lockMarker.removeCommand) }
         if deleteData, isRealApp { privileged.append("/bin/rm -rf '/Library/Application Support/Paravan' '/Library/Logs/Paravan'") }
         if !privileged.isEmpty {
             let ok = await runAsAdministrator(privileged.joined(separator: " ; "), failure: .uninstallFailed) != nil
@@ -58,6 +60,9 @@ extension AppModel {
             historyTask?.cancel()
             signatureSaveTask?.cancel()
             signatureSaveTask = nil
+            notificationSaveTask?.cancel()
+            // Örnekleme iki kaydediciyi de besler.
+            stopSampling()
             blocklistTask?.cancel()
             // Arka plandaki yazma, silinen klasörü yeniden oluşturmasın.
             saveQueue.discardPending()

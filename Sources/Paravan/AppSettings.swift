@@ -449,8 +449,9 @@ final class AppSettings {
         static let extraLocalRanges = "extraLocalRanges"
         static let lastSelectedSection = "lastSelectedSection"
         static let operationModeBeforeProfile = "operationModeBeforeProfile"
+        static let automaticProfileID = ProfileSwitching.automaticProfileKey
         static let all = [
-            operationModeBeforeProfile,
+            operationModeBeforeProfile, automaticProfileID,
             language, appearance, checkUpdatesAtLaunch, updateConsentAsked, launchAtLogin, launchBehavior, customShortcuts,
             filterEnabled, operationMode, showMenuBarIcon, statusIconStyle, statusRateStyle, statusFlashBlocked,
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
@@ -497,6 +498,11 @@ final class AppSettings {
     /// Kendi çalışma kipi olan bir profil etkinleşmeden önceki kip; profil bırakılınca geri dönülür (nil: saklanan yok).
     var operationModeBeforeProfile: OperationMode? {
         didSet { defaults.set(operationModeBeforeProfile?.rawValue, forKey: Key.operationModeBeforeProfile) }
+    }
+    /// Ağa göre değişimin kendiliğinden etkinleştirdiği profil (nil: etkin profil elle seçildi ya da profil yok). Etkin
+    /// profil bu kimlikte değilse elle seçilmiştir; eski kurulumlarda anahtar yoktur, profil elle seçilmiş sayılır.
+    var automaticProfileID: UUID? {
+        didSet { defaults.set(automaticProfileID?.uuidString, forKey: Key.automaticProfileID) }
     }
     /// Testler için: zorunlu tutulan anahtarları taklit eder (nil: `UserDefaults.objectIsForced`).
     @ObservationIgnored var forcedOverride: ((String) -> Bool)?
@@ -685,6 +691,7 @@ final class AppSettings {
         filterEnabled = defaults.object(forKey: Key.filterEnabled) as? Bool ?? true
         operationMode = OperationMode(rawValue: defaults.string(forKey: Key.operationMode) ?? "") ?? .alert
         operationModeBeforeProfile = defaults.string(forKey: Key.operationModeBeforeProfile).flatMap(OperationMode.init(rawValue:))
+        automaticProfileID = defaults.string(forKey: Key.automaticProfileID).flatMap(UUID.init(uuidString:))
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         statusIconStyle = StatusIconStyle(rawValue: defaults.string(forKey: Key.statusIconStyle) ?? "") ?? .coloredBars
         statusRateStyle = StatusRateStyle(rawValue: defaults.string(forKey: Key.statusRateStyle) ?? "") ?? .off
@@ -807,6 +814,7 @@ final class AppSettings {
         if !isForced(Key.filterEnabled) { filterEnabled = true }
         if !isForced(Key.operationMode) { operationMode = .alert }
         operationModeBeforeProfile = nil
+        automaticProfileID = nil
         showMenuBarIcon = true
         statusIconStyle = .coloredBars
         statusRateStyle = .off
@@ -853,7 +861,8 @@ final class AppSettings {
         ipfixExportEnabled = false
         ipfixExportHost = ""
         ipfixExportPort = 4739
-        securityAdminForGlobalRules = false
+        // Yönetici olmayan kullanıcının sıfırlamasında açık kalması modelin işidir (`AppModel.resetSettings`).
+        if !isForced(Key.securityAdminForGlobalRules) { securityAdminForGlobalRules = false }
         monitorShowOtherUsers = true
         monitorShowNetworkExtensions = true
         securityBlockSimulatedInput = true
@@ -921,6 +930,7 @@ final class AppSettings {
         if isForced(Key.lockCoversSettings), let value = defaults.object(forKey: Key.lockCoversSettings) as? Bool { lockCoversSettings = value }
         if isForced(Key.lockCoversCommandLine), let value = defaults.object(forKey: Key.lockCoversCommandLine) as? Bool { lockCoversCommandLine = value }
         if isForced(Key.lockAllowsProfileSwitching), let value = defaults.object(forKey: Key.lockAllowsProfileSwitching) as? Bool { lockAllowsProfileSwitching = value }
+        if isForced(Key.securityAdminForGlobalRules), let value = defaults.object(forKey: Key.securityAdminForGlobalRules) as? Bool { securityAdminForGlobalRules = value }
     }
 
     // MARK: - Kısayollar
@@ -948,8 +958,9 @@ final class AppSettings {
         RuleTemplate(remoteScope: alertRemoteScope, portScope: alertPortScope, lifetime: alertLifetime)
     }
 
-    /// Ayarlardaki ek yerel aralıklar, ayrıştırılmış.
-    var parsedExtraLocalRanges: [IPAddress.Range] { IPAddress.parseRangeList(extraLocalRanges) }
+    /// Ayarlardaki ek yerel aralıklar, ayrıştırılmış. Yerel adres alanının dışına taşan aralıklar (ör. 0.0.0.0/0; elle
+    /// ya da önceki bir sürümle yazılmış) atılır: süzgece giden yapılandırma ve kural motoru yalnızca bunları görür.
+    var parsedExtraLocalRanges: [IPAddress.Range] { ExtraLocalRanges.sanitized(IPAddress.parseRangeList(extraLocalRanges)) }
 
     /// Ayarlara göre kurulmuş kural motoru (gölge süzme, çözümleme ve kural listeleri için). Yalnızca gösterim içindir:
     /// bitmiş sürecin son bilinen ataları korunur ki gözlemlenmiş eski bağlantıların satır durumu değişmesin.

@@ -17,6 +17,7 @@
 			<key>securityLockEditing</key><true/>
 			<key>securityDenyUnsigned</key><true/>
 			<key>securityVerifyServerNames</key><true/>
+			<key>securityAdminForGlobalRules</key><true/>
 			<key>SkipSetupWizard</key><true/>
 			<key>lockCoversSettings</key><true/>
 			<key>lockCoversCommandLine</key><true/>

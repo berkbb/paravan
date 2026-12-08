@@ -283,19 +283,21 @@ private struct AlertSettingsView: View {
                     }
                 }
                 Section {
-                    Toggle(settings.t(.settingsAutoConfirm), isOn: $settings.alertAutoConfirm)
-                    Picker(settings.t(.settingsAutoConfirmAction), selection: $settings.alertAutoConfirmAction) {
+                    // Değişiklikler modelden geçer: kilitliyken kendiliğinden izin veren otomatik onay reddedilir.
+                    Toggle(settings.t(.settingsAutoConfirm), isOn: Binding(get: { settings.alertAutoConfirm }, set: { model.setAlertAutoConfirm(isOn: $0) }))
+                    Picker(settings.t(.settingsAutoConfirmAction), selection: Binding(get: { settings.alertAutoConfirmAction }, set: { model.setAlertAutoConfirm(action: $0) })) {
                         Text(settings.t(.autoConfirmAllow)).tag(RuleAction.allow)
                         Text(settings.t(.autoConfirmDeny)).tag(RuleAction.deny)
                     }
                     .disabled(!settings.alertAutoConfirm)
                     LabeledContent(settings.t(.settingsAutoConfirmAfter)) {
                         HStack {
-                            Slider(value: Binding(get: { Double(settings.alertAutoConfirmSeconds) }, set: { settings.alertAutoConfirmSeconds = Int($0) }), in: 5...300, step: 5)
+                            Slider(value: Binding(get: { Double(settings.alertAutoConfirmSeconds) }, set: { model.setAlertAutoConfirm(seconds: Int($0)) }), in: 5...300, step: 5)
                             Text(settings.t(.secondsFormat, settings.alertAutoConfirmSeconds)).monospacedDigit().frame(width: 90, alignment: .trailing)
                         }
                     }
-                    .disabled(!settings.alertAutoConfirm)
+                    // Kilitliyken "İzin Ver" eyleminin süresi kısaltılamaz; sürükleme her adımda kilit uyarısı açmasın.
+                    .disabled(!settings.alertAutoConfirm || (!model.canEdit && settings.alertAutoConfirmAction == .allow))
                 } footer: {
                     Text(settings.t(.settingsAutoConfirmNote)).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -695,9 +697,9 @@ private struct SecuritySettingsView: View {
                         }
                     }
                     // Kilidin kapsamı: yalnızca kilit açıkken değiştirilebilir.
-                    Toggle(settings.t(.lockAllowsProfiles), isOn: $settings.lockAllowsProfileSwitching).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockAllowsProfileSwitching))
-                    Toggle(settings.t(.lockCoversSettingsLabel), isOn: $settings.lockCoversSettings).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversSettings))
-                    Toggle(settings.t(.lockCoversCLI), isOn: $settings.lockCoversCommandLine).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversCommandLine))
+                    Toggle(settings.t(.lockAllowsProfiles), isOn: lockScope(\.lockAllowsProfileSwitching)).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockAllowsProfileSwitching))
+                    Toggle(settings.t(.lockCoversSettingsLabel), isOn: lockScope(\.lockCoversSettings)).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversSettings))
+                    Toggle(settings.t(.lockCoversCLI), isOn: lockScope(\.lockCoversCommandLine)).disabled(!model.canEdit || model.managed.isManaged(ManagedConfiguration.lockCoversCommandLine))
                 } header: {
                     Text(settings.t(.settingsEditingSection))
                 }
@@ -711,7 +713,7 @@ private struct SecuritySettingsView: View {
                             .disabled(LockPolicy.locksSwitch(settings.securityBlockSimulatedInput, canEdit: model.canEdit))
                         Text(settings.t(.securitySimulatedInputNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Toggle(settings.t(.securityAdminGlobal), isOn: protection(\.securityAdminForGlobalRules))
-                            .disabled(LockPolicy.locksSwitch(settings.securityAdminForGlobalRules, canEdit: model.canEdit))
+                            .disabled(model.managed.isManaged(ManagedConfiguration.adminForGlobalRules) || LockPolicy.locksSwitch(settings.securityAdminForGlobalRules, canEdit: model.canEdit))
                         Text(settings.t(.securityAdminGlobalNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Toggle(settings.t(.privacyHideFromOthers), isOn: protection(\.privacyHideFromOtherUsers))
                             .disabled(LockPolicy.locksSwitch(settings.privacyHideFromOtherUsers, canEdit: model.canEdit))
@@ -797,6 +799,11 @@ private struct SecuritySettingsView: View {
     /// Açık / kapalı koruma: değişiklik modelden geçer (kilitliyken kapatma reddedilir).
     private func protection(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
         Binding(get: { settings[keyPath: keyPath] }, set: { model.setProtection(keyPath, $0) })
+    }
+
+    /// Kilidin kapsamı: değişiklik modelden geçer (kilitliyken daraltma reddedilir).
+    private func lockScope(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { settings[keyPath: keyPath] }, set: { model.setLockScope(keyPath, $0) })
     }
 }
 
@@ -1042,6 +1049,7 @@ private struct AdvancedSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var confirmReset = false
+    @State private var localRangesDraft = ""
     @State private var recordingAction: ShortcutAction?
     @State private var monitor: Any?
 
@@ -1072,11 +1080,15 @@ private struct AdvancedSettingsView: View {
                     Text(settings.t(.advancedTrafficUnitNote)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    TextEditor(text: $settings.extraLocalRanges)
+                    // Taslak "Uygula" ile modele gider: aralık eklemek korumayı azaltır (kilit ve yönetici kapısı denetler).
+                    TextEditor(text: $localRangesDraft)
                         .font(.system(.body, design: .monospaced))
                         .frame(minHeight: 60)
-                        .onChange(of: settings.extraLocalRanges) { model.pushConfiguration() }
+                        .onAppear { localRangesDraft = settings.extraLocalRanges }
+                        .onChange(of: settings.extraLocalRanges) { localRangesDraft = settings.extraLocalRanges }
                         .accessibilityLabel(settings.t(.advancedLocalRanges))
+                    Button(settings.t(.advancedLocalRangesApply)) { model.applyExtraLocalRanges(localRangesDraft) }
+                        .disabled(localRangesDraft == settings.extraLocalRanges)
                 } header: {
                     Text(settings.t(.advancedLocalRanges))
                 } footer: {
@@ -1102,10 +1114,7 @@ private struct AdvancedSettingsView: View {
         }
         .onDisappear { stopRecording() }
         .confirmationDialog(settings.t(.settingsResetConfirm), isPresented: $confirmReset) {
-            Button(settings.t(.settingsReset), role: .destructive) {
-                settings.resetAll()
-                model.pushConfiguration()
-            }
+            Button(settings.t(.settingsReset), role: .destructive) { model.resetSettings() }
         }
     }
 
@@ -1195,6 +1204,11 @@ private struct PacketFilterSection: View {
                 Text(settings.t(.pfSummary, plan.appliedRuleIDs.count, plan.addressCount)).font(.callout).foregroundStyle(.secondary)
                 if !plan.unresolvedNames.isEmpty {
                     Label(settings.t(.pfUnresolved, plan.unresolvedNames.joined(separator: ", ")), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.caution)
+                }
+                if plan.skippedReservedRules > 0 {
+                    Label(settings.t(.pfSkippedReserved, plan.skippedReservedRules), systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(Theme.caution)
                 }

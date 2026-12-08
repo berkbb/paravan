@@ -40,7 +40,9 @@ extension AppModel {
         }
     }
 
+    /// Ağ uzantısını kaldırır: korumayı kapatır, düzenleme kilitliyken reddedilir (kilit ayarları kapsamasa da).
     func uninstallExtension() async {
+        guard requireEditing() else { return }
         do {
             try await extensionManager.disableFilter()
             try await extensionManager.deactivate()
@@ -86,10 +88,116 @@ extension AppModel {
         setOperationMode(mode)
     }
 
-    /// Ayarlar › Güvenlik'teki açık / kapalı korumalar: kilitliyken açılabilir, kapatılamaz.
+    /// Ayarlar › Güvenlik'teki açık / kapalı korumalar: kilitliyken açılabilir, kapatılamaz. Yapılandırma profiliyle
+    /// zorunlu tutulan değer bellekte de değişmez. "Herkesi etkileyen kurallar için yönetici iste" ayarını kapatmak yönetici
+    /// olmayan kullanıcıda yönetici kimliği ister; açmak serbesttir ve izin kuralı kabul eden kural gruplarını kapıya uydurur.
     func setProtection(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>, _ isOn: Bool) {
-        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: settings[keyPath: keyPath], to: isOn)) else { return }
-        settings[keyPath: keyPath] = isOn
+        if let key = Self.managedKey(for: keyPath), managed.isManaged(key) {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
+        let old = settings[keyPath: keyPath]
+        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: old, to: isOn)) else { return }
+        guard keyPath == \AppSettings.securityAdminForGlobalRules, old != isOn else {
+            settings[keyPath: keyPath] = isOn
+            return
+        }
+        if isOn {
+            settings.securityAdminForGlobalRules = true
+            rejectGroupAllowRulesForGate()
+        } else {
+            // Kimlik penceresi açıkken düzenleme kilitlenebilir: kilit, kimlik verildikten sonra yeniden denetlenir.
+            withAdministratorAuthorization(if: true, reason: .securityAdminGlobalOffReason) { [self] in
+                settings.securityAdminForGlobalRules = false
+                log.info(.app, "The administrator requirement for rules for everyone was turned off")
+            }
+        }
+    }
+
+    /// Yapılandırma profiliyle zorunlu tutulabilen açık / kapalı korumaların tercih anahtarı.
+    static func managedKey(for keyPath: ReferenceWritableKeyPath<AppSettings, Bool>) -> String? {
+        switch keyPath {
+        case \AppSettings.securityDenyUnsigned: ManagedConfiguration.denyUnsigned
+        case \AppSettings.securityVerifyServerNames: ManagedConfiguration.verifyServerNames
+        case \AppSettings.securityAdminForGlobalRules: ManagedConfiguration.adminForGlobalRules
+        case \AppSettings.lockCoversSettings: ManagedConfiguration.lockCoversSettings
+        case \AppSettings.lockCoversCommandLine: ManagedConfiguration.lockCoversCommandLine
+        case \AppSettings.lockAllowsProfileSwitching: ManagedConfiguration.lockAllowsProfileSwitching
+        default: nil
+        }
+    }
+
+    /// Ayarlar › Güvenlik › kilidin kapsamı (ayarları ve komut satırını kapsar, kilitliyken profil geçişine izin verir):
+    /// kilitliyken kapsam daraltılamaz (görünümdeki denetim kapalı olsa da model reddeder).
+    func setLockScope(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>, _ value: Bool) {
+        if let key = Self.managedKey(for: keyPath), managed.isManaged(key) {
+            showToast(t(.managedSettingToast), systemImage: "building.2")
+            return
+        }
+        guard permitsProtectionChange(lowering: LockPolicy.narrowsLockScope(keyPath, from: settings[keyPath: keyPath], to: value)) else { return }
+        settings[keyPath: keyPath] = value
+    }
+
+    /// Ayarlar › Uyarılar › otomatik onay. Kendiliğinden izin veren otomatik onay korumayı azaltır (`LockPolicy`):
+    /// kilitliyken "İzin Ver" eylemiyle açılamaz, eylemi "İzin Ver"e çevrilemez ve "İzin Ver"deyken süresi kısaltılamaz.
+    var alertAutoConfirmState: AlertAutoConfirmState {
+        AlertAutoConfirmState(isOn: settings.alertAutoConfirm, action: settings.alertAutoConfirmAction, seconds: settings.alertAutoConfirmSeconds)
+    }
+
+    func setAlertAutoConfirm(isOn: Bool? = nil, action: RuleAction? = nil, seconds: Int? = nil) {
+        let old = alertAutoConfirmState
+        var new = old
+        if let isOn { new.isOn = isOn }
+        if let action { new.action = action }
+        if let seconds { new.seconds = seconds }
+        guard new != old, permitsProtectionChange(lowering: LockPolicy.lowers(from: old, to: new)) else { return }
+        settings.alertAutoConfirm = new.isOn
+        settings.alertAutoConfirmAction = new.action
+        settings.alertAutoConfirmSeconds = new.seconds
+        pushConfiguration()
+    }
+
+    /// Ayarlar › Gelişmiş › ek yerel aralıklar. Yalnızca yerel adres alanındaki aralıklar kabul edilir; daha genişi
+    /// reddedilir ve hiçbir şey değişmez. Yeni bir aralık eklemek yerel ağ izin kurallarını (herkes için) genişletir:
+    /// kilitliyken reddedilir, kapı gerektiriyorsa yönetici kimliği istenir. Aralık kaldırmak korumayı artırır.
+    func applyExtraLocalRanges(_ text: String) {
+        let ranges = IPAddress.parseRangeList(text)
+        let refused = ranges.filter { !ExtraLocalRanges.isAcceptable($0) }
+        guard refused.isEmpty else {
+            let list = refused.map { IPAddress.canonicalText($0.network) + "/" + String($0.prefix) }.joined(separator: ", ")
+            showError(t(.advancedLocalRangesRefused, list))
+            return
+        }
+        let widens = LockPolicy.widens(localRanges: settings.parsedExtraLocalRanges, to: ranges)
+        guard permitsProtectionChange(lowering: widens) else { return }
+        withAdministratorAuthorization(if: widens) { [self] in
+            settings.extraLocalRanges = text
+            pushConfiguration()
+        }
+    }
+
+    /// Ayarlar › Gelişmiş › Sıfırla. Düzenleme kilitliyken (kilit ayarları kapsamasa da) sıfırlama hiçbir korumayı
+    /// gevşetmez: gevşeyecek her koruma önceki değerinde kalır. Yönetici olmayan kullanıcının sıfırlaması "herkesi
+    /// etkileyen kurallar için yönetici iste" ayarını açık bırakır (kapatmak yönetici kimliği ister).
+    func resetSettings() {
+        let switches: [ReferenceWritableKeyPath<AppSettings, Bool>] = [
+            \.filterEnabled, \.securityBlockSimulatedInput, \.securityAdminForGlobalRules, \.privacyHideFromOtherUsers, \.securityDenyUnsigned,
+            \.securityAskNetworkTools, \.securityVerifyServerNames,
+        ]
+        let before = switches.map { settings[keyPath: $0] }
+        let mode = settings.operationMode, response = settings.signatureChangeResponse, gate = settings.securityAdminForGlobalRules
+        // Sıfırlamanın öteki korumalara verdiği değerler zaten en sıkıdır (otomatik onay kapalı, ek yerel aralık yok,
+        // kilidin kapsamı en geniş): onlar için bir şey saklanmaz.
+        settings.resetAll()
+        if !canEdit {
+            for (keyPath, value) in zip(switches, before) where LockPolicy.lowers(from: value, to: settings[keyPath: keyPath]) {
+                settings[keyPath: keyPath] = value
+            }
+            if LockPolicy.lowers(from: mode, to: settings.operationMode) { settings.operationMode = mode }
+            if LockPolicy.lowers(from: response, to: settings.signatureChangeResponse) { settings.signatureChangeResponse = response }
+        }
+        if gate, !settings.securityAdminForGlobalRules, !currentUserIsAdministrator() { settings.securityAdminForGlobalRules = true }
+        pushConfiguration()
     }
 
     /// İmza değişikliğine yanıt: kilitliyken yalnızca daha sıkı bir yanıta geçilebilir.
@@ -171,7 +279,7 @@ extension AppModel {
         pendingFlows.append(flow)
         connections.upsert(ConnectionRecord(flow: flow, outcome: .pending))
         // İmza değişikliği bu uyarının içinde sorulur (aynı yol bekleyen akışta olduğu için ayrı panel açılmaz).
-        observeSignature(of: flow.process, at: flow.date)
+        observeSignature(of: flow.process, at: flow.date, user: flow.user)
         showNextAlertIfNeeded()
     }
 
@@ -197,7 +305,7 @@ extension AppModel {
                 let isNew = !connections.records.reversed().prefix(64).contains { $0.id == record.id }
                 connections.upsert(record)
                 if isNew {
-                    observeSignature(of: record.process, at: record.startedAt)
+                    observeSignature(of: record.process, at: record.startedAt, user: record.user)
                     connectionObserved(record)
                 }
                 if let ruleID = record.ruleID, record.outcome != .pending {

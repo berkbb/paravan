@@ -52,3 +52,51 @@ enum LockPolicy {
         !canEdit && isOn
     }
 }
+
+/// Uyarının otomatik onayı (açık mı, eylemi, süresi). Kendiliğinden izin veren otomatik onay korumayı azaltır.
+struct AlertAutoConfirmState: Equatable {
+    var isOn: Bool
+    var action: RuleAction
+    var seconds: Int
+}
+
+extension LockPolicy {
+    /// Otomatik onay korumayı azaltır mı? Eylemi "İzin Ver"e çevirmek (otomatik onay kapalıyken de: açılınca izin
+    /// verir), "İzin Ver" eylemiyle açmak ya da "İzin Ver" eylemindeyken süresini kısaltmak azaltır.
+    static func lowers(from old: AlertAutoConfirmState, to new: AlertAutoConfirmState) -> Bool {
+        if new.action == .allow, old.action != .allow { return true }
+        guard new.isOn, new.action == .allow else { return false }
+        return !old.isOn || new.seconds < old.seconds
+    }
+
+    /// Kilidin kapsamını daraltır mı? Ayarları ve komut satırını kapsaması ile kilitliyken profil geçişine izin
+    /// vermemesi daha sıkıdır.
+    static func narrowsLockScope(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>, from old: Bool, to new: Bool) -> Bool {
+        keyPath == \AppSettings.lockAllowsProfileSwitching ? lowers(from: !old, to: !new) : lowers(from: old, to: new)
+    }
+
+    /// Ek yerel aralıklar: önceki aralıkların kapsamadığı her yeni aralık yerel ağ izin kurallarını genişletir (korumayı
+    /// azaltır); aralık kaldırmak korumayı artırır.
+    static func widens(localRanges old: [IPAddress.Range], to new: [IPAddress.Range]) -> Bool {
+        new.contains { range in !old.contains { ExtraLocalRanges.covers($0, range) } }
+    }
+}
+
+/// Ayarlar › Gelişmiş'teki ek yerel aralıklar: yalnızca yerel adres alanının (özel ağlar, bağlantı-yerel, paylaşılan
+/// CGNAT alanı, benzersiz-yerel; `IPAddress.localRanges`) içindeki aralıklar kabul edilir. Daha geniş bir aralık
+/// (ör. 0.0.0.0/0) yerel ağ izin kurallarını her adrese genişletirdi.
+enum ExtraLocalRanges {
+    /// `outer` aralığı `inner` aralığını bütünüyle kapsıyor mu (aynı aile, en az aynı uzunlukta ön ek)?
+    static func covers(_ outer: IPAddress.Range, _ inner: IPAddress.Range) -> Bool {
+        outer.network.bytes.count == inner.network.bytes.count && outer.prefix <= inner.prefix && outer.contains(inner.network)
+    }
+
+    static func isAcceptable(_ range: IPAddress.Range) -> Bool {
+        IPAddress.localRanges.contains { covers($0, range) }
+    }
+
+    /// Kabul edilmeyen aralıklar atılır (elle ya da önceki bir sürümle yazılmış geniş değer okunurken).
+    static func sanitized(_ ranges: [IPAddress.Range]) -> [IPAddress.Range] {
+        ranges.filter(isAcceptable)
+    }
+}

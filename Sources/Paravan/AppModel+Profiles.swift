@@ -60,9 +60,13 @@ extension AppModel {
     func activateProfile(_ id: UUID?, automatic: Bool = false) {
         // Elle geçiş kilitliyken yapılamaz (ayar izin vermedikçe); ağa göre kendiliğinden geçiş sürer.
         if !automatic, !(settings.lockAllowsProfileSwitching && !canEdit), !requireEditing() { return }
+        // Nasıl etkinleştiği kaydedilir: kullanıcının her seçimi (aynı profil yeniden seçilse de) profili elle seçilmiş
+        // yapar; ağa göre değişim yalnızca profili gerçekten değiştirdiğinde "kendiliğinden" işaretler.
+        if !automatic { settings.automaticProfileID = nil }
         guard activeProfileID != id else { return }
         let leavingMode = activeProfile?.operationMode
         activeProfileID = id
+        if automatic { settings.automaticProfileID = id }
         syncOperationModeWithProfile(leaving: leavingMode)
         documentChanged()
         let name = activeProfile?.name ?? "-"
@@ -123,9 +127,9 @@ extension AppModel {
 
     /// Yönlendiricisi (MAC adresi) ve erişim noktası okunamayan ağ doğrulanamaz: hiçbir ağın ataması ona uygulanmaz,
     /// önceki ağda kendiliğinden etkinleşmiş (belki daha serbest) profil de orada kalmaz. Bilinmeyen ağ politikası
-    /// uygulanır; "sor" politikasında karar kaydedilemeyeceği için profil kapatılır. Model, profilin elle mi yoksa
-    /// kendiliğinden mi etkinleştirildiğini tutmaz; bu yüzden kapatılan profil sessizce gitmez: bildirim gösterilir ve
-    /// kullanıcı profili elle yeniden seçebilir (gözlemci aynı ağ için yeniden bildirim yapmaz).
+    /// uygulanır; "sor" politikasında karar kaydedilemeyeceği için kendiliğinden etkinleşmiş profil kapatılır ("sor" ve
+    /// "profili kapat" politikaları elle seçilmiş profile dokunmaz). Kapatılan profil sessizce gitmez: bildirim
+    /// gösterilir ve kullanıcı profili elle yeniden seçebilir (gözlemci aynı ağ için yeniden bildirim yapmaz).
     func unidentifiedNetworkJoined(name: String) {
         guard profileSwitching.isEnabled else {
             // Otomatik değişim kapalıyken etkin profil elle seçilmiştir: dokunulmaz.
@@ -135,7 +139,10 @@ extension AppModel {
         let target: UUID?
         switch profileSwitching.unknownNetworkPolicy {
         case .keepCurrent: target = activeProfileID
-        case .ask, .deactivateProfile: target = nil
+        case .ask, .deactivateProfile:
+            // Elle seçilmiş profil kalır: yalnızca ağa göre değişimin etkinleştirdiği profil kapatılır.
+            let automatic = activeProfileID != nil && activeProfileID == settings.automaticProfileID
+            target = automatic ? nil : activeProfileID
         case .activateProfile: target = profileSwitching.unknownNetworkProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
         }
         guard target != activeProfileID else {

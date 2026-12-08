@@ -43,7 +43,9 @@ struct UninstallSheet: View {
                     Button(settings.t(.uninstallAction), role: .destructive) {
                         running = true
                         Task {
-                            report = await model.uninstall(deleteData: deleteData, moveToTrash: true)
+                            let steps = await model.uninstall(deleteData: deleteData, moveToTrash: true)
+                            // Boş rapor: kilitliyken reddedildi; sayfa açık kalır.
+                            report = steps.isEmpty ? nil : steps
                             running = false
                         }
                     }
