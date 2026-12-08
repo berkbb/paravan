@@ -223,9 +223,13 @@ public struct RuleEngine: Sendable {
             guard let span = IPAddress.parseSpan(text), let value = IPAddress.parse(flow.remoteAddress) else { return false }
             return span.contains(value)
         case .pattern(let pattern):
-            // Desen ada (biliniyorsa) ya da adres metnine uyar.
-            if let host = flow.remoteHost?.trimmingCharacters(in: CharacterSet(charactersIn: ".")), HostPattern.matches(pattern, host) { return true }
-            return HostPattern.matches(pattern, flow.remoteAddress)
+            // Adres biçimli desen yalnızca adrese, ad biçimli desen yalnızca ada uyar (`HostPattern`).
+            if HostPattern.isAddressShaped(pattern) {
+                guard let value = IPAddress.parse(flow.remoteAddress) else { return false }
+                return HostPattern.matchesAddress(pattern, value)
+            }
+            guard let host = flow.remoteHost else { return false }
+            return HostPattern.matchesName(pattern, host)
         }
     }
 
@@ -240,9 +244,26 @@ public struct RuleEngine: Sendable {
     /// Hepsi eşitse `evaluate` reddi seçer.
     public func specificity(of rule: Rule, inherited: Bool = false) -> Specificity {
         let tier = rule.origin == .identityCheck ? 2 : rule.isPriority ? 1 : 0
+        // Hedef türünü ana karşı uç belirler. Ek karşı uçlar aynı türdendir; türü daha geniş bir ek (elle yazılmış ya da
+        // içe aktarılmış dosyada "adres, her yer" gibi) varsa kural o geniş türle sıralanır: dar bir ana karşı uç,
+        // geniş bir kuralı öne geçiremez.
+        var (kind, narrowness) = remoteRank(rule.remote, origin: rule.origin)
+        for extra in rule.extraRemotes ?? [] {
+            let rank = remoteRank(extra, origin: rule.origin)
+            if rank.kind < kind { (kind, narrowness) = rank }
+        }
+        let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : (inherited || rule.identityLevel == .folder) ? 2 : 3
+        return Specificity(values: [
+            tier, kind, narrowness, -rule.ports.portCount, -rule.localPorts.portCount, rule.ipProtocol == .any ? 0 : 1, process,
+            rule.via == nil ? 0 : 1, rule.user == nil ? 0 : 1, rule.direction == .any ? 0 : 1,
+        ])
+    }
+
+    /// Bir karşı ucun hedef türü ve aynı türdeki darlığı (`specificity` adım 2 ve 3).
+    func remoteRank(_ remote: RemoteSpec, origin: RuleOrigin) -> (kind: Int, narrowness: Int) {
         let kind: Int
         var narrowness = 0
-        switch rule.remote {
+        switch remote {
         case .address(let text):
             kind = 6
             narrowness = IPAddress.parse(text) == nil ? 0 : 128
@@ -254,13 +275,17 @@ public struct RuleEngine: Sendable {
             narrowness = IPAddress.parseSpan(text).map { $0.low.isIPv4 ? $0.commonPrefix + 96 : $0.commonPrefix } ?? 0
         case .host(let name):
             kind = 5
-            narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
+            narrowness = origin == .blocklist ? 2 : name.split(separator: ".").count
+        case .pattern(let pattern) where HostPattern.isAddressShaped(pattern):
+            // Adres deseni adres aralığı gibi sıralanır: "85.140.*.*" ≈ 85.140.0.0/16.
+            kind = 6
+            narrowness = HostPattern.addressPrefixBits(pattern) + (pattern.contains(":") ? 0 : 96)
         case .pattern(let pattern):
             kind = 4
             narrowness = HostPattern.literalLabelCount(pattern)
         case .domain(let name):
             kind = 4
-            narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
+            narrowness = origin == .blocklist ? 2 : name.split(separator: ".").count
         case .broadcastMulticast: kind = 3
         case .broadcast, .multicast:
             kind = 3
@@ -271,11 +296,7 @@ public struct RuleEngine: Sendable {
         case .localNetwork: kind = 2
         case .any: kind = 0
         }
-        let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : (inherited || rule.identityLevel == .folder) ? 2 : 3
-        return Specificity(values: [
-            tier, kind, narrowness, -rule.ports.portCount, -rule.localPorts.portCount, rule.ipProtocol == .any ? 0 : 1, process,
-            rule.via == nil ? 0 : 1, rule.user == nil ? 0 : 1, rule.direction == .any ? 0 : 1,
-        ])
+        return (kind, narrowness)
     }
 }
 
@@ -296,15 +317,17 @@ public struct RuleTemplate: Hashable, Sendable {
         self.profileID = profileID
     }
 
-    /// Akıştan bir kural türetir. Alan adı istendi ama bilinmiyorsa adres kullanılır.
+    /// Akıştan bir kural türetir. Alan adı istendi ama bilinmiyorsa (ya da "ad" aslında bir IP adresiyse) adres kullanılır:
+    /// IP adresinden alan adı kuralı ("1.2.3.4" → "3.4") üretilmez.
     public func rule(for flow: FlowDescriptor, action: RuleAction, origin: RuleOrigin = .alert, approved: Bool, now: Date = Date()) -> Rule {
+        let name = flow.remoteHost.flatMap { IPAddress.parse($0) == nil ? $0 : nil }
         let remote: RemoteSpec
         switch remoteScope {
         case .any: remote = .any
         case .localNetwork: remote = .localNetwork
         case .address: remote = .address(flow.remoteAddress)
-        case .host: remote = flow.remoteHost.map { .host($0) } ?? .address(flow.remoteAddress)
-        case .domain: remote = flow.remoteHost.map { .domain(DomainName.registrableDomain($0)) } ?? .address(flow.remoteAddress)
+        case .host: remote = name.map { .host($0) } ?? .address(flow.remoteAddress)
+        case .domain: remote = name.map { .domain(DomainName.registrableDomain($0)) } ?? .address(flow.remoteAddress)
         }
         // Gelen bağlantıda karşı ucun bağlantı noktası geçicidir; kural dinlenen yerel bağlantı noktasına yazılır.
         let port = flow.direction == .incoming ? flow.localPort : flow.remotePort
@@ -356,11 +379,12 @@ public struct RuleIndex: Sendable {
         count = rules.count
     }
 
-    /// Ada bağlı karşı ucun adı (alan adı ya da ana makine; desen için ona uyan örnek bir ad); ötekiler için nil.
+    /// Ada bağlı karşı ucun adı (alan adı ya da ana makine; ad deseni için ona uyan örnek bir ad); ötekiler (adres
+    /// desenleri dahil) için nil.
     static func name(of remote: RemoteSpec) -> String? {
         switch remote {
         case .domain(let name), .host(let name): name
-        case .pattern(let pattern): HostPattern.sample(pattern)
+        case .pattern(let pattern): HostPattern.isAddressShaped(pattern) ? nil : HostPattern.sample(pattern)
         default: nil
         }
     }

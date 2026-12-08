@@ -60,7 +60,10 @@ public enum RuleGroupFile {
             let parts = code.split(separator: "/", maxSplits: 1).map(String.init)
             let (team, identifier) = parts.count == 2 ? (parts[0], parts[1]) : (nil, parts.first ?? "")
             guard !identifier.isEmpty else { return nil }
-            return ProcessIdentity(path: "", signingIdentifier: identifier, teamIdentifier: team, displayName: identifier)
+            // Takımsız "com.apple." tanımlayıcısı Apple'ın kendi kodudur: kural yalnızca gerçek Apple koduna uyar, kendine
+            // bu tanımlayıcıyı veren ad-hoc imzalı bir ikiliye değil.
+            let isApple = team == nil && identifier.lowercased().hasPrefix("com.apple.")
+            return ProcessIdentity(path: "", signingIdentifier: identifier, teamIdentifier: team, displayName: identifier, isAppleSystem: isApple)
         }
         guard value.hasPrefix("/") else { return nil }
         return identify(value)

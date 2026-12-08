@@ -94,9 +94,22 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
             return other.path == path
         case .folder:
             // Klasör kuralı: klasörün (ve alt klasörlerinin) içindeki her program. Kök ("/") kabul edilmez.
-            guard path.count > 1 else { return false }
-            return other.path.hasPrefix(path.hasSuffix("/") ? path : path + "/")
+            return Self.folder(path, contains: other.path)
         }
+    }
+
+    /// Yolun bileşenleri. Ayırma bayt düzeyindedir: "/" ile birleşen bir işaretle (ör. U+0301) başlayan dosya adı,
+    /// karakter düzeyindeki karşılaştırmada ayırıcıyı yutup klasör kuralından kaçamaz.
+    static func pathComponents(_ path: String) -> [String] {
+        path.utf8.split(separator: UInt8(ascii: "/")).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// `path`, `folder` klasörünün (ya da alt klasörlerinin) içinde mi? Bileşen bileşen karşılaştırılır ("/Apps/Foo",
+    /// "/Apps/FooEvil" yolunu içermez); kök klasör hiçbir şeyi içermez. `orEqual`: klasörün kendisi de sayılsın mı?
+    public static func folder(_ folder: String, contains path: String, orEqual: Bool = false) -> Bool {
+        let outer = pathComponents(folder), inner = pathComponents(path)
+        guard !outer.isEmpty, inner.count > outer.count || (orEqual && inner.count == outer.count) else { return false }
+        return zip(outer, inner).allSatisfy { $0 == $1 }
     }
 
     /// Kuraldaki kimlik bu akışın sürecine uyuyor mu? "Herhangi bir süreç" her şeye uyar. Kuralda kod imzası varsa
@@ -117,9 +130,10 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
             }
             return true
         }
-        // İmzasız kural dosya özetine bağlıysa yalnızca aynı dosya uyar (özeti bilinmeyen süreç de uymaz).
-        if let hash = fileHash, !hash.isEmpty, other.signingIdentifier == nil || other.signingIdentifier?.isEmpty == true {
-            guard other.fileHash == hash else { return false }
+        // İmzasız kural dosya özetine bağlıysa yalnızca aynı dosya uyar: özeti bilinmeyen süreç de, aynı yola ya da
+        // paket kimliğine sonradan konmuş imzalı (ad-hoc dahil) bir ikili de uymaz.
+        if let hash = fileHash, !hash.isEmpty {
+            guard (other.signingIdentifier ?? "").isEmpty, other.fileHash == hash else { return false }
         }
         if let mine = bundleIdentifier, !mine.isEmpty, let theirs = other.bundleIdentifier, !theirs.isEmpty {
             return mine == theirs
@@ -594,8 +608,9 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
 
     /// Süreli kuralın süresi dolmuş mu?
     public func isExpired(at date: Date = Date()) -> Bool {
-        // Bitiş anı olmayan özel süreli kural dolmuş sayılır: süreli diye yazılmış bir kural sessizce kalıcı olmaz.
-        guard let expiresAt else { return lifetime == .custom }
+        // Bitiş anı olmayan süreli kural (özel ya da hazır süre) dolmuş sayılır: süreli diye yazılmış bir kural
+        // sessizce kalıcı olmaz.
+        guard let expiresAt else { return lifetime == .custom || lifetime.duration != nil }
         return expiresAt <= date
     }
 
@@ -665,7 +680,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         origin = try container.decodeIfPresent(RuleOrigin.self, forKey: .origin) ?? .user
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
-        useCount = try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0
+        useCount = max(0, try container.decodeIfPresent(Int.self, forKey: .useCount) ?? 0)
         via = try container.decodeIfPresent(ProcessIdentity.self, forKey: .via)
         user = try container.decodeIfPresent(String.self, forKey: .user)
         identityLevel = try container.decodeIfPresent(IdentityLevel.self, forKey: .identityLevel) ?? .signature
@@ -675,6 +690,32 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         extraRemotes = try container.decodeIfPresent([RemoteSpec].self, forKey: .extraRemotes).flatMap { $0.isEmpty ? nil : $0 }
         folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
         includesChildren = try container.decodeIfPresent(Bool.self, forKey: .includesChildren) ?? false
+        expiresAt = Self.sanitizedExpiry(expiresAt, lifetime: lifetime, createdAt: createdAt)
+        // Fabrika kuralının kapsamı dosyadan değil güncel tanımından gelir: eski belgelerdeki fabrika kuralları yeni
+        // tanıma taşınır, elle genişletilmiş (ya da öncelik verilmiş) bir fabrika kuralı tanımına geri döner.
+        if origin == .factory { self = FactoryRules.canonical(self) }
+    }
+
+    /// Dosyadan okunan bitiş anı, yaşam türünün izin verdiği en geç ana çekilir: hazır süreli kural "şimdi + süre"den,
+    /// özel süreli kural "şimdi + bir yıl"dan geç bitemez (elle yazılmış ya da içe aktarılmış bir dosya süreli kuralı
+    /// kalıcıya çeviremez). Bitiş anı yazılmamış hazır süreli kuralın bitişi oluşturulma anından hesaplanır (gelecekteki
+    /// bir oluşturulma anı şimdi sayılır). Uygulamanın kendi yazdığı kurallar bu sınırların içindedir ve değişmez.
+    static func sanitizedExpiry(_ expiresAt: Date?, lifetime: RuleLifetime, createdAt: Date, now: Date = Date()) -> Date? {
+        let limit: TimeInterval
+        if let duration = lifetime.duration {
+            limit = duration
+        } else if lifetime == .custom {
+            limit = TimeInterval(RuleLifetime.maxCustomMinutes) * 60
+        } else {
+            return expiresAt
+        }
+        // Saat kayması ve yuvarlama payı.
+        let latest = now.addingTimeInterval(limit + 60)
+        guard let expiresAt else {
+            guard lifetime != .custom else { return nil }
+            return PreciseDate.rounded(min(createdAt, now).addingTimeInterval(limit))
+        }
+        return expiresAt > latest ? PreciseDate.rounded(now.addingTimeInterval(limit)) : expiresAt
     }
 }
 
@@ -701,9 +742,16 @@ public enum DomainName {
     /// "www.cdn.apple.com" → "apple.com". Kamuya açık son ek listesi taşınmaz; iki etiketli kısa son ekler
     /// ("co.uk", "com.tr") için üç etiket alınır.
     public static func registrableDomain(_ host: String) -> String {
+        // IP adresi alan adı değildir: "1.2.3.4" için "3.4" üretilmez.
+        if IPAddress.parse(host) != nil { return host.lowercased() }
         let labels = host.lowercased().split(separator: ".").map(String.init)
         guard labels.count > 2 else { return labels.joined(separator: ".") }
-        let secondLevel = ["co", "com", "org", "net", "gov", "edu", "ac", "mil", "gen", "web", "info", "k12", "bel", "pol", "av", "dr", "tv", "name", "biz", "tel"]
+        // Yanlış eşleşme kuralı daraltır (üç etiket), eksik eşleşme genişletir (bütün bir kamu son eki): liste bu yüzden
+        // cömert tutulur.
+        let secondLevel = [
+            "co", "com", "org", "net", "gov", "edu", "ac", "mil", "gen", "web", "info", "k12", "bel", "pol", "av", "dr", "tv", "name", "biz", "tel",
+            "or", "ne", "go", "ad", "ed", "gr", "lg", "sch", "me", "ltd", "plc", "nhs", "nom", "id", "ind", "res", "asn",
+        ]
         if labels[labels.count - 2].count <= 3, secondLevel.contains(labels[labels.count - 2]), labels[labels.count - 1].count == 2 {
             return labels.suffix(3).joined(separator: ".")
         }

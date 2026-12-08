@@ -106,9 +106,12 @@ public enum Punycode {
                 k += base
             }
             bias = adapt(i - oldI, output.count + 1, oldI == 0)
-            n += i / (output.count + 1)
+            // Toplama taşabilir (özel hazırlanmış etiket `i`yi Int.max'a kadar çıkarır): önce denetlenir.
+            let (next, overflow) = n.addingReportingOverflow(i / (output.count + 1))
+            guard !overflow, next <= 0x10FFFF else { return nil }
+            n = next
             i %= output.count + 1
-            guard n <= 0x10FFFF, let scalar = UnicodeScalar(n), output.count < 256 else { return nil }
+            guard let scalar = UnicodeScalar(n), output.count < 256 else { return nil }
             output.insert(scalar, at: i)
             i += 1
         }

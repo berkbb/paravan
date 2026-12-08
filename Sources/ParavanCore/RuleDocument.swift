@@ -23,6 +23,9 @@ public struct RuleDocument: Codable, Equatable, Sendable {
     public static let expiredLimit = 100
     /// Kullanıcının yerel kural grupları (eski belgelerde yok: boş).
     public var folders: [RuleFolder]
+    /// Okunurken çözülemediği için atlanan kural sayısı (ör. daha yeni bir sürümün yazdığı bilinmeyen alan değeri).
+    /// Belgeye yazılmaz; yalnızca okuyan tarafı bilgilendirir.
+    public var skippedRules = 0
 
     public init(
         rules: [Rule] = [], profiles: [Profile] = [], blocklists: [Blocklist] = [], activeProfileID: UUID? = nil,
@@ -45,12 +48,15 @@ public struct RuleDocument: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
         exportedAt = try container.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
-        rules = try container.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        // Kurallar tek tek çözülür: çözülemeyen bir kural belgenin tamamını okunmaz yapmaz, atlanır ve sayılır.
+        let lossy = try container.decodeIfPresent(LossyRules.self, forKey: .rules) ?? LossyRules()
+        rules = lossy.rules
+        skippedRules = lossy.skipped
         profiles = try container.decodeIfPresent([Profile].self, forKey: .profiles) ?? []
         blocklists = try container.decodeIfPresent([Blocklist].self, forKey: .blocklists) ?? []
         activeProfileID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
         profileSwitching = try container.decodeIfPresent(ProfileSwitching.self, forKey: .profileSwitching) ?? ProfileSwitching()
-        expiredRules = try container.decodeIfPresent([Rule].self, forKey: .expiredRules) ?? []
+        expiredRules = try container.decodeIfPresent(LossyRules.self, forKey: .expiredRules)?.rules ?? []
         folders = try container.decodeIfPresent([RuleFolder].self, forKey: .folders) ?? []
     }
 
@@ -70,9 +76,40 @@ public struct RuleDocument: Codable, Equatable, Sendable {
     public func encoded() throws -> Data { try Self.encoder().encode(self) }
 
     public static func decode(_ data: Data) throws -> RuleDocument {
-        // Yalnızca kural dizisi içeren dışa aktarımlar da kabul edilir.
-        if let rules = try? decoder().decode([Rule].self, from: data) { return RuleDocument(rules: rules) }
+        // Yalnızca kural dizisi içeren dışa aktarımlar da kabul edilir. Hiçbir öğesi kural olmayan dizi kural dosyası
+        // sayılmaz (hata olarak bildirilir).
+        if let lossy = try? decoder().decode(LossyRules.self, from: data), !lossy.rules.isEmpty || lossy.skipped == 0 {
+            var document = RuleDocument(rules: lossy.rules)
+            document.skippedRules = lossy.skipped
+            return document
+        }
         return try decoder().decode(RuleDocument.self, from: data)
+    }
+}
+
+/// Tek tek çözülen kural dizisi: çözülemeyen öğe atlanır ve sayılır, ötekiler okunur. Böylece tek bir kural (ör. bu
+/// sürümün tanımadığı bir süre türü) kullanıcının bütün kurallarını okunmaz kılmaz.
+struct LossyRules: Decodable {
+    var rules: [Rule] = []
+    var skipped = 0
+
+    /// Çözülemeyen öğeyi tüketir (içeriğine bakmadan); dizinin sonraki öğesine geçilir.
+    private struct Ignored: Decodable {
+        init(from decoder: any Decoder) throws {}
+    }
+
+    init() {}
+
+    init(from decoder: any Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        while !container.isAtEnd {
+            if let rule = try? container.decode(Rule.self) {
+                rules.append(rule)
+            } else {
+                _ = try container.decode(Ignored.self)
+                skipped += 1
+            }
+        }
     }
 }
 
@@ -96,13 +133,72 @@ public struct RuleStore: Sendable {
             .appendingPathComponent("Paravan", isDirectory: true)
     }
 
+    /// Yalnızca bütünüyle okunan belge (komut satırı aracı okuduğunu geri yazar: çözülemeyen kuralları atlanmış bir
+    /// belgeyi yazsaydı o kurallar sessizce silinirdi). Kısmen okunan belge için `loadResult()`.
     public func load() -> RuleDocument? {
-        for url in [fileURL, fileURL.appendingPathExtension("bak")] {
+        if case .loaded(let document, _) = loadResult(), document.skippedRules == 0 { return document }
+        return nil
+    }
+
+    /// Okuma sonucu: dosyanın hiç olmaması ile var olup okunamaması ayrı durumlardır (ikincisinde kullanıcının kuralları
+    /// dosyadadır ve üzerine yazılmamalıdır).
+    public enum LoadResult: Equatable, Sendable {
+        /// Ne kural dosyası ne de önceki kopyası var (ilk açılış).
+        case missing
+        /// Belge okundu; `fromPreviousCopy`: asıl dosya okunamadı, önceki kopya (`.bak`) kullanıldı.
+        case loaded(RuleDocument, fromPreviousCopy: Bool)
+        /// Dosya (ya da önceki kopyası) var ama hiçbiri okunamıyor.
+        case unreadable
+    }
+
+    public func loadResult() -> LoadResult {
+        var found = false
+        for (index, url) in [fileURL, fileURL.appendingPathExtension("bak")].enumerated() {
             guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
-            if let document = try? RuleDocument.decode(data) { return document }
+            found = true
+            if let document = try? RuleDocument.decode(data) { return .loaded(document, fromPreviousCopy: index > 0) }
             AppLog.shared.warning(.rules, "Rule file could not be read; trying the previous copy", detail: url.lastPathComponent)
         }
-        return nil
+        return found ? .unreadable : .missing
+    }
+
+    /// Okunamayan kural dosyasının (ve istenirse önceki kopyasının) zaman damgalı bir kopyasını saklar. Özgün dosyalar
+    /// yerinde kalır: kullanıcı karar vermeden uygulama kapanırsa bir sonraki açılışta yine okunamaz olarak bulunur
+    /// (yerinden taşınsaydı "dosya yok" sayılıp sessizce fabrika kurallarıyla açılırdı). Dönen değer saklanan kopyalardır.
+    @discardableResult
+    public func keepCopiesOfUnreadable(includingPreviousCopy: Bool, now: Date = Date()) -> [URL] {
+        let sources = includingPreviousCopy ? [fileURL, fileURL.appendingPathExtension("bak")] : [fileURL]
+        return sources.compactMap { keepCopy(of: $0, suffix: "unreadable", now: now) }
+    }
+
+    /// Okunan belgede atlanan kurallar varsa özgün dosyanın kopyasını saklar (atlanan kurallar ilk kayıtta dosyadan
+    /// silineceği için). Kopyalanamazsa nil.
+    @discardableResult
+    public func keepCopyOfPartlyReadFile(fromPreviousCopy: Bool, now: Date = Date()) -> URL? {
+        keepCopy(of: fromPreviousCopy ? fileURL.appendingPathExtension("bak") : fileURL, suffix: "partly-read", now: now)
+    }
+
+    /// `kaynak.<ek>-<zaman damgası>` adıyla, var olan hiçbir dosyanın üzerine yazmadan kopyalar (0600).
+    private func keepCopy(of source: URL, suffix: String, now: Date) -> URL? {
+        guard FileManager.default.fileExists(atPath: source.path) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let stamp = suffix + "-" + formatter.string(from: now)
+        var target = source.appendingPathExtension(stamp)
+        var attempt = 1
+        while FileManager.default.fileExists(atPath: target.path) {
+            attempt += 1
+            target = source.appendingPathExtension("\(stamp)-\(attempt)")
+        }
+        do {
+            try FileManager.default.copyItem(at: source, to: target)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            return target
+        } catch {
+            AppLog.shared.error(.rules, "A copy of the rule file could not be kept", detail: error.localizedDescription)
+            return nil
+        }
     }
 
     public func save(_ document: RuleDocument) throws {
@@ -138,11 +234,13 @@ public enum RuleOperations {
     /// Oturum kuralları ("yeniden başlatılana dek", "süreç kapanınca"): Mac son açıldığından önce oluşturulanlar gider.
     /// Açılış anı bilinmiyorsa (ya da `bootTime` verilmezse) hepsi gider. Uygulamanın ya da uzantının yeniden
     /// başlaması bu kuralları silmez.
-    public static func pruneSessionRules(_ rules: [Rule], bootTime: Date? = SystemClock.bootTime()) -> [Rule] {
+    public static func pruneSessionRules(_ rules: [Rule], bootTime: Date? = SystemClock.bootTime(), now: Date = Date()) -> [Rule] {
         rules.filter { rule in
             guard rule.lifetime.isSession else { return true }
             guard let bootTime else { return false }
-            return rule.createdAt >= bootTime
+            // Gelecekte "oluşturulmuş" bir oturum kuralı bu oturumdan olamaz (elle yazılmış dosya): her açılıştan sağ
+            // çıkmasın diye o da gider. Bir dakikalık pay saat kayması ve yuvarlama içindir.
+            return rule.createdAt >= bootTime && rule.createdAt <= now.addingTimeInterval(60)
         }
     }
 
@@ -182,6 +280,21 @@ public enum RuleOperations {
                 s.extraRemotes.map { String(describing: $0) }.joined(separator: ","), s.profileID?.uuidString ?? "", s.codeHash ?? "", s.viaKey ?? "", s.user ?? ""].joined(separator: "|")
     }
 
+    /// İçe aktarılan kural dosyadaki kökenine, grubuna ve sayaçlarına güvenilmeden eklenir: her zaman kullanıcı kuralıdır
+    /// (kural listelerinde görünür, engel listesi girdisi gibi gizlenemez ve kimlik denetimi önceliğini alamaz), hiçbir
+    /// listeye ya da kural grubuna bağlı değildir, kullanım bilgisi sıfırdır ve gelecekte oluşturulmuş olamaz.
+    static func imported(_ rule: Rule, approved: Bool, now: Date = Date()) -> Rule {
+        var rule = rule
+        rule.id = UUID()
+        rule.isApproved = approved
+        rule.origin = .user
+        rule.groupID = nil
+        rule.useCount = 0
+        rule.lastUsedAt = nil
+        if rule.createdAt > now { rule.createdAt = PreciseDate.rounded(now) }
+        return rule
+    }
+
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool, strategy: MergeStrategy) -> MergeReport {
         var report = MergeReport()
         let replaceable: (Rule) -> Bool = { $0.origin != .factory && $0.origin != .blocklist && $0.origin != .identityCheck }
@@ -192,10 +305,7 @@ public enum RuleOperations {
         var existing: [String: Int] = [:]
         for (index, rule) in rules.enumerated() where existing[conflictKey(rule)] == nil { existing[conflictKey(rule)] = index }
         var removals: Set<UUID> = []
-        for var rule in imported {
-            rule.id = UUID()
-            rule.isApproved = approved
-            if rule.origin == .factory { rule.origin = .user }
+        for rule in imported.map({ Self.imported($0, approved: approved) }) {
             let key = conflictKey(rule)
             if let index = existing[key] {
                 guard strategy == .preferImported, replaceable(rules[index]), rules[index].signature != rule.signature else { continue }
@@ -214,11 +324,8 @@ public enum RuleOperations {
     public static func merge(_ imported: [Rule], into rules: inout [Rule], approved: Bool) -> Int {
         var signatures = Set(rules.map(\.signature))
         var added = 0
-        for var rule in imported where signatures.insert(rule.signature).inserted {
-            rule.id = UUID()
-            rule.isApproved = approved
-            if rule.origin == .factory { rule.origin = .user }
-            rules.append(rule)
+        for rule in imported where signatures.insert(rule.signature).inserted {
+            rules.append(Self.imported(rule, approved: approved))
             added += 1
         }
         return added
@@ -260,7 +367,8 @@ public enum RuleOperations {
     public static func recordUse(of ruleID: UUID, in rules: inout [Rule], at date: Date = Date()) {
         guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
         rules[index].lastUsedAt = PreciseDate.rounded(date)
-        rules[index].useCount += 1
+        // Doygun toplama: dosyadan gelen en büyük sayaç değeri uygulamayı çökertemez.
+        if rules[index].useCount < Int.max { rules[index].useCount += 1 }
     }
 }
 
@@ -279,17 +387,50 @@ public enum FactoryRules {
         return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
+    /// DHCP: istemci yayın adresine (255.255.255.255) sorar, yenilemeleri yerel ağdaki sunucuya gönderir. Kural bu iki
+    /// hedefle sınırlıdır; "her yer" olsaydı herhangi bir süreç UDP 67-68 üzerinden internete veri çıkarabilirdi.
+    static let dhcp: Rule = {
+        var rule = Rule(id: id("dhcp"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .udp, ports: .range(67...68), origin: .factory, createdAt: .distantPast)
+        rule.setRemotes([.localNetwork, .broadcast])
+        return rule
+    }()
+
     public static let all: [Rule] = [
         Rule(id: id("local-out"), process: .anyProcess, action: .allow, direction: .outgoing, remote: .localNetwork, origin: .factory, createdAt: .distantPast),
         Rule(id: id("local-in"), process: .anyProcess, action: .allow, direction: .incoming, remote: .localNetwork, origin: .factory, createdAt: .distantPast),
         Rule(id: id("icmp"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .icmp, origin: .factory, createdAt: .distantPast),
         Rule(id: id("icmp6"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .icmpv6, origin: .factory, createdAt: .distantPast),
         Rule(id: id("mdns"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .udp, ports: .single(5353), remote: .broadcastMulticast, origin: .factory, createdAt: .distantPast),
-        Rule(id: id("dhcp"), process: .anyProcess, action: .allow, direction: .any, ipProtocol: .udp, ports: .range(67...68), origin: .factory, createdAt: .distantPast),
+        dhcp,
         Rule(id: id("dns-local"), process: .anyProcess, action: .allow, direction: .outgoing, ports: .single(53), remote: .localNetwork, origin: .factory, createdAt: .distantPast),
         Rule(id: id("apple-system"), process: .anyAppleProcess, action: .allow, direction: .outgoing, remote: .domain("apple.com"), origin: .factory, createdAt: .distantPast),
         Rule(id: id("icloud"), process: .anyAppleProcess, action: .allow, direction: .outgoing, remote: .domain("icloud.com"), origin: .factory, createdAt: .distantPast),
     ]
+
+    /// Saklanan fabrika kuralını güncel tanımıyla döndürür: kapsam alanları (süreç, karar, yön, protokol, bağlantı
+    /// noktaları, karşı uçlar, koşullar, öncelik) tanımdan gelir; açık/kapalı durumu, onay, sayaçlar ve not saklanan
+    /// kuraldan. Fabrika kuralı değilse ya da tanımı yoksa kural aynen döner. Kural çözülürken uygulanır: eski
+    /// belgelerdeki (ve kilit kopyasındaki) fabrika kuralları böylece aynı biçimde yeni tanıma (ör. yerel ağ ve yayınla
+    /// sınırlı DHCP) taşınır.
+    public static func canonical(_ rule: Rule) -> Rule {
+        guard rule.origin == .factory, let definition = all.first(where: { $0.id == rule.id }) else { return rule }
+        var copy = rule
+        copy.process = definition.process
+        copy.action = definition.action
+        copy.direction = definition.direction
+        copy.ipProtocol = definition.ipProtocol
+        copy.ports = definition.ports
+        copy.localPorts = definition.localPorts
+        copy.remote = definition.remote
+        copy.extraRemotes = definition.extraRemotes
+        copy.isPriority = definition.isPriority
+        copy.via = definition.via
+        copy.user = definition.user
+        copy.identityLevel = definition.identityLevel
+        copy.includesChildren = definition.includesChildren
+        copy.profileID = definition.profileID
+        return copy
+    }
 
     /// Var olan listeye eksik fabrika kurallarını ekler; kullanıcının kapattıkları korunur.
     public static func ensure(in rules: inout [Rule]) {

@@ -49,22 +49,36 @@ public enum RuleAnalysis {
     }
 
     /// `rule` kaldırılınca onun bağlantılarında `cover` yerine karşıt kararlı bir kural kazanabilir mi?
+    /// "Program ve başlattıkları" kuralları bir bağlantıya doğrudan ya da ata üzerinden (daha düşük puanla) uyabilir;
+    /// ihtiyatlı olmak için `other`ın kuralı kesin yendiği durum en zayıf puanıyla, kapsayan kuralı yenebildiği durum en
+    /// güçlü puanıyla (kapsayanın en zayıf puanına karşı) sınanır.
     static func hasConflict(between rule: Rule, ruleScore: Specificity, cover: Rule, coverScore: Specificity, among rules: [Rule], engine: RuleEngine) -> Bool {
-        rules.contains { other in
+        let weakestCover = min(coverScore, weakestScore(of: cover, engine: engine))
+        return rules.contains { other in
             guard other.id != rule.id, other.id != cover.id, other.action != rule.action, sharesProfile(other, rule),
                   mayOverlap(other, rule, engine: engine) else { return false }
-            let score = engine.specificity(of: other)
-            // Kural varken: `other` kuraldan güçlüyse zaten o kazanıyordu; sonuç değişmez.
-            let beatsRule = score > ruleScore || (score == ruleScore && other.action.tieRank > rule.action.tieRank)
+            let score = engine.specificity(of: other), weakest = weakestScore(of: other, engine: engine)
+            // Kural varken: `other` kuraldan (her durumda) güçlüyse zaten o kazanıyordu; sonuç değişmez.
+            let beatsRule = weakest > ruleScore || (weakest == ruleScore && other.action.tieRank > rule.action.tieRank)
             if beatsRule { return false }
-            // Kural yokken: `other` kapsayan kuraldan güçlüyse karar değişir.
-            return score > coverScore || (score == coverScore && other.action.tieRank > cover.action.tieRank)
+            // Kural yokken: `other` kapsayan kuraldan güçlü olabiliyorsa karar değişir.
+            return score > weakestCover || (score == weakestCover && other.action.tieRank > cover.action.tieRank)
         }
+    }
+
+    /// Kuralın bir bağlantıda alabileceği en düşük puan: "program ve başlattıkları" kuralı ata üzerinden uyduğunda
+    /// süreç adımı düşer; ötekilerde tek puan vardır.
+    static func weakestScore(of rule: Rule, engine: RuleEngine) -> Specificity {
+        engine.specificity(of: rule, inherited: rule.includesChildren)
     }
 
     /// `outer`, `inner`ın uyduğu her bağlantıya da uyar mı?
     public static func covers(_ outer: Rule, _ inner: Rule, engine: RuleEngine) -> Bool {
-        outer.identityLevel == inner.identityLevel && outer.includesChildren == inner.includesChildren && covers(outer.process, inner.process)
+        // Ayar açıkken toplu izin kuralları genel amaçlı ağ araçlarına uygulanmaz: o araçların kendi izin kuralını kapsamazlar.
+        if engine.asksForNetworkTools, outer.action == .allow, outer.origin != .factory, outer.process.isAnyProcess || outer.process.isAnyAppleProcess,
+           NetworkTools.contains(inner.process) { return false }
+        return outer.identityLevel == inner.identityLevel && outer.includesChildren == inner.includesChildren
+            && covers(outer.process, inner.process, level: outer.identityLevel)
             && (outer.via == nil || inner.via.map { covers(outer.via!, $0) } == true)
             && (outer.user == nil || outer.user == inner.user)
             && (outer.direction == .any || outer.direction == inner.direction)
@@ -73,11 +87,31 @@ public enum RuleAnalysis {
             && inner.remotes.allSatisfy { innerRemote in outer.remotes.contains { covers($0, innerRemote, engine: engine) } }
     }
 
+    /// Aynı kimlik düzeyindeki iki kuralın süreç kapsaması; karşılaştırma o düzeyin gerçek eşleşme kuralıyla yapılır
+    /// (`ProcessIdentity.matches(_:level:)`): yol düzeyinde aynı yol, klasör düzeyinde içeren klasör, kod tanımlayıcısı
+    /// düzeyinde aynı tanımlayıcı gerekir. Aynı imzayı taşıyıp farklı yollara yazılmış iki yol kuralı birbirini kapsamaz.
+    static func covers(_ outer: ProcessIdentity, _ inner: ProcessIdentity, level: IdentityLevel) -> Bool {
+        switch level {
+        case .signature:
+            return covers(outer, inner)
+        case .codeIdentifier:
+            guard let mine = outer.signingIdentifier, !mine.isEmpty, !outer.isAnyAppleProcess else { return covers(outer, inner) }
+            return inner.signingIdentifier == mine
+        case .path:
+            guard !outer.path.isEmpty else { return covers(outer, inner) }
+            return inner.path == outer.path
+        case .folder:
+            return ProcessIdentity.folder(outer.path, contains: inner.path, orEqual: true)
+        }
+    }
+
+    /// İmza düzeyinde kapsama: aynı eşleşme anahtarı ve dıştaki kimliğin içtekine gerçekten uyması. Böylece Apple
+    /// kuralı aynı tanımlayıcılı ad-hoc kuralı, dosya özetine ya da kod sağlamasına bağlı kural da bağlı olmayanı kapsamaz.
     static func covers(_ outer: ProcessIdentity, _ inner: ProcessIdentity) -> Bool {
         if outer.isAnyProcess { return true }
         if outer.isAnyAppleProcess { return inner.isAnyAppleProcess || (inner.isAppleSystem && !inner.isAnyProcess) }
         if inner.isAnyProcess || inner.isAnyAppleProcess { return false }
-        return outer.matchKey == inner.matchKey && (outer.codeHash == nil || outer.codeHash == inner.codeHash)
+        return outer.matchKey == inner.matchKey && outer.matches(inner)
     }
 
     /// İçteki her aralık dıştaki bir aralığın içinde mi?
@@ -114,7 +148,8 @@ public enum RuleAnalysis {
             guard let range = IPAddress.parseCIDR(cidr), let span = IPAddress.parseSpan(b) else { return false }
             return range.contains(span.low) && range.contains(span.high)
         case (.pattern(let a), .pattern(let b)): return a.lowercased() == b.lowercased()
-        case (.pattern(let pattern), .host(let host)): return HostPattern.matches(pattern, host)
+        case (.pattern(let pattern), .host(let host)): return HostPattern.matchesName(pattern, host)
+        case (.pattern(let pattern), .address(let address)): return IPAddress.parse(address).map { HostPattern.matchesAddress(pattern, $0) } ?? false
         case (.localNetwork, .localNetwork), (.broadcastMulticast, .broadcastMulticast), (.broadcast, .broadcast), (.multicast, .multicast), (.bonjour, .bonjour): return true
         case (.broadcastMulticast, .broadcast), (.broadcastMulticast, .multicast), (.broadcastMulticast, .bonjour), (.multicast, .bonjour): return true
         case (.broadcastMulticast, .address(let address)): return IPAddress.isBroadcastOrMulticast(address)
@@ -147,13 +182,39 @@ public enum RuleAnalysis {
     public static func mayOverlap(_ a: Rule, _ b: Rule, engine: RuleEngine) -> Bool {
         let loose = a.identityLevel != .signature || b.identityLevel != .signature
         let sameIdentifier = a.process.signingIdentifier.map { !$0.isEmpty && $0 == b.process.signingIdentifier } ?? false
-        guard a.process.matches(b.process) || b.process.matches(a.process) || processesMayCoincide(a.process, b.process) || (loose && sameIdentifier) else { return false }
+        guard scopesMayCoincide(a, b) || a.process.matches(b.process) || b.process.matches(a.process) || processesMayCoincide(a.process, b.process)
+            || (loose && sameIdentifier) else { return false }
         if let x = a.via, let y = b.via, !(x.matches(y) || y.matches(x) || processesMayCoincide(x, y)) { return false }
         if let x = a.user, let y = b.user, x != y { return false }
         guard a.direction == .any || b.direction == .any || a.direction == b.direction else { return false }
         guard a.ipProtocol == .any || b.ipProtocol == .any || a.ipProtocol == b.ipProtocol else { return false }
         guard portsMayOverlap(a.ports, b.ports), portsMayOverlap(a.localPorts, b.localPorts) else { return false }
         return a.remotes.contains { x in b.remotes.contains { y in remotesMayOverlap(x, y, engine: engine) } }
+    }
+
+    /// Kimlik karşılaştırmasıyla dışlanamayan kapsamlar: klasör kuralı içindeki her programa, "program ve başlattıkları"
+    /// kuralı başlattığı her programa uyar; yol düzeyindeki kural da o yolda çalışan (imzası ne olursa olsun) her
+    /// programa. Böyle bir kural başka herhangi bir programın kuralıyla aynı bağlantıya uyabilir. Yalnızca ikisi de yol
+    /// düzeyinde ve farklı yollardaysa ya da ikisi de klasör kuralı olup klasörleri iç içe değilse örtüşmezler.
+    static func scopesMayCoincide(_ a: Rule, _ b: Rule) -> Bool {
+        if a.includesChildren || b.includesChildren { return true }
+        switch (a.identityLevel, b.identityLevel) {
+        case (.folder, .folder):
+            return ProcessIdentity.folder(a.process.path, contains: b.process.path, orEqual: true)
+                || ProcessIdentity.folder(b.process.path, contains: a.process.path, orEqual: true)
+        case (.folder, .path):
+            return b.process.path.isEmpty || ProcessIdentity.folder(a.process.path, contains: b.process.path)
+        case (.path, .folder):
+            return a.process.path.isEmpty || ProcessIdentity.folder(b.process.path, contains: a.process.path)
+        case (.folder, _), (_, .folder):
+            return true
+        case (.path, .path):
+            return a.process.path.isEmpty || b.process.path.isEmpty || a.process.path == b.process.path
+        case (.path, _), (_, .path):
+            return true
+        default:
+            return false
+        }
     }
 
     /// Farklı kimlik biçimleri (ör. biri imzalı, öteki yalnızca yol) aynı süreci gösterebilir.
@@ -186,7 +247,12 @@ public enum RuleAnalysis {
         case (.address(let x), .addressSpan(let text)), (.addressSpan(let text), .address(let x)):
             guard let span = IPAddress.parseSpan(text), let value = IPAddress.parse(x) else { return true }
             return span.contains(value)
-        case (.host(let host), .pattern(let pattern)), (.pattern(let pattern), .host(let host)): return HostPattern.matches(pattern, host)
+        // Adres deseni ↔ ad: adın hangi adrese çözüleceği bilinmez.
+        case (.host(let host), .pattern(let pattern)), (.pattern(let pattern), .host(let host)):
+            return HostPattern.isAddressShaped(pattern) || HostPattern.matchesName(pattern, host)
+        case (.address(let x), .pattern(let pattern)), (.pattern(let pattern), .address(let x)):
+            guard HostPattern.isAddressShaped(pattern), let value = IPAddress.parse(x) else { return true }
+            return HostPattern.matchesAddress(pattern, value)
         case (.address(let x), .localNetwork), (.localNetwork, .address(let x)): return IPAddress.isLocal(x, extra: engine.extraLocalRanges)
         case (.broadcastMulticast, .broadcastMulticast), (.localNetwork, .localNetwork): return true
         case (.address(let x), .broadcastMulticast), (.broadcastMulticast, .address(let x)): return IPAddress.isBroadcastOrMulticast(x)
@@ -205,7 +271,8 @@ public enum RuleAnalysis {
     static func priorityMatters(for rule: Rule, among rules: [Rule], engine: RuleEngine) -> Bool {
         var plain = rule
         plain.isPriority = false
-        let plainScore = engine.specificity(of: plain)
+        // Ata üzerinden uyan "program ve başlattıkları" kuralı daha düşük puan alır: en zayıf hâli sınanır.
+        let plainScore = weakestScore(of: plain, engine: engine)
         return rules.contains { other in
             guard other.id != rule.id, other.action != rule.action, sharesProfile(other, rule), mayOverlap(other, rule, engine: engine) else {
                 return false

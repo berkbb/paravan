@@ -4,12 +4,61 @@ import Foundation
 /// Joker karakterli karşı uç deseni: `*` herhangi bir karakter dizisine (boş dahil, noktalar dahil) uyar.
 /// Ör. "api-*.example.com", "*.cdn-*.example.net", "85.140.*.*". Düzenli ifade değildir; eşleştirme doğrusal bellekle,
 /// en kötü durumda desen × metin uzunluğunda çalışır (ikisi de en çok 253 karakter).
+///
+/// Desen ya ad ya da adres desenidir, ikisi birden değil: adres biçimli desen ("85.140.*.*", "2001:db8:*") yalnızca
+/// karşı ucun adresiyle, ad biçimli desen yalnızca ana makine adıyla karşılaştırılır. Böylece "192.168.*.*" gibi bir
+/// desen, saldırganın seçtiği "192.168.1.kotu.example" adına uymaz.
 public enum HostPattern {
-    /// Geçerli desen: en az bir `*`, en az bir harf ya da rakam; yalnızca ad ve adres karakterleri.
+    /// Adres biçimli desen: `:` içeren (IPv6) ya da yalnızca rakam, nokta ve `*` içeren (IPv4) desen. Onaltılık harfler
+    /// tek başına adres saymaz ("ad*.cafe.de" bir addır); alan adlarının son etiketi ise hiçbir zaman salt rakam değildir.
+    public static func isAddressShaped(_ pattern: String) -> Bool {
+        pattern.contains(":") || pattern.utf8.allSatisfy { (48...57).contains($0) || $0 == 46 || $0 == 42 }
+    }
+
+    /// Geçerli desen: en az bir `*` ve jokersiz en az bir tam parça (ad ve IPv4'te noktalar, IPv6'da iki noktalar
+    /// arasındaki bölüm); yalnızca ad ya da adres karakterleri. "*e*", "*.*m", "*.c*" gibi her şeye uyabilen desenler
+    /// geçersizdir.
     public static func isValid(_ pattern: String) -> Bool {
         guard !pattern.isEmpty, pattern.utf8.count <= 253, pattern.contains("*") else { return false }
-        guard pattern.contains(where: { $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return false }
-        return pattern.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.:*".contains($0)) }
+        let allowed: (UInt8) -> Bool
+        if pattern.contains(":") {
+            // IPv6: onaltılık rakamlar, ":" ve (IPv4 kuyruğu için) ".".
+            allowed = { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) || $0 == 58 || $0 == 46 || $0 == 42 }
+        } else {
+            allowed = { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95 || $0 == 46 || $0 == 42 }
+        }
+        guard pattern.utf8.allSatisfy(allowed) else { return false }
+        let ipv6 = pattern.contains(":")
+        return pattern.split(whereSeparator: { $0 == "." || (ipv6 && $0 == ":") })
+            .contains { part in !part.contains("*") && part.contains(where: { $0.isLetter || $0.isNumber }) }
+    }
+
+    /// Ad biçimli desen ana makine adına uyuyor mu? Adres biçimli desen hiçbir ada uymaz.
+    public static func matchesName(_ pattern: String, _ host: String) -> Bool {
+        guard !isAddressShaped(pattern) else { return false }
+        let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return !name.isEmpty && matches(pattern, name)
+    }
+
+    /// Adres biçimli desen adrese uyuyor mu? Adres kurallı metniyle karşılaştırılır (IPv6 sıkıştırılmış biçimde);
+    /// IPv4 ile eşlenmiş IPv6 (::ffff:a.b.c.d) IPv4 sayılır. IPv4 deseni yalnızca IPv4'e, IPv6 deseni yalnızca IPv6'ya uyar.
+    public static func matchesAddress(_ pattern: String, _ address: IPAddress.Value) -> Bool {
+        guard isAddressShaped(pattern) else { return false }
+        let value = IPAddress.ipv4(fromMapped: address) ?? address
+        guard pattern.contains(":") == value.isIPv6 else { return false }
+        return matches(pattern, IPAddress.canonicalText(value))
+    }
+
+    /// Adres biçimli desenin baştaki jokersiz bölümünün bit sayısı (öncelikte CIDR ön ekine denk darlık ölçüsü):
+    /// "85.140.*.*" → 16, "2001:db8:*" → 32.
+    public static func addressPrefixBits(_ pattern: String) -> Int {
+        let ipv6 = pattern.contains(":")
+        var bits = 0
+        for part in pattern.split(separator: ipv6 ? ":" : ".", omittingEmptySubsequences: false) {
+            guard !part.isEmpty, !part.contains("*") else { break }
+            bits += ipv6 ? 16 : 8
+        }
+        return min(bits, ipv6 ? 128 : 32)
     }
 
     /// `text` desene bütünüyle uyuyor mu? Büyük-küçük harf ayrımı yapılmaz.
@@ -44,8 +93,10 @@ public enum HostPattern {
         pattern.lowercased().replacingOccurrences(of: "*", with: "x")
     }
 
-    /// Joker içermeyen etiket sayısı (öncelikte darlık ölçüsü: çok olan daha dar).
+    /// Joker içermeyen parça sayısı (öncelikte darlık ölçüsü: çok olan daha dar). Adlarda ve IPv4'te parçalar noktayla,
+    /// IPv6'da iki noktayla (ve noktayla) ayrılır.
     public static func literalLabelCount(_ pattern: String) -> Int {
-        pattern.split(separator: ".").filter { !$0.contains("*") }.count
+        let ipv6 = pattern.contains(":")
+        return pattern.split(whereSeparator: { $0 == "." || (ipv6 && $0 == ":") }).filter { !$0.contains("*") }.count
     }
 }
