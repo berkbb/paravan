@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **General-purpose tools.** The list also covers the debugger (`lldb`, `lldb-dap`, `lldb-mcp`, including the `/usr/bin/lldb` launcher) and the remaining SNMP clients (`snmpget`, `snmpgetnext`, `snmpwalk`, `snmpbulkget`, `snmpbulkwalk`, `snmptable`, `snmpstatus`, `snmpdelta`, `snmpdf`, `snmpnetstat`, `snmptest`, `snmpusm`, `snmpvacm`), so they are asked about under "ask for general-purpose tools".
-
 ## [1.3.0] - 2026-12-08
 
 ### Added
@@ -93,6 +89,7 @@ Fixes from the third review round, which re-examined the second round's fixes an
 - **Acknowledgement:** `THIRD_PARTY_NOTICES.md` and `README.md` name LuLu (GPL-3.0) as the project whose behaviour these features were modelled on; no code was copied.
 - **Command-line exit codes** follow `sysexits`: 64 usage, 66 not found (a missing profile or list was 64), 70 failure, 77 refused. `update-rule-groups` returns 70 when any list could not be updated (it returned 0) after saving the lists that could.
 - **Protected lock and session rules:** with the administrator-protected lock on, programs allowed "until restart" from an alert are asked again after Paravan is relaunched.
+- **General-purpose tools.** The list also covers the debugger (`lldb`, `lldb-dap`, `lldb-mcp`, including the `/usr/bin/lldb` launcher) and the remaining SNMP clients (`snmpget`, `snmpgetnext`, `snmpwalk`, `snmpbulkget`, `snmpbulkwalk`, `snmptable`, `snmpstatus`, `snmpdelta`, `snmpdf`, `snmpnetstat`, `snmptest`, `snmpusm`, `snmpvacm`), so they are asked about under "ask for general-purpose tools".
 
 ## [1.2.0] - 2026-12-02
 
