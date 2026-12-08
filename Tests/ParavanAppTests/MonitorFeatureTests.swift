@@ -440,6 +440,11 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.commitEditing(edited)
         let expires = try #require(model.rule(old.id)?.expiresAt)
         #expect(expires > Date().addingTimeInterval(3500))
+        // Özel sürenin bitiş anı düzenleyiciden geldiği gibi kalır.
+        var custom = old
+        custom.setCustomLifetime(minutes: 45)
+        model.commitEditing(custom)
+        #expect(model.rule(old.id)?.lifetime == .custom && model.rule(old.id)?.expiresAt == custom.expiresAt)
     }
 
     @Test func ruleGroupRulesStayDisabledAndKeysCoverAnyRemote() {

@@ -188,6 +188,27 @@ import Testing
         #expect(asking.evaluate(flow(curl, host: "www.apple.com"), rules: [factory]) == .allow(ruleID: factory.id))
     }
 
+    // MARK: - Özel süre
+
+    @Test func customLifetimeExpiresAtItsOwnDateAndNeverBecomesPermanent() throws {
+        let now = Date()
+        var rule = Rule(process: curl, action: .allow, createdAt: now)
+        let accepted = rule.setCustomLifetime(minutes: 45, from: now)
+        #expect(accepted)
+        // Bitiş anı milisaniyeye yuvarlanır; sınır, saklanan bitiş anının kendisidir.
+        let end = try #require(rule.expiresAt)
+        #expect(abs(end.timeIntervalSince(now) - 45 * 60) < 0.001)
+        #expect(rule.lifetime == .custom && !rule.isExpired(at: now.addingTimeInterval(44 * 60)) && rule.isExpired(at: end))
+        #expect(try RuleDocument.decode(RuleDocument(rules: [rule]).encoded()).rules == [rule])
+        var rejected = rule
+        let tooShort = rejected.setCustomLifetime(minutes: 0), tooLong = rejected.setCustomLifetime(minutes: RuleLifetime.maxCustomMinutes + 1)
+        #expect(!tooShort && !tooLong && rejected == rule)
+        // Bitiş anı olmayan özel süreli kural dolmuş sayılır.
+        let dangling = Rule(process: curl, action: .allow, lifetime: .custom, createdAt: now)
+        #expect(dangling.expiresAt == nil && dangling.isExpired(at: now) && !dangling.isActive(at: now))
+        #expect(!RuleLifetime.presets.contains(.custom) && RuleLifetime.presets.count == RuleLifetime.allCases.count - 1)
+    }
+
     // MARK: - Argümanlar
 
     @Test func argumentsAreReadFromTheKernelBuffer() {
