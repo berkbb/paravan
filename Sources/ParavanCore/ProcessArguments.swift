@@ -22,14 +22,16 @@ public enum ProcessArguments {
     }
 
     /// `KERN_PROCARGS2` arabelleği: 4 bayt argc, yürütülebilir dosyanın yolu, NUL dolgusu, sonra argc adet NUL ile biten
-    /// argüman (ardından ortam değişkenleri gelir; okunmaz).
+    /// argüman (ardından ortam değişkenleri gelir; okunmaz). Yol, sonlandırıcı NUL'uyla birlikte 8 baytın katına
+    /// tamamlanır ve ilk argüman tam orada başlar. Dolgu "ilk NUL olmayan bayta kadar" atlanmaz: boş bir ilk argüman da
+    /// tek bir NUL'dur; öyle atlanırsa liste kayar ve sona bir ortam değişkeni girer.
     public static func parse(_ buffer: [UInt8]) -> [String]? {
         guard buffer.count > 4 else { return nil }
         let argc = buffer.prefix(4).enumerated().reduce(Int32(0)) { $0 | Int32($1.element) << (8 * Int32($1.offset)) }
         guard argc > 0 else { return nil }
         var index = 4
         while index < buffer.count, buffer[index] != 0 { index += 1 } // yürütülebilir dosyanın yolu
-        while index < buffer.count, buffer[index] == 0 { index += 1 } // dolgu
+        index = 4 + (index - 4 + 1 + 7) / 8 * 8 // yol + NUL, 8 baytın katına tamamlanmış
         var arguments: [String] = []
         while index < buffer.count, arguments.count < Int(argc), arguments.count < maxCount {
             var end = index

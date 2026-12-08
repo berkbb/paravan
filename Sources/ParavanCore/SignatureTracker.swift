@@ -67,11 +67,14 @@ public struct SignatureTracker: Codable, Equatable, Sendable {
     }
 
     /// Süreç kimliğini kaydeder; aynı yolda imza değiştiyse değişikliği döndürür (ve yeni imzayı öğrenir).
-    /// İmzasızken sonradan imzalanan programlar değişiklik sayılmaz; yolu olmayan kimlikler yok sayılır.
+    /// İmzasızken sonradan imzalanan program da değişikliktir: imzasız bir programın yerine konan imzalı (ad-hoc dahil)
+    /// dosya başka bir programdır. Yolu olmayan ve imzası incelenemeyen (süreç bitti, dosya okunamıyor) kimlikler yok
+    /// sayılır: bunlar programın imzalı ya da imzasız olduğunun kanıtı değildir.
     @discardableResult
     public mutating func observe(_ identity: ProcessIdentity, at date: Date = Date()) -> Change? {
         let path = identity.path
         guard !path.isEmpty, !identity.isAnyProcess, !identity.isAnyAppleProcess else { return nil }
+        guard identity.signatureProblem != .processEnded, identity.signatureProblem != .unreadable else { return nil }
         let current = Seen(
             signingIdentifier: identity.signingIdentifier, teamIdentifier: identity.teamIdentifier, isAppleSystem: identity.isAppleSystem,
             codeHash: identity.codeHash, firstSeen: date, lastSeen: date
@@ -89,7 +92,6 @@ public struct SignatureTracker: Codable, Equatable, Sendable {
             return nil
         }
         insert(current, for: path)
-        guard previous.isSigned else { return nil }
         let change = Change(path: path, displayName: identity.displayName, previous: previous, current: identity, date: date)
         changes.append(change)
         if changes.count > Self.changeLimit { changes.removeFirst(changes.count - Self.changeLimit) }

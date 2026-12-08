@@ -263,16 +263,13 @@ public enum KernelSocketList {
         return String(cString: entry.pointee.pw_name)
     }
 
-    /// `lsof` biçimindeki açık yuva; `names` süreç adlarını ve `users` kullanıcı adlarını önbellekler.
-    public static func openSockets(_ snapshot: Snapshot, names: inout [Int32: String], users: inout [UInt32: String]) -> [SamplingParsers.OpenSocket] {
+    /// `lsof` biçimindeki açık yuva; `names` süreç adlarını (pid başka bir sürece geçince yeniden okunur) ve `users`
+    /// kullanıcı adlarını önbellekler.
+    public static func openSockets(
+        _ snapshot: Snapshot, names: inout ProcessKeyedCache<String>, users: inout [UInt32: String]
+    ) -> [SamplingParsers.OpenSocket] {
         snapshot.sockets.map { socket in
-            let name: String
-            if let cached = names[socket.pid] {
-                name = cached
-            } else {
-                name = processName(pid: socket.pid) ?? ""
-                names[socket.pid] = name
-            }
+            let name = names.value(for: socket.pid) { processName(pid: socket.pid) ?? "" }
             let user: String
             if let cached = users[socket.uid] {
                 user = cached
@@ -288,13 +285,14 @@ public enum KernelSocketList {
         }
     }
 
-    /// Yuva sayaçları, `SamplingState`in anahtarıyla (durumsuz açık yuva).
-    public static func counters(_ snapshot: Snapshot, names: [Int32: String]) -> [SamplingParsers.OpenSocket: Counters] {
+    /// Yuva sayaçları, `SamplingState`in anahtarıyla (durumsuz açık yuva). `names`, aynı görüntü için az önce
+    /// `openSockets` ile doldurulmuş önbellektir.
+    public static func counters(_ snapshot: Snapshot, names: ProcessKeyedCache<String>) -> [SamplingParsers.OpenSocket: Counters] {
         var result: [SamplingParsers.OpenSocket: Counters] = [:]
         for socket in snapshot.sockets where socket.isConnected {
             guard let counters = socket.counters, let remote = socket.remoteAddress else { continue }
             let key = SamplingParsers.OpenSocket(
-                pid: socket.pid, command: names[socket.pid] ?? "", ipProtocol: socket.ipProtocol, localAddress: socket.localAddress,
+                pid: socket.pid, command: names.stored(socket.pid) ?? "", ipProtocol: socket.ipProtocol, localAddress: socket.localAddress,
                 localPort: socket.localPort, remoteAddress: remote, remotePort: socket.remotePort, state: nil
             )
             // Aynı anahtarla birden çok yuva (ör. iki dosya tanıtıcısı): sayaçlar toplanır.

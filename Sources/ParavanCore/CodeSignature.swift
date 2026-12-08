@@ -106,11 +106,10 @@ public enum CodeSignature {
             return Info(path: url.path, identifier: nil, teamIdentifier: nil, isApplePlatform: false, isValid: false)
         }
         let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
-        let team = dictionary[kSecCodeInfoTeamIdentifier as String] as? String
         // Apple kodu: imza Apple'ın kendi sertifika zincirine dayanmalı ("anchor apple"). Tanımlayıcının "com.apple."
-        // ile başlaması yetmez; ad-hoc imzayla herkes böyle bir tanımlayıcı verebilir.
-        let codeFlags = (dictionary[kSecCodeInfoFlags as String] as? UInt32) ?? 0
-        let isPlatform = valid && (codeFlags & 0x0400_0000 != 0 || satisfiesAppleAnchor(staticCode: staticCode, dynamic: dynamic))
+        // ile başlaması yetmez; ad-hoc imzayla herkes böyle bir tanımlayıcı verebilir. İmzadaki bayraklara ("platform
+        // ikilisi" biti dahil) da bakılmaz: onları imzalayan yazar, `codesign` seçeneğiyle herkes ayarlayabilir.
+        let isPlatform = valid && satisfiesAppleAnchor(staticCode: staticCode, dynamic: dynamic)
         let unique = (dictionary[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
         // Çalışan süreç geçersizse diskteki imzaya da bakılır: ikisi ayrışıyorsa sürece sonradan kod yüklenmiştir.
         let staticValid = dynamic == nil || valid ? valid : SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
@@ -122,11 +121,22 @@ public enum CodeSignature {
         if valid, !certificates.isEmpty, let requirement = appleGenericAnchor {
             anchored = SecStaticCodeCheckValidity(staticCode, [], requirement) == errSecSuccess
         }
+        let team = Self.trustedTeam(
+            dictionary[kSecCodeInfoTeamIdentifier as String] as? String, valid: valid, hasCertificates: !certificates.isEmpty, appleAnchored: anchored
+        )
         let problem = isPlatform ? nil : Self.problem(
             signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf,
             hasCertificates: !certificates.isEmpty, appleAnchored: anchored
         )
         return Info(path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem)
+    }
+
+    /// İmzadaki takım kimliği yalnızca Apple'ın verdiği bir sertifika zinciriyle ("anchor apple generic") doğrulanan
+    /// geçerli imzada kullanılır. Ad-hoc ya da kendinden imzalı kodda takım alanını imzalayan kendisi yazar; öyle bir
+    /// imza takımsız (ad-hoc) sayılır ve kod sağlamasıyla tanınır.
+    static func trustedTeam(_ team: String?, valid: Bool, hasCertificates: Bool, appleAnchored: Bool) -> String? {
+        guard valid, hasCertificates, appleAnchored, let team, !team.isEmpty else { return nil }
+        return team
     }
 
     nonisolated(unsafe) private static let appleAnchor: SecRequirement? = {
@@ -145,12 +155,13 @@ public enum CodeSignature {
     public static func identity(from info: Info?, fallbackPath: String, fallbackName: String? = nil) -> ProcessIdentity {
         let path = info?.path ?? fallbackPath
         let bundle = enclosingBundle(ofExecutable: path)
-        let name = bundle?.name ?? fallbackName ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        let name = bundle?.name ?? displayName(fallbackName, fallback: URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
         return ProcessIdentity(
             path: path, bundleIdentifier: bundle?.identifier, signingIdentifier: info?.isValid == true ? info?.identifier : nil,
             teamIdentifier: info?.isValid == true ? info?.teamIdentifier : nil, displayName: name, isAppleSystem: info?.isApplePlatform ?? false,
-            // İmza bilgisi okunabildiyse ama geçersizse (imzasız dahil) sorunlu; okunamadıysa (süreç bitti) bilinmez.
-            hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform },
+            // İmza geçersizse (imzasız dahil) sorunlu. İmza bilgisi hiç okunamadıysa (süreç bitti ya da dosyası silindi)
+            // kimlik doğrulanamamıştır; o da sorunlu sayılır ki toplu "herhangi bir süreç" izinleri ona uygulanmasın.
+            hasSignatureIssue: info.map { !$0.isValid && !$0.isApplePlatform } ?? true,
             codeHash: info?.isAdHoc == true ? info?.codeHash : nil,
             signatureProblem: info?.problem ?? Self.missingInfoProblem(path: path, infoMissing: info == nil),
             fileHash: info?.isValid == true ? nil : FileDigest.sha256(path: path)
@@ -175,8 +186,47 @@ public enum CodeSignature {
         guard let found, let bundle = Bundle(url: found) else { return nil }
         let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? found.deletingPathExtension().lastPathComponent
-        return (found, bundle.bundleIdentifier, name)
+        return (found, bundle.bundleIdentifier, displayName(name, fallback: found.deletingPathExtension().lastPathComponent))
+    }
+
+    /// Görünen adın en çok uzunluğu (karakter).
+    static let maxNameLength = 64
+
+    /// Görünen ad programın kendi beyanıdır (paket adı ya da dosya adı) ve uyarı cümlesinin içine yazılır. Tek satıra
+    /// indirilir: denetim karakterleri, satır sonları ve yazı yönünü değiştiren görünmez karakterler atılır, boşluk
+    /// dizileri tek boşluğa iner ve ad `maxNameLength` karakterde kesilir. Geriye bir şey kalmazsa `fallback` kullanılır.
+    static func displayName(_ name: String?, fallback: String) -> String {
+        for candidate in [name, fallback] {
+            guard let candidate else { continue }
+            let cleaned = sanitizedName(candidate)
+            if !cleaned.isEmpty { return cleaned }
+        }
+        return ""
+    }
+
+    static func sanitizedName(_ name: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        var pendingSpace = false
+        for scalar in name.unicodeScalars {
+            if isDirectionControl(scalar) { continue }
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator, .spaceSeparator:
+                pendingSpace = !scalars.isEmpty
+            default:
+                if pendingSpace { scalars.append(" ") }
+                pendingSpace = false
+                scalars.append(scalar)
+            }
+        }
+        return String(String(scalars).prefix(maxNameLength))
+    }
+
+    /// Yazı yönü imleri, gömme/geçersiz kılma ve yalıtım karakterleri (U+061C, U+200E–F, U+202A–E, U+2066–9).
+    private static func isDirectionControl(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x061C, 0x200E...0x200F, 0x202A...0x202E, 0x2066...0x2069: true
+        default: false
+        }
     }
 
     /// Bir sürecin yürütülebilir dosya yolu (`proc_pidpath`).

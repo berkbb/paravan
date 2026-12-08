@@ -3,7 +3,8 @@ import Foundation
 
 /// macOS ile gelen genel amaçlı ağ araçları, kabuklar ve betik yorumlayıcıları. Apple imzalıdırlar ama kendi adlarına
 /// değil, onları çalıştıran program ya da betik adına bağlanırlar; bu yüzden toplu "her macOS süreci" izni bunlar için
-/// tek başına bir şey söylemez. Eşleşme, sistem klasörlerindeki Apple imzalı dosyanın adına göredir.
+/// tek başına bir şey söylemez. Araç, Apple imzasındaki tanımlayıcıyla tanınır: başka bir klasöre kopyalanan ya da adı
+/// değiştirilen araç da (imzası aynı kalır) ve sistem klasörlerinin dışında duran yorumlayıcılar da kapsanır.
 public enum NetworkTools {
     /// Aktarım araçları, uzak kabuklar, yerel kabuklar ve betik yorumlayıcıları (dosya adı).
     public static let names: Set<String> = [
@@ -12,12 +13,32 @@ public enum NetworkTools {
         "python", "python3", "perl", "ruby", "php", "tclsh", "osascript",
     ]
 
+    /// Araçların Apple imzasındaki tanımlayıcıları ve araç adı (macOS 26'da `codesign -dv` ile okunan değerler).
+    /// `python3` geliştirici araçlarının paketinden çalışır (`/usr/bin/python3` yalnızca onu başlatan bir aracıdır);
+    /// `tcsh` ile `csh` aynı tanımlayıcıyı taşır. Bu sürümde bulunmayan araçlar (ftp, telnet …) dosya adıyla tanınır.
+    static let identifiers: [String: String] = [
+        "com.apple.curl": "curl", "com.apple.nc": "nc", "com.apple.sftp": "sftp", "com.apple.scp": "scp", "com.apple.ssh": "ssh",
+        "com.apple.rsync": "rsync", "com.apple.nscurl": "nscurl", "com.apple.openssl": "openssl", "com.apple.whois": "whois",
+        "com.apple.sh": "sh", "com.apple.bash": "bash", "com.apple.zsh": "zsh", "com.apple.ksh": "ksh", "com.apple.csh": "csh",
+        "com.apple.dash": "dash",
+        "com.apple.python3": "python3", "com.apple.perl": "perl", "com.apple.perl5": "perl", "com.apple.ruby": "ruby",
+        "com.tcltk.tclsh": "tclsh", "com.apple.osascript": "osascript",
+    ]
+
     static let systemFolders = ["/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/", "/usr/libexec/"]
 
     /// Süreç, macOS'un kendi genel amaçlı ağ aracı mı?
-    public static func contains(_ process: ProcessIdentity) -> Bool {
-        guard process.isAppleSystem, systemFolders.contains(where: process.path.hasPrefix) else { return false }
-        return names.contains(toolName(ofPath: process.path))
+    public static func contains(_ process: ProcessIdentity) -> Bool { name(of: process) != nil }
+
+    /// Aracın adı ("curl", "python3" …); süreç bir ağ aracı değilse nil. Önce Apple imzasındaki tanımlayıcıya bakılır
+    /// (dosyanın nerede durduğu ve adının ne olduğu önemsizdir); tabloda olmayan tanımlayıcılar için sistem
+    /// klasörlerindeki Apple imzalı dosyanın adına.
+    public static func name(of process: ProcessIdentity) -> String? {
+        guard process.isAppleSystem else { return nil }
+        if let identifier = process.signingIdentifier, let name = identifiers[identifier] { return name }
+        guard systemFolders.contains(where: process.path.hasPrefix) else { return nil }
+        let name = toolName(ofPath: process.path)
+        return names.contains(name) ? name : nil
     }
 
     /// Dosya adı; sürüm eki atılır ("python3.9" → "python3", "perl5.34" → "perl").
