@@ -33,7 +33,7 @@ final class AlertWindowController {
         let hosting = NSHostingController(rootView: view)
         // Küçültülmüş uyarı genişletilince panel içeriğe göre büyür.
         hosting.sizingOptions = [.preferredContentSize]
-        let panel = NSPanel(contentViewController: hosting)
+        let panel = AlertPanel(contentViewController: hosting)
         panel.styleMask = [.titled, .fullSizeContentView, .nonactivatingPanel, .utilityWindow]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -61,7 +61,15 @@ final class AlertWindowController {
         moveObservers[id] = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleSnap(id) }
         }
-        panel.makeKeyAndOrderFront(nil)
+        // Panel klavye odağını almadan öne gelir: başka bir uygulamada (ya da Paravan'ın bir alanında) yazılan tuşlar
+        // uyarıya gidip kapsamı değiştiremez, Return bağlantıya izin veremez. Kullanıcı panele tıklayınca panel anahtar
+        // pencere olur ve Return / Esc ile öteki kısayollar çalışır. VoiceOver açıkken odak uyarıya taşınır; yoksa
+        // ekran okuyucu kullanan biri uyarıya ulaşamazdı.
+        if Self.takesKeyboardFocusOnPresent(voiceOverRunning: NSWorkspace.shared.isVoiceOverEnabled) {
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            panel.orderFrontRegardless()
+        }
         NSSound(named: "Tink")?.play()
     }
 
@@ -113,5 +121,20 @@ final class AlertWindowController {
 
     func dismissAll() {
         for id in Array(panels.keys) { dismiss(id) }
+    }
+
+    /// Uyarı açılırken klavye odağını alır mı? Yalnızca VoiceOver açıkken (erişilebilirlik); öbür durumda odak
+    /// kullanıcının çalıştığı pencerede kalır.
+    static func takesKeyboardFocusOnPresent(voiceOverRunning: Bool) -> Bool { voiceOverRunning }
+}
+
+/// Odak çalmadan öne gelen uyarı paneli: ilk tıklama paneli anahtar pencere yapar ve aynı tıklama düğmeye de ulaşır
+/// (kullanıcı önce paneli etkinleştirmek için bir kez daha tıklamak zorunda kalmaz).
+private final class AlertPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
+        super.sendEvent(event)
     }
 }

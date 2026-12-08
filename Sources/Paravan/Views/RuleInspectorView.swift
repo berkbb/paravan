@@ -135,12 +135,17 @@ struct RuleInspectorView: View {
         .controlSize(.small)
     }
 
+    /// Toplu işlemler seçimin ekranda görünen bölümüne uygulanır (görünmeyen bir kural sessizce değişmesin).
+    private var visibleSelection: Set<UUID> {
+        RuleSelection.visible(model.selectedRuleIDs, in: model.visibleRules.map(\.id))
+    }
+
     private var multiActions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(settings.t(.ruleEnable)) { model.setEnabled(true, for: model.selectedRuleIDs) }
-            Button(settings.t(.ruleDisable)) { model.setEnabled(false, for: model.selectedRuleIDs) }
-            Button(settings.t(.ruleApprove)) { model.approve(model.selectedRuleIDs) }
-            Button(settings.t(.buttonDelete), role: .destructive) { model.requestDelete(model.selectedRuleIDs) }
+            Button(settings.t(.ruleEnable)) { model.setEnabled(true, for: visibleSelection) }
+            Button(settings.t(.ruleDisable)) { model.setEnabled(false, for: visibleSelection) }
+            Button(settings.t(.ruleApprove)) { model.approve(visibleSelection) }
+            Button(settings.t(.buttonDelete), role: .destructive) { model.requestDelete(visibleSelection) }
         }
         .buttonStyle(.glass)
         .controlSize(.small)

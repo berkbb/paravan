@@ -44,8 +44,8 @@ struct AccessPolicyView: View {
         .textSelection(.enabled)
     }
 
-    /// Geliştirici metinlerindeki Markdown bağlantıları (yalnızca satır içi biçim).
+    /// Geliştirici metinlerinin satır içi biçimi (kalın, eğik); bağlantılar tıklanamaz düz metin olarak gösterilir.
     static func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        InternetAccessPolicy.displayText(text)
     }
 }

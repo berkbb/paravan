@@ -9,27 +9,43 @@ struct RulesListView: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        if model.selectedSection == .suggestions {
-            SuggestionsView()
-        } else if model.selectedSection == .unused {
-            VStack(spacing: 0) {
-                unusedBar
-                Divider()
-                rulesList
-            }
-        } else if model.selectedSection == .redundant {
-            VStack(spacing: 0) {
-                redundancyBar
-                Divider()
-                rulesList
-            }
-        } else {
-            VStack(spacing: 0) {
-                orderBar
-                Divider()
-                rulesList
+        Group {
+            if model.selectedSection == .suggestions {
+                SuggestionsView()
+            } else if model.selectedSection == .unused {
+                VStack(spacing: 0) {
+                    unusedBar
+                    Divider()
+                    rulesList
+                }
+            } else if model.selectedSection == .redundant {
+                VStack(spacing: 0) {
+                    redundancyBar
+                    Divider()
+                    rulesList
+                }
+            } else {
+                VStack(spacing: 0) {
+                    orderBar
+                    Divider()
+                    rulesList
+                }
             }
         }
+        // Bölüm, arama, süzgeç ya da odak değişince artık görünmeyen kurallar seçimden çıkar: görünmeyen bir kurala
+        // (ör. bir engel listesi girdisine) sağ tık menüsünden işlem uygulanmasın.
+        .onAppear { pruneSelection() }
+        .onChange(of: model.selectedSection) { _, _ in pruneSelection() }
+        .onChange(of: model.searchText) { _, _ in pruneSelection() }
+        .onChange(of: model.ruleFilters) { _, _ in pruneSelection() }
+        .onChange(of: model.focusProcess?.matchKey) { _, _ in pruneSelection() }
+    }
+
+    /// Seçimi görünen kurallarla sınırlar.
+    private func pruneSelection() {
+        guard !model.selectedRuleIDs.isEmpty else { return }
+        let pruned = RuleSelection.visible(model.selectedRuleIDs, in: model.visibleRules.map(\.id))
+        if pruned != model.selectedRuleIDs { model.selectedRuleIDs = pruned }
     }
 
     /// Öncelik sıralaması anahtarı ve odak kipi bandı.
@@ -81,17 +97,20 @@ struct RulesListView: View {
 
     /// Öncelik sırasında düz liste: yukarıdan ilk uyan kural karar verir.
     private var precedenceList: some View {
-        List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
-            ForEach(model.visibleRules) { rule in
+        let rules = model.visibleRules
+        let visibleSelection = RuleSelection.visible(model.selectedRuleIDs, in: rules.map(\.id))
+        return List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
+            ForEach(rules) { rule in
+                let ids = RuleSelection.targets(clicked: rule.id, visibleSelection: visibleSelection)
                 RuleRow(rule: rule, showsProcess: true)
                     .tag(rule.id)
-                    .contextMenu { contextMenu(for: rule) }
-                    .draggable(dragPayload(for: rule))
+                    .contextMenu { contextMenu(for: rule, ids: ids) }
+                    .draggable(dragPayload(ids))
             }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
-        .onDeleteCommand { model.requestDelete(model.selectedRuleIDs) }
+        .onDeleteCommand { model.requestDelete(visibleSelection) }
     }
 
     /// Kullanılmayan kurallar: süre seçimi ve toplu silme.
@@ -150,14 +169,16 @@ struct RulesListView: View {
 
     private var groupedList: some View {
         let groups = model.groupedRules
+        let visibleSelection = RuleSelection.visible(model.selectedRuleIDs, in: groups.flatMap { $0.rules.map(\.id) })
         return List(selection: Binding(get: { model.selectedRuleIDs }, set: { model.selectionChanged($0) })) {
             ForEach(groups, id: \.process.matchKey) { group in
                 Section {
                     ForEach(group.rules) { rule in
+                        let ids = RuleSelection.targets(clicked: rule.id, visibleSelection: visibleSelection)
                         RuleRow(rule: rule)
                             .tag(rule.id)
-                            .contextMenu { contextMenu(for: rule) }
-                            .draggable(dragPayload(for: rule))
+                            .contextMenu { contextMenu(for: rule, ids: ids) }
+                            .draggable(dragPayload(ids))
                     }
                 } header: {
                     ProcessHeader(process: group.process, count: group.rules.count)
@@ -179,19 +200,18 @@ struct RulesListView: View {
                 }
             }
         }
-        .onDeleteCommand { model.requestDelete(model.selectedRuleIDs) }
+        .onDeleteCommand { model.requestDelete(visibleSelection) }
         .accessibilityIdentifier("paravan.rules.list")
     }
 
-    /// Sürüklenen kural kimlikleri (seçiliyse bütün seçim), virgülle; kenar çubuğundaki gruba bırakılır.
-    private func dragPayload(for rule: Rule) -> String {
-        let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
-        return ids.map(\.uuidString).sorted().joined(separator: ",")
+    /// Sürüklenen kural kimlikleri (seçiliyse görünen bütün seçim), virgülle; kenar çubuğundaki gruba bırakılır.
+    private func dragPayload(_ ids: Set<UUID>) -> String {
+        ids.map(\.uuidString).sorted().joined(separator: ",")
     }
 
+    /// `ids`: işlemin uygulanacağı kurallar; tıklanan satır ve (o da seçiliyse) seçimin ekranda görünen bölümü.
     @ViewBuilder
-    private func contextMenu(for rule: Rule) -> some View {
-        let ids = model.selectedRuleIDs.contains(rule.id) ? model.selectedRuleIDs : [rule.id]
+    private func contextMenu(for rule: Rule, ids: Set<UUID>) -> some View {
         Button(settings.t(.menuEditRule)) { model.beginEditing(rule) }
             .disabled(rule.isLocked)
         if ids.count > 1 {
@@ -216,6 +236,7 @@ struct RulesListView: View {
         }
         .disabled(rule.isLocked)
         Button(settings.t(rule.isPriority ? .ruleRemovePriority : .ruleMakePriority)) { model.setPriority(!rule.isPriority, for: ids) }
+            .disabled(rule.isLocked)
         if rule.lifetime.isTemporary {
             Button(settings.t(.ruleMakePermanent)) { model.makePermanent(ids) }
         }
@@ -234,6 +255,7 @@ struct RulesListView: View {
                 Button(profile.name) { model.setProfile(profile.id, for: ids) }
             }
         }
+        .disabled(rule.isLocked)
         Divider()
         if !rule.process.path.isEmpty {
             Button(settings.t(.buttonShowInFinder)) { model.revealProcess(rule.process) }

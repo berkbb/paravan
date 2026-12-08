@@ -236,20 +236,23 @@ struct MonitorView: View {
             .scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: ConnectionRecord.ID.self) { ids in
                 if let id = ids.first, let record = model.connections.records.first(where: { $0.id == id }) {
-                    Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }
-                    Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }
+                    // Kural oluşturan ve silen öğeler yalnızca tek satır hedefken çalışır: birden çok satır seçiliyken
+                    // menü kümenin rastgele bir satırını alır ve kural başka bir programa yazılabilirdi.
+                    let single = ids.count == 1
+                    Menu(settings.t(.ruleAllow)) { ruleScopeButtons(record, .allow) }.disabled(!single)
+                    Menu(settings.t(.ruleDeny)) { ruleScopeButtons(record, .deny) }.disabled(!single)
                     if record.via != nil || record.user != nil {
-                        Button(settings.t(.monitorRuleForHelper)) { model.beginHelperRule(from: record) }
+                        Button(settings.t(.monitorRuleForHelper)) { model.beginHelperRule(from: record) }.disabled(!single)
                     }
-                    Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }
-                    Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }
-                    Button(settings.t(.monitorNewRule)) { model.beginNewRule(for: record.process) }
+                    Button(settings.t(.ccAllowFiveMinutes)) { model.allowForFiveMinutes(record) }.disabled(!single)
+                    Button(settings.t(.ccDenyFiveMinutes)) { model.denyForFiveMinutes(record.process) }.disabled(!single)
+                    Button(settings.t(.monitorNewRule)) { model.beginNewRule(for: record.process) }.disabled(!single)
                     Button(settings.t(.ccShowRules)) { model.showRules(for: record) }
                     if model.blocklistRule(for: record) != nil {
                         Button(settings.t(.ccShowInBlocklist)) { model.showInBlocklist(record) }
                     }
                     if let ruleID = model.rowRuleState(record).ruleID, let rule = model.rules.first(where: { $0.id == ruleID }), !rule.isLocked {
-                        Button(settings.t(.monitorDeleteRule), role: .destructive) { model.requestDelete([ruleID]) }
+                        Button(settings.t(.monitorDeleteRule), role: .destructive) { model.requestDelete([ruleID]) }.disabled(!single)
                     }
                     Menu(settings.t(.monitorFocusOn)) {
                         if !record.domain.isEmpty { Button(settings.t(.remoteDomain, record.domain)) { model.monitorSearchText = "host:" + record.domain } }

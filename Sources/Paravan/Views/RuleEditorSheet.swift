@@ -17,9 +17,10 @@ struct RuleEditorSheet: View {
     @State private var confirmsWeakening = false
     private let originalLevel: IdentityLevel
     @State private var validationKey: LKey?
-    /// Özel süre (dakika) ve düzenlenen kural zaten özel süreliyse açılıştaki kalan süresi (değişmediyse bitiş anı korunur).
-    @State private var customMinutes: Int
-    private let originalCustomMinutes: Int?
+    /// Özel süre alanı (dakika; metin olarak tutulur, görünen değer kaydedilen değerdir) ve düzenlenen kural zaten özel
+    /// süreliyse açılıştaki kalan süresi. İkisi de bir kez, sayfa açılırken alınır; alan değiştirilmediyse bitiş anı korunur.
+    @State private var customMinutesText: String
+    @State private var initialCustomMinutesText: String?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
         case any, domain, host, pattern, address, addressRange, localNetwork, broadcastMulticast, broadcast, multicast, bonjour
@@ -70,9 +71,9 @@ struct RuleEditorSheet: View {
         _userText = State(initialValue: rule.user ?? "")
         originalLevel = rule.identityLevel
         _validationKey = State(initialValue: nil)
-        let remaining = rule.lifetime == .custom ? rule.expiresAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil
-        originalCustomMinutes = remaining
-        _customMinutes = State(initialValue: remaining ?? 60)
+        let remaining = rule.lifetime == .custom ? rule.expiresAt.map { RuleEditorInput.remainingMinutesText(until: $0) } : nil
+        _initialCustomMinutesText = State(initialValue: remaining)
+        _customMinutesText = State(initialValue: remaining ?? "60")
     }
 
     var body: some View {
@@ -229,8 +230,9 @@ struct RuleEditorSheet: View {
                         ForEach(RuleLifetime.allCases, id: \.self) { lifetime in Text(model.lifetimeTitle(lifetime)).tag(lifetime) }
                     }
                     if rule.lifetime == .custom {
-                        TextField(settings.t(.editorCustomMinutes), value: $customMinutes, format: .number)
+                        TextField(settings.t(.editorCustomMinutes), text: $customMinutesText)
                             .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
                     }
                     Picker(settings.t(.inspectorProfile), selection: $rule.profileID) {
                         Text(settings.t(.profileAll)).tag(UUID?.none)
@@ -329,11 +331,14 @@ struct RuleEditorSheet: View {
         guard let ports = PortSpec.parse(portText), let localPorts = PortSpec.parse(localPortText) else { return nil }
         draft.ports = ports
         draft.localPorts = localPorts
+        // "Belirli bir kullanıcı" seçilip ad boş bırakılırsa kural herkese uygulanmaz; geçersizdir.
+        guard !RuleEditorInput.isMissingUser(text: userText) else { return nil }
         let user = userText.trimmingCharacters(in: .whitespaces)
         draft.user = user.isEmpty ? nil : user
-        // Özel süre şimdiden sayılır; zaten özel süreli kuralda dakika değişmediyse bitiş anı korunur.
-        if draft.lifetime == .custom, customMinutes != originalCustomMinutes || draft.expiresAt == nil {
-            guard draft.setCustomLifetime(minutes: customMinutes) else { return nil }
+        // Özel süre şimdiden sayılır; zaten özel süreli kuralda alan değiştirilmediyse bitiş anı korunur.
+        if draft.lifetime == .custom,
+           !RuleEditorInput.keepsCustomExpiry(text: customMinutesText, initialText: initialCustomMinutesText, expiresAt: draft.expiresAt) {
+            guard let minutes = RuleEditorInput.customMinutes(from: customMinutesText), draft.setCustomLifetime(minutes: minutes) else { return nil }
         }
         return draft
     }
@@ -364,8 +369,12 @@ struct RuleEditorSheet: View {
             validationKey = .validationPortInvalid
             return
         }
-        if rule.lifetime == .custom, !(1...RuleLifetime.maxCustomMinutes).contains(customMinutes) {
+        if rule.lifetime == .custom, RuleEditorInput.customMinutes(from: customMinutesText) == nil {
             validationKey = .validationDurationInvalid
+            return
+        }
+        if RuleEditorInput.isMissingUser(text: userText) {
+            validationKey = .validationUserRequired
             return
         }
         guard let draft = draft() else {

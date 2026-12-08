@@ -39,6 +39,23 @@ public struct InternetAccessPolicy: Equatable, Sendable {
 
     public static let fileName = "InternetAccessPolicy"
 
+    // MARK: - Gösterim
+
+    /// Geliştirici metni gösterim için: satır içi biçim (kalın, eğik, kod) korunur, bağlantılar tıklanamaz düz metne iner.
+    /// Metin, imzası geçerli herhangi bir paketten (ad-hoc dahil) gelir; güvenlik uyarısının içinde tıklanabilir bağlantı
+    /// (ör. `smb://` ya da başka bir şema) olmamalıdır.
+    public static func displayText(_ text: String) -> AttributedString {
+        guard var attributed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+            return AttributedString(text)
+        }
+        let linked = attributed.runs.filter { $0.link != nil || $0.imageURL != nil }.map(\.range)
+        for range in linked {
+            attributed[range].link = nil
+            attributed[range].imageURL = nil
+        }
+        return attributed
+    }
+
     // MARK: - Okuma
 
     /// Sözlükten politika; metin değerleri `strings` tablosunda anahtar olarak aranır (yoksa metnin kendisi).
@@ -74,7 +91,7 @@ public struct InternetAccessPolicy: Equatable, Sendable {
         }
         return InternetAccessPolicy(
             developerName: text(dictionary["DeveloperName"]), applicationDescription: description,
-            website: (dictionary["Website"] as? String).flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil },
+            website: (dictionary["Website"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme?.lowercased() == "https" && $0.host != nil ? $0 : nil },
             connections: connections, services: services
         )
     }

@@ -24,6 +24,9 @@ struct ConnectionAlertView: View {
     @State private var expanded = true
     /// Uyarı açıldıktan sonraki ilk saniyede tuşlar yok sayılır: başka bir uygulamada yazılan Return bağlantıya izin vermesin.
     @State private var armed = false
+    /// Panelin göründüğü an: ilk anlarda fare tıklaması da karar sayılmaz (önceki uyarıya yapılan çift tıklama, aynı yerde
+    /// açılan bu uyarıya düşmesin).
+    @State private var shownAt = Date()
     /// Bir profil etkinken yeni kural o profile yazılır (varsayılan); kapatılınca tüm profillerde geçerli olur.
     @State private var inActiveProfile = true
     /// Oluşturulacak kurala yazılacak not (Ayrıntılar açıkken).
@@ -33,7 +36,8 @@ struct ConnectionAlertView: View {
         content
             .background { if armed { keyboardShortcuts } }
             .onAppear {
-                lifetime = settings.alertLifetime
+                shownAt = Date()
+                lifetime = AlertInputGate.effectiveLifetime(settings.alertLifetime, canEdit: model.canEdit)
                 remoteScope = flow.remoteHost == nil && settings.alertRemoteScope != .any && settings.alertRemoteScope != .localNetwork ? .address : settings.alertRemoteScope
                 portScope = settings.alertPortScope
                 // İmza değişikliği küçük uyarıda yanıtlanamaz; uyarı geniş açılır.
@@ -67,6 +71,14 @@ struct ConnectionAlertView: View {
             } message: {
                 Text(settings.t(.alertDenyConsequencesMessage, flow.process.displayName))
             }
+            .onChange(of: model.pendingSignatureChange(for: flow)?.id) { _, _ in
+                // İmza değişikliği bandı açılınca ya da kapanınca düğmeler yer değiştirir: panel yeniden kısa süre bekler.
+                shownAt = Date()
+            }
+            .onChange(of: model.canEdit) { _, canEdit in
+                // Uyarı açıkken düzenleme kilitlendiyse seçili süre sunulanlara çekilir.
+                lifetime = AlertInputGate.effectiveLifetime(lifetime, canEdit: canEdit)
+            }
             .onChange(of: countdownCancelled) { _, cancelled in
                 // Sayaç durdurulunca uzantının zaman aşımı da durur: uyarı okunurken kendiliğinden kapanmaz.
                 if cancelled, remaining != nil { model.holdAlert(flow) }
@@ -81,16 +93,16 @@ struct ConnectionAlertView: View {
     /// Tıklarken Shift "yalnızca bu kez", Control "sonsuza dek" seçer.
     private var keyboardShortcuts: some View {
         Group {
-            shortcut("1") { lifetime = .forever }
-            shortcut("f") { lifetime = .forever }
+            shortcut("1") { setLifetime(.forever) }
+            shortcut("f") { setLifetime(.forever) }
             shortcut(.rightArrow) { stepLifetime(1) }
             shortcut("2") { stepLifetime(1) }
             shortcut(.leftArrow) { stepLifetime(-1) }
             shortcut("3") { stepLifetime(-1) }
-            shortcut("0") { lifetime = .oneMinute }
-            shortcut("q") { lifetime = .untilQuit }
-            shortcut("r") { lifetime = .untilRestart }
-            shortcut("l") { lifetime = .untilLogout }
+            shortcut("0") { setLifetime(.oneMinute) }
+            shortcut("q") { setLifetime(.untilQuit) }
+            shortcut("r") { setLifetime(.untilRestart) }
+            shortcut("l") { setLifetime(.untilLogout) }
             shortcut("n") { cycleNameScope() }
             // ⌥Return ve ⌘. de reddeder (Esc ile birlikte).
             Button("") { deny() }.keyboardShortcut(.return, modifiers: .option)
@@ -136,18 +148,54 @@ struct ConnectionAlertView: View {
         openSection = available.indices.contains(next) ? available[next] : nil
     }
 
+    /// Kuralın kapsamını ya da süresini değiştiren tuşlar da benzetilmiş girdi denetiminden geçer (izin vermeden hemen
+    /// önce basılan sahte bir "A", kapsamı "herhangi bir bağlantı"ya çevirmesin).
     private func shortcut(_ key: KeyEquivalent, _ action: @escaping () -> Void) -> some View {
         Button("") {
+            guard model.acceptsAlertInput() else { return }
             countdownCancelled = true
             action()
         }
         .keyboardShortcut(key, modifiers: [])
     }
 
+    /// Uyarıda sunulan süreler: düzenleme kilitliyken yalnızca oturum süreleri.
+    private var lifetimes: [RuleLifetime] { AlertInputGate.offeredLifetimes(canEdit: model.canEdit) }
+
+    private func setLifetime(_ value: RuleLifetime) {
+        guard lifetimes.contains(value) else { return }
+        lifetime = value
+    }
+
     private func stepLifetime(_ step: Int) {
-        let all = RuleLifetime.presets
-        guard let index = all.firstIndex(of: lifetime) else { return }
+        let all = lifetimes
+        guard !all.isEmpty else { return }
+        guard let index = all.firstIndex(of: lifetime) else {
+            lifetime = all[0]
+            return
+        }
         lifetime = all[(index + step + all.count) % all.count]
+    }
+
+    /// Karar kabul edilir mi? Panel yeni açıldıysa ya da girdi benzetilmişse edilmez.
+    private func acceptsDecision() -> Bool {
+        AlertInputGate.isArmed(shownAt: shownAt) && model.acceptsAlertInput()
+    }
+
+    /// Seçiciler ve onay kutusu: güncel olay bir fare ya da klavye olayıysa düğmelerle aynı denetimden geçer. Açılır menü
+    /// izlenirken güncel olay sınıflandırılamayabilir; o durumda değişiklik kabul edilir (gerçek seçim reddedilmesin).
+    private func acceptsControlChange() -> Bool {
+        let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
+        guard let app = NSApp, let event = app.currentEvent, relevant.contains(event.type) else { return true }
+        return model.acceptsAlertInput()
+    }
+
+    /// Seçiciler de panelin ilk anlarında değişmez (önceki uyarıya yapılan çift tıklama kapsamı değiştirmesin).
+    private func gated<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(get: { binding.wrappedValue }, set: { value in
+            guard AlertInputGate.isArmed(shownAt: shownAt), acceptsControlChange() else { return }
+            binding.wrappedValue = value
+        })
     }
 
     /// Uyarıda sunulan kapsamlar, görünüş sırasıyla.
@@ -185,7 +233,13 @@ struct ConnectionAlertView: View {
         HStack(spacing: 10) {
             ProcessIcon(process: flow.process, size: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(headline).font(.callout.weight(.semibold)).lineLimit(2)
+                // Süreç adı ve karşı uç ayrı satırlardadır: uzun (ya da yanıltıcı) bir ad karşı ucu ekrandan itemez.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(flow.process.displayName).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(destinationLine).font(.callout).lineLimit(1).truncationMode(.middle)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(headline)
                 HStack(spacing: 6) {
                     if let problem = model.signatureProblem(of: flow.process) {
                         Image(systemName: problem.isIssue ? "exclamationmark.triangle.fill" : "hammer.fill")
@@ -254,7 +308,7 @@ struct ConnectionAlertView: View {
                 @Bindable var model = model
                 Button(settings.t(.alertReviewOthers)) { model.showAlertQueue = true }
                     .popover(isPresented: $model.showAlertQueue, arrowEdge: .bottom) { AlertQueueView(current: flow.id) }
-                Button(settings.t(.alertCancelAll), role: .destructive) { model.cancelAllAlerts() }
+                Button(settings.t(.alertCancelAll), role: .destructive) { if acceptsDecision() { model.cancelAllAlerts() } }
                     .help(settings.t(.alertCancelAllHelp, settings.t(.ruleDeny)))
                 Spacer()
             }
@@ -279,18 +333,19 @@ struct ConnectionAlertView: View {
                 HStack {
                     Spacer()
                     Button(settings.t(.signatureDenyAction)) {
+                        guard acceptsDecision() else { return }
                         countdownCancelled = true
                         model.denyModification(for: flow)
                     }
                     .tint(Theme.deny)
                     Button(settings.t(.alertDisableIdentityCheck)) {
-                        guard model.acceptsAlertInput() else { return }
+                        guard acceptsDecision() else { return }
                         countdownCancelled = true
                         model.disableIdentityCheck(for: flow)
                     }
                     .help(settings.t(.alertDisableIdentityCheckHelp))
                     Button(settings.t(.alertAcceptModification)) {
-                        guard model.acceptsAlertInput() else { return }
+                        guard acceptsDecision() else { return }
                         countdownCancelled = true
                         model.acceptModification(for: flow)
                     }
@@ -316,9 +371,20 @@ struct ConnectionAlertView: View {
             HStack(alignment: .top, spacing: 12) {
                 ProcessIcon(process: flow.process, size: 52)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(headline)
-                        .font(.system(.title3, design: .rounded).weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Süreç adı ve karşı uç ayrı satırlardadır: uzun (ya da yanıltıcı) bir ad karşı ucu ekrandan itemez.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(flow.process.displayName)
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(destinationLine)
+                            .font(.system(.title3, design: .rounded))
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(headline)
                     Text(subline)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -363,7 +429,7 @@ struct ConnectionAlertView: View {
             // Kapsam: bölümlü denetim (açılır menü değil)
             VStack(alignment: .leading, spacing: 8) {
                 Text(settings.t(.alertScopeLabel)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Picker(settings.t(.alertScopeLabel), selection: $remoteScope) {
+                Picker(settings.t(.alertScopeLabel), selection: gated($remoteScope)) {
                     // Ana makine adı yoksa alan adı seçeneği yoktur (IP'nin bir parçası alan adı gibi gösterilmez).
                     if let host = flow.remoteHost { Text(DomainName.registrableDomain(host)).tag(RuleTemplate.RemoteScope.domain) }
                     if let host = flow.remoteHost { Text(host).tag(RuleTemplate.RemoteScope.host) }
@@ -375,14 +441,14 @@ struct ConnectionAlertView: View {
                 .labelsHidden()
                 .disabled(once)
                 HStack(spacing: 10) {
-                    Picker(settings.t(.inspectorLifetime), selection: $lifetime) {
-                        ForEach(RuleLifetime.presets, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
+                    Picker(settings.t(.inspectorLifetime), selection: gated($lifetime)) {
+                        ForEach(lifetimes, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
                     }
                     .labelsHidden()
                     .frame(maxWidth: 190)
                     .disabled(once)
                     if showDetails || settings.alertDetailLevel != .standard {
-                        Picker(settings.t(.inspectorPorts), selection: $portScope) {
+                        Picker(settings.t(.inspectorPorts), selection: gated($portScope)) {
                             Text(settings.t(.portAnyAndProtocol)).tag(RuleTemplate.PortScope.any)
                             if let port = rulePort {
                                 Text(settings.t(.portOnlyFormat, Int(port))).tag(RuleTemplate.PortScope.portOnly)
@@ -394,7 +460,7 @@ struct ConnectionAlertView: View {
                     }
                     Spacer()
                     if let profile = model.profiles.first(where: { $0.id == model.activeProfileID }) {
-                        Picker(settings.t(.inspectorProfile), selection: $inActiveProfile) {
+                        Picker(settings.t(.inspectorProfile), selection: gated($inActiveProfile)) {
                             Text(settings.t(.alertProfileActive, profile.name)).tag(true)
                             Text(settings.t(.alertProfileAll)).tag(false)
                         }
@@ -402,9 +468,16 @@ struct ConnectionAlertView: View {
                         .fixedSize()
                         .disabled(once)
                     }
-                    Toggle(settings.t(.alertOnce), isOn: $once)
+                    Toggle(settings.t(.alertOnce), isOn: gated($once))
                         .toggleStyle(.checkbox)
                         .font(.callout)
+                }
+                if !model.canEdit {
+                    // Düzenleme kilitliyken uyarı kalıcı kural oluşturamaz; sunulmayan süreler bu yüzden yoktur.
+                    Label(settings.t(.alertLockedLifetimeNote), systemImage: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(12)
@@ -484,6 +557,11 @@ struct ConnectionAlertView: View {
             : settings.t(.alertOutgoingHeadline, flow.process.displayName, flow.remoteDisplay)
     }
 
+    /// Karşı uç, kendi satırında ("… adresine bağlanmak istiyor").
+    private var destinationLine: String {
+        settings.t(flow.direction == .incoming ? .alertIncomingSource : .alertOutgoingDestination, flow.remoteDisplay)
+    }
+
     private var subline: String {
         var parts: [String] = []
         if let via = flow.via { parts.append(settings.t(.ruleVia, model.processName(via))) }
@@ -533,18 +611,18 @@ struct ConnectionAlertView: View {
     private func applyModifierKeys() {
         let flags = NSEvent.modifierFlags
         if flags.contains(.shift) { once = true }
-        if flags.contains(.control) { lifetime = settings.alertLifetime == .forever ? .untilQuit : .forever }
+        if flags.contains(.control) { setLifetime(settings.alertLifetime == .forever ? .untilQuit : .forever) }
     }
 
     private func allow() {
-        guard model.acceptsAlertInput() else { return }
+        guard acceptsDecision() else { return }
         applyModifierKeys()
         countdownCancelled = true
         commit(.allow)
     }
 
     private func deny() {
-        guard model.acceptsAlertInput() else { return }
+        guard acceptsDecision() else { return }
         applyModifierKeys()
         countdownCancelled = true
         if model.shouldWarnBeforeDeny(flow) {
@@ -555,7 +633,9 @@ struct ConnectionAlertView: View {
     }
 
     private func commit(_ action: RuleAction) {
-        let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: lifetime, profileID: inActiveProfile ? model.activeProfileID : nil)
+        // Kilitliyken sunulmayan bir süre (uyarı açıkken kilitlendiyse) kurala yazılmaz.
+        let effective = AlertInputGate.effectiveLifetime(lifetime, canEdit: model.canEdit)
+        let template = RuleTemplate(remoteScope: remoteScope, portScope: portScope, lifetime: effective, profileID: inActiveProfile ? model.activeProfileID : nil)
         model.decide(flow, action: action, template: template, once: once, note: note)
     }
 }
@@ -565,6 +645,13 @@ struct AlertQueueView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     let current: UUID
+    /// Liste göründüğünden ya da satırlar yer değiştirdiğinden beri geçen ilk anlarda yanıt kabul edilmez: bir satır
+    /// yanıtlanınca alttaki satır aynı yere kayar ve çift tıklama ona düşerdi.
+    @State private var armedAt = Date()
+
+    private func accepts() -> Bool {
+        AlertInputGate.isArmed(shownAt: armedAt) && model.acceptsAlertInput()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -579,10 +666,10 @@ struct AlertQueueView: View {
                                 Text(flow.remoteDisplay + (flow.remotePort.map { ":\($0)" } ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer(minLength: 6)
-                            Button(settings.t(.alertShowAlert)) { model.bringAlertToFront(flow) }
-                            Button(settings.t(.alertDenyOnce)) { if model.acceptsAlertInput() { model.answerQueued(flow, action: .deny) } }
+                            Button(settings.t(.alertShowAlert)) { if accepts() { model.bringAlertToFront(flow) } }
+                            Button(settings.t(.alertDenyOnce)) { if accepts() { model.answerQueued(flow, action: .deny) } }
                                 .tint(Theme.deny)
-                            Button(settings.t(.alertAllowOnce)) { if model.acceptsAlertInput() { model.answerQueued(flow, action: .allow) } }
+                            Button(settings.t(.alertAllowOnce)) { if accepts() { model.answerQueued(flow, action: .allow) } }
                                 .tint(Theme.allow)
                         }
                         .buttonStyle(.glass)
@@ -594,6 +681,10 @@ struct AlertQueueView: View {
         }
         .padding(14)
         .frame(width: 560)
+        .onAppear { armedAt = Date() }
+        .onChange(of: model.pendingFlows.map(\.id)) { old, new in
+            if AlertInputGate.rowsShifted(from: old, to: new) { armedAt = Date() }
+        }
         .accessibilityIdentifier("paravan.alert.queue")
     }
 }
