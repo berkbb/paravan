@@ -88,11 +88,7 @@ extension AppModel {
         let includeLocal = settings.monitorIncludeLocal
         var cache = identityCache
         let update = samplingState.apply(sockets: sockets, bytes: bytes, identities: { pid, command in
-            if let cached = cache[pid] { return cached }
-            let path = CodeSignature.executablePath(pid: pid) ?? command
-            let identity = CodeSignature.identity(from: CodeSignature.info(pid: pid), fallbackPath: path, fallbackName: command)
-            cache[pid] = identity
-            return identity
+            cache.value(for: pid) { Self.observedIdentity(pid: pid, command: command) }
         }, includeLocal: includeLocal, extraLocalRanges: settings.parsedExtraLocalRanges, socketCounters: socketCounters)
         identityCache = cache
         // Gölge süzme: gözlemlenen bağlantıya kurallar uygulansaydı ne olurdu?
@@ -118,7 +114,7 @@ extension AppModel {
         }
         if !update.connectionBytes.isEmpty {
             for (pid, delta) in update.processBytes {
-                if let identity = cache[pid] {
+                if let identity = cache.stored(pid) {
                     let current = processBytes[identity.matchKey] ?? (0, 0)
                     processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
                 }
@@ -133,7 +129,7 @@ extension AppModel {
             let restIn = delta.bytesIn - shareIn * Int64(open.count), restOut = delta.bytesOut - shareOut * Int64(open.count)
             connections.update(id: open[0]) { $0.bytesIn += restIn; $0.bytesOut += restOut }
             for id in open { connections.update(id: id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
-            if let identity = cache[pid] {
+            if let identity = cache.stored(pid) {
                 let current = processBytes[identity.matchKey] ?? (0, 0)
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }
@@ -189,6 +185,22 @@ extension AppModel {
         }
     }
 
+    /// Gözlemlenen sürecin kimliği (pid'den). İmzası okunamayan süreç, incelenemeden bitmiştir: öyle işaretlenir ki
+    /// "imzasız" diye gösterilmesin ve imza kayıtlarına girmesin. Gözlem kipinde bu, örneklemenin geç kalmasıdır (süreç
+    /// bağlandığında yaşıyordu; süzgeç onu bağlantı anında okurdu): imza sorunu sayılmaz ki gölge kararı ve satırın
+    /// kural durumu "kimlik sorunu" göstermesin. Bu kipte hiçbir karar uygulanmaz.
+    nonisolated static func observedIdentity(pid: Int32, command: String) -> ProcessIdentity {
+        let executable = CodeSignature.executablePath(pid: pid)
+        let info = CodeSignature.info(pid: pid)
+        var identity = CodeSignature.identity(from: info, fallbackPath: executable ?? command, fallbackName: command)
+        if info == nil {
+            // Yolu da okunamıyorsa süreç bitmiştir (yol yerine yalnızca komut adı vardır, dosyası aranamaz).
+            if executable == nil || identity.signatureProblem == nil { identity.signatureProblem = .processEnded }
+            identity.hasSignatureIssue = nil
+        }
+        return identity
+    }
+
     func applyProcessDeltas(_ rows: [SamplingParsers.ProcessBytes], deltas: Bool = true) {
         let update = samplingState.applyBytes(rows, deltas: deltas)
         let openByPID = update.processBytes.isEmpty ? [:] : connections.openIDsByPID()
@@ -199,7 +211,7 @@ extension AppModel {
                 connections.update(id: open[0]) { $0.bytesIn += restIn; $0.bytesOut += restOut }
                 for id in open { connections.update(id: id) { $0.bytesIn += shareIn; $0.bytesOut += shareOut } }
             }
-            if let identity = identityCache[pid] {
+            if let identity = identityCache.current(pid) {
                 let current = processBytes[identity.matchKey] ?? (0, 0)
                 processBytes[identity.matchKey] = (current.bytesIn + delta.bytesIn, current.bytesOut + delta.bytesOut)
             }

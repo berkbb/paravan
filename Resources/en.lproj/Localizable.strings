@@ -226,6 +226,7 @@
 "intervalNever" = "Manually";
 "toastBlocklistExists" = "This blocklist is already added.";
 "errorBlocklistHTTPS" = "Blocklists must be loaded over HTTPS.";
+"errorBlocklistTruncated" = "Only the first %1$ld entries of this list were loaded; the rest was left out.";
 
 "exportDefaultName" = "Paravan Rules";
 "backupDefaultName" = "Paravan Backup";
@@ -465,6 +466,18 @@
 "settingsEditingSection" = "Editing";
 "securityUnlockedTitle" = "Editing is unlocked";
 "securityLockedTitle" = "Editing is locked";
+"rulesUnreadableTitle" = "The rule file could not be read";
+"rulesUnreadableMessage" = "Paravan could not read your rule file and started with the factory rules only. Nothing was overwritten: a copy of the unreadable file was kept as “%@” in Paravan's data folder.";
+"rulesUnreadableBackups" = "You can restore one of the automatic backups (%1$ld available, the newest from %2$@) or continue with the factory rules.";
+"rulesUnreadableNoBackups" = "There is no automatic backup to restore, so Paravan continues with the factory rules.";
+"rulesUnreadableContinue" = "Continue with Factory Rules";
+"rulesPreviousCopyMessage" = "Paravan could not read your rule file and loaded its previous copy instead. Your most recent changes may be missing. A copy of the unreadable file was kept as “%@” in Paravan's data folder.";
+"rulesSkippedTitle" = "Some rules could not be read";
+"rulesSkippedMessage" = "%1$ld rules in the rule file could not be read by this version of Paravan and were left out. A copy of the original file was kept as “%2$@” in Paravan's data folder.";
+"importSkippedUnreadable" = "%ld rules in the file could not be read and will be left out.";
+"editorFolderTooBroadTitle" = "This folder is too broad for a rule";
+"editorFolderTooBroadMessage" = "A folder rule matches every program inside the folder, whatever its code signature. “%@” contains too much of the system or of your account. Choose a more specific folder.";
+"ownerNarrowedToast" = "Rule limited to your account: a rule for everyone needs an administrator";
 "securityLockNote" = "Lock editing to prevent changes to rules, blocklists, profiles and settings without Touch ID or an administrator password. While locked, connection alerts create only temporary rules (until the program quits).";
 "securityLock" = "Lock";
 "securityUnlock" = "Unlock…";
@@ -1133,6 +1146,10 @@
 "chipNetworkExtension" = "Network extension";
 "chipAppExtension" = "App extension";
 "appleServicePush" = "Apple Push Notification service: keeps one connection to Apple open so apps, iMessage, FaceTime and Find My receive notifications. If denied, notifications and incoming calls stop arriving.";
+"alertOutgoingDestination" = "wants to connect to %@";
+"alertIncomingSource" = "wants to accept an incoming connection from %@";
+"alertLockedLifetimeNote" = "Editing is locked: a rule created here can only be temporary.";
+"validationUserRequired" = "Enter the name of the user the rule applies to, or choose another owner.";
 "appleServiceTrust" = "Checks certificates: whether a website's or an app's certificate is valid or revoked (OCSP, CRL). If denied, revoked certificates may go unnoticed and some connections become slower.";
 "appleServiceURLSession" = "Downloads and uploads in the background on behalf of apps (updates, attachments, sync). The app that started the transfer is the one to judge; denying this stops background transfers of all apps.";
 "appleServiceCloudKit" = "Syncs app data with iCloud through CloudKit (Notes, Reminders, Safari, many third-party apps). If denied, iCloud data of these apps stops syncing.";
@@ -1418,8 +1435,8 @@
 "networksLocation" = "Location";
 "remotePattern" = "pattern %@";
 "remoteKindPattern" = "Pattern with *";
-"editorPatternNote" = "Use * for any run of characters, for example api-*.example.com or 85.140.*.*. The pattern is compared with the server name, or with the address when no name is known. Separate several patterns with commas.";
-"validationPatternInvalid" = "Enter a pattern that contains at least one *, such as api-*.example.com.";
+"editorPatternNote" = "Use * for any run of characters, for example api-*.example.com or 85.140.*.*. A pattern made only of digits, dots and * (or one that contains a colon) is an address pattern and is compared with the address; any other pattern is compared with the server name. Separate several patterns with commas.";
+"validationPatternInvalid" = "Enter a pattern with at least one * and at least one complete part without *, such as api-*.example.com or 85.140.*.*.";
 "identityLevelFolder" = "Folder (No Identity Check)";
 "editorChooseFolder" = "Choose Folder…";
 "editorFolderNote" = "Folder rule: it matches every program inside this folder and its subfolders, whatever its code signature. Anything that can write to the folder can use the rule.";

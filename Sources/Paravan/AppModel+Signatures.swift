@@ -21,7 +21,8 @@ extension AppModel {
         scheduleSignatureSave(delay: 2)
         let before = seenSummary(change.previous)
         let after = signatureSummary(change.current)
-        log.warning(.filter, "Code signature changed for \(change.displayName)", detail: change.path + ": " + before + " → " + after)
+        // Program adı ve yolu yalnızca ayrıntıdadır (sistem günlüğünde gizli alan); özet ad içermez.
+        log.warning(.filter, "Code signature changed for a program", detail: change.displayName + " — " + change.path + ": " + before + " → " + after)
         if settings.notifySignatureChanges {
             notify(title: t(.notifySignatureTitle), body: t(.notifySignatureBody, change.displayName, after, before))
         }
@@ -95,7 +96,7 @@ extension AppModel {
             changed += 1
         }
         if changed > 0 { documentChanged() }
-        log.info(.rules, "Identity check turned off for \(change.displayName) (\(changed) rules)")
+        log.info(.rules, "Identity check turned off for a program (\(changed) rules)", detail: change.displayName)
     }
 
     /// Bağlantı uyarısında değişikliği reddet: önlem kuralı oluşur ve bu bağlantı reddedilir.
@@ -136,7 +137,7 @@ extension AppModel {
         }
         selectedRuleIDs.remove(ruleID)
         documentChanged()
-        log.info(.rules, "Revoked the precautionary denial for \(rule.process.displayName); \(moved) rule(s) moved")
+        log.info(.rules, "Revoked a precautionary denial; \(moved) rule(s) moved", detail: rule.process.displayName)
         showToast(t(.toastSignatureTrusted, processName(rule.process), moved))
     }
 
@@ -158,6 +159,13 @@ extension AppModel {
         let oldKey = ProcessIdentity(
             path: change.path, signingIdentifier: change.previous.signingIdentifier, teamIdentifier: change.previous.teamIdentifier
         ).matchKey
+        // Taşınan kurallar herkesi etkiliyorsa ve ayar gerektiriyorsa önce yönetici kimliği istenir.
+        withGlobalRuleAuthorization(affecting: rules.filter { !$0.isLocked && $0.process.matchKey == oldKey }) { [self] in
+            moveRules(from: oldKey, toSignatureOf: change)
+        }
+    }
+
+    private func moveRules(from oldKey: String, toSignatureOf change: SignatureTracker.Change) {
         var moved = 0
         // Bu değişiklik için daha önce oluşmuş önlem kuralı kalkar.
         let before = rules.count
@@ -168,10 +176,12 @@ extension AppModel {
             rules[index].process.teamIdentifier = change.current.teamIdentifier
             rules[index].process.isAppleSystem = change.current.isAppleSystem
             rules[index].process.codeHash = change.current.isAdHocSigned ? change.current.codeHash : nil
+            // Dosya özeti de yeni dosyaya taşınır: eski özetle kalan kural (imzasızken sabitlenmişti) bir daha uymazdı.
+            rules[index].process.fileHash = change.current.fileHash
             moved += 1
         }
         if moved > 0 { documentChanged() }
-        log.info(.rules, "Trusted the new signature of \(change.displayName); \(moved) rule(s) moved")
+        log.info(.rules, "Trusted the new signature of a program; \(moved) rule(s) moved", detail: change.displayName)
         showToast(t(.toastSignatureTrusted, change.displayName, moved))
         resolveSignatureChange(change)
     }
@@ -203,7 +213,7 @@ extension AppModel {
         guard !rules.contains(where: { $0.signature == rule.signature }) else { return }
         rules.append(rule)
         documentChanged()
-        log.info(.rules, "Created a deny rule for the changed signature of \(change.displayName)")
+        log.info(.rules, "Created a deny rule for a changed signature", detail: change.displayName)
     }
 
     /// Takımlı imzanın sertifikası ya da onayı iptal edilmiş mi? Ağ gerektirir (OCSP): program başına bir kez, arka planda.

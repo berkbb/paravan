@@ -44,7 +44,18 @@ nonisolated final class FlowCollector: @unchecked Sendable {
     func stop() {
         listener?.cancel()
         listener = nil
+        queue.async { [self] in
+            for entry in connections.values { entry.connection.cancel() }
+            connections.removeAll()
+        }
     }
+
+    /// Her gönderici adresi ve bağlantı noktası için ayrı bir UDP bağlantısı açılır. Açık bağlantılar sayıca sınırlıdır ve
+    /// bir süredir veri göndermeyenler kapatılır; yoksa yerel ağdaki bir aygıt kaynak bağlantı noktasını değiştirerek
+    /// bağlantıları ve dosya tanımlayıcılarını tüketebilirdi.
+    private var connections: [ObjectIdentifier: (connection: NWConnection, lastActive: Date)] = [:]
+    static let connectionLimit = 64
+    static let idleInterval: TimeInterval = 120
 
     private func accept(_ connection: NWConnection) {
         guard case .hostPort(let host, _) = connection.endpoint else {
@@ -57,18 +68,43 @@ nonisolated final class FlowCollector: @unchecked Sendable {
             connection.cancel()
             return
         }
+        let now = Date()
+        for key in Self.connectionsToClose(connections.mapValues(\.lastActive), now: now) {
+            connections.removeValue(forKey: key)?.connection.cancel()
+        }
+        connections[ObjectIdentifier(connection)] = (connection, now)
         connection.start(queue: queue)
         receive(on: connection, sender: sender)
+    }
+
+    /// Yeni bağlantıya yer açmak için kapatılacaklar: boşta kalanlar ve sınır doluysa en eski etkinliği olanlar.
+    static func connectionsToClose<Key: Hashable>(_ lastActive: [Key: Date], now: Date) -> [Key] {
+        var closing = lastActive.filter { now.timeIntervalSince($0.value) > idleInterval }.map(\.key)
+        let remaining = lastActive.count - closing.count
+        if remaining >= connectionLimit {
+            let idle = Set(closing)
+            closing += lastActive.filter { !idle.contains($0.key) }.sorted { $0.value < $1.value }.prefix(remaining - connectionLimit + 1).map(\.key)
+        }
+        return closing
     }
 
     private func receive(on connection: NWConnection, sender: String) {
         connection.receiveMessage { [weak self] data, _, _, error in
             guard let self else { return }
+            let key = ObjectIdentifier(connection)
+            // Kapatılmış (sınır ya da boşta kalma nedeniyle) bağlantıdan gelen geç ileti işlenmez.
+            guard self.connections[key] != nil else { return }
             if let data, !data.isEmpty, data.count <= 65_535 {
+                self.connections[key]?.lastActive = Date()
                 let flows = self.decoder.decode(data, from: sender)
                 if !flows.isEmpty { self.handler(flows, sender) }
             }
-            if error == nil { self.receive(on: connection, sender: sender) } else { connection.cancel() }
+            if error == nil {
+                self.receive(on: connection, sender: sender)
+            } else {
+                self.connections.removeValue(forKey: key)
+                connection.cancel()
+            }
         }
     }
 

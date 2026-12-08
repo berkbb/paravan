@@ -29,7 +29,7 @@ extension AppModel {
         ipfixSequence = 0
         ipfixExportCount = 0
         ipfixExported.removeAll()
-        log.info(.monitor, "IPFIX export to \(host):\(settings.ipfixExportPort)")
+        log.info(.monitor, "IPFIX export started", detail: "\(host):\(settings.ipfixExportPort)")
         ipfixTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.exportIPFIX()

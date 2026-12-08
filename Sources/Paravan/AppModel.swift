@@ -21,6 +21,28 @@ final class AppModel {
     @ObservationIgnored let loginItem: any LoginItemService
     @ObservationIgnored var didLaunch = false
     @ObservationIgnored var saveTask: Task<Void, Never>?
+    /// Bekleyen kaydın yazılacağı an: sonraki istekler bu anı ileri atamaz (yoğun trafikte sayaç kayıtları kullanıcının
+    /// değişikliğini erteleyemez).
+    @ObservationIgnored var saveDueAt: ContinuousClock.Instant?
+    /// Açılışta kural dosyasında görülen sorun (kullanıcıya bildirilir).
+    @ObservationIgnored var documentLoadProblem: DocumentLoadProblem?
+    /// Kural dosyası okunamadığı için fabrika kurallarıyla açıldı: kullanıcı karar verene dek bu küme uzantıya
+    /// gönderilmez, diske ve günlük yedeğe yazılmaz (uzantı son iyi yapılandırmasıyla sürer, dosya ve yedekler olduğu
+    /// gibi kalır).
+    @ObservationIgnored var holdsUnreadableDocument = false
+    /// Okunamayan kural dosyasının (ve önceki kopyasının) saklanan kopyaları.
+    @ObservationIgnored var unreadableCopies: [URL] = []
+    /// Okunamayan dosya için karar beklerken uyarıyı yeniden gösteren görev.
+    @ObservationIgnored var unreadableDecisionTask: Task<Void, Never>?
+    /// "Herkesi etkileyen kurallar için yönetici iste" kapısı: son belge değişikliğinde bilinen (engel listesi dışı)
+    /// kurallar. Bunların dışında kalan yeni "herkes" kuralları yetkisiz oluşturulduysa kullanıcıya daraltılır.
+    @ObservationIgnored var knownRuleIDs: Set<UUID> = []
+    /// Sıradaki belge değişikliği yönetici kimliğiyle (ya da korunan kopyadan) yapıldı: kapı daraltma yapmaz.
+    @ObservationIgnored var globalChangeAuthorized = false
+    /// Oturumdaki kullanıcı ve yönetici olup olmadığı; yönetici kimliği isteme (testlerde değiştirilir).
+    @ObservationIgnored var currentUserName = NSUserName()
+    @ObservationIgnored var currentUserIsAdministrator: () -> Bool = { LocalAuthenticator.isCurrentUserAdmin() }
+    @ObservationIgnored var authenticateAdministrator: (String) async -> Bool = { await LocalAuthenticator.authenticate(reason: $0) }
     @ObservationIgnored var samplingTask: Task<Void, Never>?
     @ObservationIgnored var clockTask: Task<Void, Never>?
     /// Son okunan arayüz sayaçları (gözlem kipinde canlı toplam trafik).
@@ -32,11 +54,12 @@ final class AppModel {
     @ObservationIgnored var samplingState = SamplingState()
     /// Süreç başına baytlar için arka arkaya tek seferlik `nettop` çağrıları (akış kipi işlemciyi yoruyor).
     @ObservationIgnored var nettopTask: Task<Void, Never>?
-    @ObservationIgnored var identityCache: [Int32: ProcessIdentity] = [:]
+    /// Pid'e göre süreç kimlikleri ve adları; pid başka bir sürece verildiğinde yeniden okunur.
+    @ObservationIgnored var identityCache = ProcessKeyedCache<ProcessIdentity>()
     /// Gözlem kipinde yuva listesinin kaynağı: çekirdek sysctl'i (alt süreçsiz) ya da `lsof` + `nettop`.
     enum SocketSource { case undecided, kernel, lsof }
     @ObservationIgnored var socketSource: SocketSource = .undecided
-    @ObservationIgnored var processNameCache: [Int32: String] = [:]
+    @ObservationIgnored var processNameCache = ProcessKeyedCache<String>()
     @ObservationIgnored var userNameCache: [UInt32: String] = [:]
     @ObservationIgnored let alertWindows = AlertWindowController()
     @ObservationIgnored var geoCountryCache: [String: String] = [:]
@@ -281,6 +304,7 @@ final class AppModel {
             showToast(t(.lockRestoredToast), systemImage: "lock.shield")
             notify(title: t(.securityLockedTitle), body: t(.lockRestoredToast))
         }
+        presentDocumentLoadProblemIfNeeded()
         let system = ProcessInfo.processInfo
         let os = system.operatingSystemVersion
         log.info(.app, "Paravan \(AppInfo.version) (\(AppInfo.build)) started on macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), "
@@ -324,7 +348,8 @@ final class AppModel {
     // MARK: - Belge
 
     func loadDocument() {
-        if let document = store.load() {
+        switch store.loadResult() {
+        case .loaded(let document, let fromPreviousCopy):
             rules = document.rules
             profiles = document.profiles
             blocklists = document.blocklists
@@ -333,7 +358,27 @@ final class AppModel {
             profileSwitching = document.profileSwitching
             expiredRules = document.expiredRules
             log.info(.rules, "Loaded \(rules.count) rules, \(profiles.count) profiles, \(blocklists.count) blocklists")
-        } else {
+            if document.skippedRules > 0 {
+                // Atlanan kurallar ilk kayıtta dosyadan silinir: özgün dosyanın kopyası saklanır.
+                let copy = store.keepCopyOfPartlyReadFile(fromPreviousCopy: fromPreviousCopy)
+                documentLoadProblem = .skippedRules(document.skippedRules, keptAs: copy?.lastPathComponent)
+                log.error(.rules, "\(document.skippedRules) rule(s) in the rule file could not be read and were left out", detail: copy?.lastPathComponent)
+            }
+            if fromPreviousCopy {
+                // Asıl dosya okunamadı: ilk kayıt onu önceki kopyanın yerine koyar, yazmadan önce bir kopyası saklanır.
+                let kept = store.keepCopiesOfUnreadable(includingPreviousCopy: false)
+                if documentLoadProblem == nil { documentLoadProblem = .usedPreviousCopy(keptAs: kept.first?.lastPathComponent) }
+                log.error(.rules, "The rule file could not be read; its previous copy was loaded", detail: kept.first?.lastPathComponent)
+            }
+        case .unreadable:
+            // Dosya var ama okunamıyor: kullanıcının kuralları içindedir. Dosyanın ve önceki kopyasının birer kopyası
+            // saklanır, özgünler yerinde kalır. Fabrika kurallarıyla açılır ama kullanıcı karar verene dek bu küme ne
+            // uzantıya gönderilir ne de diske yazılır (karar verilmeden kapanırsa sonraki açılışta yine sorulur).
+            unreadableCopies = store.keepCopiesOfUnreadable(includingPreviousCopy: true)
+            documentLoadProblem = .unreadable(keptAs: unreadableCopies.first?.lastPathComponent)
+            holdsUnreadableDocument = true
+            log.error(.rules, "The rule file could not be read; starting with factory rules until the user decides", detail: unreadableCopies.map(\.lastPathComponent).joined(separator: ", "))
+        case .missing:
             log.info(.rules, "No rule file yet; starting with factory rules")
         }
         // Uzantı yeniden başlamış olabilir: oturum kuralları baştan.
@@ -346,8 +391,101 @@ final class AppModel {
             log.info(.rules, "Removed \(selfDenials.count) identity-check rule(s) that targeted Paravan itself")
         }
         retireTemporaryRules(before)
+        // Klasör kuralı yolları çekirdeğin bildirdiği biçime getirilir. Yönetici korumalı kilit varken dokunulmaz:
+        // korunan kopyayla uyuşmayan belge "dışarıdan değiştirildi" sayılırdı.
+        if !lockMarkerPresent {
+            let fixed = canonicaliseFolderRulePaths()
+            if fixed > 0 { log.info(.rules, "Rewrote \(fixed) folder rule path(s) in the form the system reports for processes") }
+        }
         FactoryRules.ensure(in: &rules)
         if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
+        rememberKnownRules()
+    }
+
+    /// Açılışta görülen kural dosyası sorununu kullanıcıya bildirir (pencere ve bildirim).
+    func presentDocumentLoadProblemIfNeeded() {
+        guard let problem = documentLoadProblem else { return }
+        documentLoadProblem = nil
+        switch problem {
+        case .unreadable(let keptAs):
+            presentUnreadableDocumentAlert(keptAs: keptAs)
+            notify(title: t(.rulesUnreadableTitle), body: t(.rulesUnreadableMessage, keptAs ?? "–"))
+        case .usedPreviousCopy(let keptAs):
+            alert = AlertItem(title: t(.rulesUnreadableTitle), message: t(.rulesPreviousCopyMessage, keptAs ?? "–"))
+            notify(title: t(.rulesUnreadableTitle), body: t(.rulesPreviousCopyMessage, keptAs ?? "–"))
+        case .skippedRules(let count, let keptAs):
+            alert = AlertItem(title: t(.rulesSkippedTitle), message: t(.rulesSkippedMessage, count, keptAs ?? "–"))
+            notify(title: t(.rulesSkippedTitle), body: t(.rulesSkippedMessage, count, keptAs ?? "–"))
+        }
+    }
+
+    /// Okunamayan kural dosyası uyarısı: yedek varsa en yenisinin tarihi söylenir ve var olan "Yedekten Geri Yükle…"
+    /// seçicisi önerilir; yoksa fabrika kurallarıyla sürülür.
+    func presentUnreadableDocumentAlert(keptAs: String?) {
+        // Uyarı ana pencerede gösterilir: karar bekleyen durum pencere kapalıyken sürmesin.
+        presentMainWindow()
+        let backups = backupStore.backups()
+        var message = t(.rulesUnreadableMessage, keptAs ?? "–") + "\n\n"
+        if let newest = backups.first {
+            message += t(.rulesUnreadableBackups, backups.count, settings.date(backupStore.modifiedDate(newest)))
+            alert = AlertItem(
+                title: t(.rulesUnreadableTitle), message: message, actionTitle: t(.menuRestoreBackup),
+                action: { [weak self] in
+                    guard let self else { return }
+                    presentMainWindow()
+                    presentRestoreChooser = true
+                }, cancelTitle: t(.rulesUnreadableContinue), cancelAction: { [weak self] in self?.continueWithoutUnreadableDocument() }
+            )
+            remindUnreadableDocumentDecision()
+        } else {
+            alert = AlertItem(title: t(.rulesUnreadableTitle), message: message + t(.rulesUnreadableNoBackups))
+            continueWithoutUnreadableDocument()
+        }
+    }
+
+    /// Karar beklerken uyarı kaybolursa (açılışta başka bir uyarı onun yerini aldı; kullanıcı yedek seçmeye gitti ama
+    /// seçici, dosya paneli ya da onay iptal edildi ya da kilit engelledi) ekran boşalınca uyarı yeniden gösterilir.
+    /// Karar verilmeden kurallar ne uzantıya gönderilir ne de diske yazılır, bu yüzden durum açık bırakılmaz.
+    func remindUnreadableDocumentDecision() {
+        unreadableDecisionTask?.cancel()
+        unreadableDecisionTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, holdsUnreadableDocument else { return }
+                if alert == nil, !presentRestoreChooser, pendingImport == nil {
+                    presentUnreadableDocumentAlert(keptAs: unreadableCopies.first?.lastPathComponent)
+                    return
+                }
+            }
+        }
+    }
+
+    /// Kullanıcı okunamayan dosya yerine şimdiki kurallarla sürmeyi seçti (ya da yedekten geri yükledi, fabrika
+    /// ayarlarına döndü): yapılandırma uzantıya gönderilir, kayıt ve günlük yedekler sürer. Okunamayan dosyanın kopyası
+    /// saklanamadıysa ilk kayıt onun üzerine yazacağı için beklemeye devam edilir.
+    func continueWithoutUnreadableDocument() {
+        guard holdsUnreadableDocument, releaseUnreadableDocumentHold() else { return }
+        pushConfiguration()
+        scheduleSave(after: Self.editSaveDelay)
+    }
+
+    /// Bekleme kalkar (yedekten geri yükleme ve fabrika ayarları da bunu çağırır, ardından belgeyi kendileri yazar).
+    /// Okunamayan dosyanın kopyası saklanamadıysa kalkmaz: ilk kayıt özgün dosyanın üzerine yazardı.
+    @discardableResult
+    func releaseUnreadableDocumentHold() -> Bool {
+        guard holdsUnreadableDocument else { return true }
+        if !unreadableCopies.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+            unreadableCopies = store.keepCopiesOfUnreadable(includingPreviousCopy: true)
+            guard !unreadableCopies.isEmpty else {
+                log.error(.rules, "The unreadable rule file could not be copied; it is not overwritten in this session")
+                return false
+            }
+        }
+        holdsUnreadableDocument = false
+        unreadableDecisionTask?.cancel()
+        unreadableDecisionTask = nil
+        log.warning(.rules, "Continuing without the unreadable rule file", detail: unreadableCopies.map(\.lastPathComponent).joined(separator: ", "))
+        return true
     }
 
     var document: RuleDocument {
@@ -356,13 +494,33 @@ final class AppModel {
 
     /// Değişiklikler kısa bir gecikmeyle tek seferde yazılır; uzantıya da yeni yapılandırma gönderilir.
     func documentChanged() {
+        enforceGlobalRuleGate()
         pushConfiguration()
         refreshShadowOutcomes()
+        scheduleSave(after: Self.editSaveDelay)
+    }
+
+    /// Kullanıcı değişikliği en geç bu kadar sonra, yalnızca sayaç değişikliği en geç `counterSaveDelay` sonra yazılır.
+    static let editSaveDelay: Duration = .milliseconds(400)
+    static let counterSaveDelay: Duration = .seconds(5)
+
+    /// Belgeyi `delay` sonra yazar. Daha erken yazılacak bir kayıt bekliyorsa ona dokunulmaz (o, yazarken belgenin en
+    /// son hâlini alır): böylece her kayıt ilk isteğinden en çok kendi gecikmesi kadar sonra diske ulaşır; art arda
+    /// gelen istekler (uzantının kural kullanım sayaçları dahil) kaydı süresiz erteleyemez.
+    func scheduleSave(after delay: Duration) {
+        // Okunamayan kural dosyası yerine fabrika kümesiyle açıldıysa kullanıcı karar verene dek hiçbir şey yazılmaz.
+        // Kaldırma sırasında veriler silindiyse de yazılmaz (silinen dosya geri gelmesin).
+        guard !holdsUnreadableDocument, !uninstallDeletedData else { return }
+        let due = ContinuousClock.now + delay
+        if saveTask != nil, let pending = saveDueAt, pending <= due { return }
         saveTask?.cancel()
-        let document = document
-        saveTask = Task { [saveQueue, log] in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
+        saveDueAt = due
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(until: due, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            saveTask = nil
+            saveDueAt = nil
+            let document = document
             do {
                 try await saveQueue.save(document)
             } catch {
@@ -374,6 +532,12 @@ final class AppModel {
     /// Hemen yazar (uygulama kapanırken).
     func saveNow() {
         saveTask?.cancel()
+        saveTask = nil
+        saveDueAt = nil
+        guard !holdsUnreadableDocument else {
+            log.warning(.rules, "The rule file was left as it was: the user has not decided about the unreadable file yet")
+            return
+        }
         do {
             try saveQueue.saveNow(document)
         } catch {
@@ -480,6 +644,13 @@ final class AppModel {
         activeProfileID = restored.activeProfileID
         lockRestoreNotice = true
         log.warning(.rules, "The rule file was changed outside Paravan while editing was locked; the protected rules were restored")
+        // Kural dosyası okunamadıysa korunan kurallar kopyadan geldi: kullanıcıya fabrika kümesi değil, önceki bir kopya
+        // yüklendiği söylenir ve beklemeye gerek kalmaz (okunamayan dosyanın kopyası saklanabildiyse).
+        if holdsUnreadableDocument, releaseUnreadableDocumentHold() {
+            documentLoadProblem = .usedPreviousCopy(keptAs: unreadableCopies.first?.lastPathComponent)
+        }
+        // Korunan kopyadan gelen kurallar yönetici onaylıdır: "herkes" kuralları daraltılmaz.
+        globalChangeAuthorized = true
         documentChanged()
     }
 

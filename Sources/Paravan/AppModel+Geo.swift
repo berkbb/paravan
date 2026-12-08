@@ -56,7 +56,7 @@ extension AppModel {
 
     /// RIR istatistiklerini indirir, sıkıştırır ve güncellenmiş kopya olarak yazar.
     func updateGeoDatabase(session: URLSession = .shared) async {
-        guard !geoUpdating else { return }
+        guard !geoUpdating, !uninstallDeletedData else { return }
         geoUpdating = true
         geoUpdateError = nil
         defer { geoUpdating = false }
@@ -65,9 +65,8 @@ extension AppModel {
             for source in GeoIPDatabase.sources {
                 var request = URLRequest(url: source, timeoutInterval: 120)
                 request.setValue("text/plain", forHTTPHeaderField: "Accept")
-                let (data, response) = try await session.data(for: request)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+                // Boyut indirme sürerken sınırlanır; toplam süre de sınırlıdır.
+                let data = try await CappedDownload.data(for: request, session: session, limit: CappedDownload.registryLimit, deadline: CappedDownload.registryDeadline)
                 combined += String(decoding: data, as: UTF8.self) + "\n"
             }
             let compacted = GeoIPDatabase.compact(delegated: combined)
@@ -264,7 +263,7 @@ extension AppModel {
 
     /// Aylık DB-IP City Lite dosyasını indirir, akış halinde ikili veritabanına çevirir ve yükler.
     func downloadCityDatabase(session: URLSession = .shared) async {
-        guard !cityUpdating else { return }
+        guard !cityUpdating, !uninstallDeletedData else { return }
         cityUpdating = true
         cityProgress = nil
         cityUpdateError = nil
@@ -279,13 +278,11 @@ extension AppModel {
             for monthsBack in 0..<3 {
                 let source = CityDatabase.sourceURL(for: Date(), monthsBack: monthsBack)
                 do {
-                    let (temp, response) = try await session.download(for: URLRequest(url: source, timeoutInterval: 900))
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200..<300).contains(status) else {
-                        try? FileManager.default.removeItem(at: temp)
-                        throw URLError(.badServerResponse)
-                    }
-                    downloaded = temp
+                    // Sınır, yayımcının bildirdiği yaklaşık boyutun birkaç katıdır; aşan indirme yarıda kesilir.
+                    downloaded = try await CappedDownload.file(
+                        for: URLRequest(url: source, timeoutInterval: 900), session: session,
+                        limit: CappedDownload.limit(forApproximateMegabytes: CityDatabase.approximateDownloadMegabytes), deadline: 3600
+                    )
                     log.info(.monitor, "City database downloaded", detail: source.absoluteString)
                     break
                 } catch {

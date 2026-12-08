@@ -358,6 +358,8 @@ struct BulkRuleChange: Equatable {
         if let lifetime, lifetime != rule.lifetime {
             rule.lifetime = lifetime
             rule.expiresAt = lifetime.expiry(from: now)
+            // Oturum süresi bu andan sayılır: Mac açılmadan önce oluşturulmuş kural bir sonraki açılışta hemen silinmesin.
+            if lifetime.isSession { rule.createdAt = PreciseDate.rounded(now) }
         }
         switch profile {
         case .all: rule.profileID = nil
@@ -373,6 +375,16 @@ struct BulkRuleChange: Equatable {
         if !note.isEmpty { rule.notes = rule.notes.isEmpty ? note : rule.notes + "\n" + note }
         rule.modifiedAt = PreciseDate.rounded(now)
     }
+}
+
+/// Açılışta kural dosyasında görülen sorun; `keptAs`: okunamayan (ya da kısmen okunan) dosyanın saklanan kopyasının adı.
+enum DocumentLoadProblem: Equatable {
+    /// Dosya da önceki kopyası da okunamadı: fabrika kurallarıyla açıldı.
+    case unreadable(keptAs: String?)
+    /// Dosya okunamadı, önceki kopya yüklendi.
+    case usedPreviousCopy(keptAs: String?)
+    /// Belge okundu ama bazı kuralları çözülemedi ve atlandı.
+    case skippedRules(Int, keptAs: String?)
 }
 
 /// İçe aktarılmayı bekleyen kurallar (birleştirme yolu sorulurken).

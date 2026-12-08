@@ -27,7 +27,15 @@ extension AppModel {
     func receiveExportedFlows(_ flows: [ExportedFlow], from sender: String, now: Date = Date()) {
         FlowAggregate.merge(flows, into: &flowAggregates, now: now)
         flowExporters[sender] = now
+        // Gönderici tablosu sınırlıdır: en uzun süredir görülmeyenler düşer.
+        if flowExporters.count > Self.flowExporterLimit {
+            for (key, _) in flowExporters.sorted(by: { $0.value < $1.value }).prefix(flowExporters.count - Self.flowExporterLimit) {
+                flowExporters.removeValue(forKey: key)
+            }
+        }
     }
+
+    static let flowExporterLimit = 256
 
     func clearExportedFlows() {
         flowAggregates.removeAll()

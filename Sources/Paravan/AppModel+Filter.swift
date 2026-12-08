@@ -111,7 +111,9 @@ extension AppModel {
     var filterConfiguration: FilterConfiguration {
         FilterConfiguration(
             rules: rules, operationMode: settings.operationMode, activeProfileID: activeProfileID,
-            extraLocalRanges: settings.extraLocalRanges.split(whereSeparator: { $0 == "\n" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) },
+            // Uygulamanın kullandığı ayrıştırıcıyla okunur ve CIDR olarak yeniden yazılır: uzantı yalnızca CIDR okur;
+            // ";" ile ayrılmış ya da tek adres olarak yazılmış girdiler iki tarafta aynı anlama gelsin.
+            extraLocalRanges: settings.parsedExtraLocalRanges.map { IPAddress.canonicalText($0.network) + "/" + String($0.prefix) },
             alertTimeout: settings.alertAutoConfirm ? TimeInterval(settings.alertAutoConfirmSeconds) : 0,
             alertTimeoutAction: settings.alertAutoConfirmAction, denyUnsignedProcesses: settings.securityDenyUnsigned,
             reportsTraffic: true, includesLocalTraffic: settings.monitorIncludeLocal, verifyServerNames: settings.securityVerifyServerNames
@@ -123,6 +125,9 @@ extension AppModel {
     }
 
     func pushConfiguration() {
+        // Kural dosyası okunamadıysa bellekteki fabrika kümesi kullanıcının kurallarının yerine uzantıya gönderilmez:
+        // uzantı, kullanıcı karar verene dek sakladığı son yapılandırmayla sürer.
+        guard !holdsUnreadableDocument else { return }
         xpc?.apply(filterConfiguration)
     }
 
@@ -197,14 +202,9 @@ extension AppModel {
             }
         }
         if touchedRules {
-            // Kullanım sayaçları uzantıya geri gönderilmez (o zaten biliyor); yalnızca belgeye yazılır.
-            saveTask?.cancel()
-            let document = document
-            saveTask = Task { [saveQueue] in
-                try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled else { return }
-                try? await saveQueue.save(document)
-            }
+            // Kullanım sayaçları uzantıya geri gönderilmez (o zaten biliyor); yalnızca belgeye yazılır. Bekleyen bir
+            // kullanıcı değişikliği kaydı varsa ertelenmez; sayaç kaydı da art arda olaylarla süresiz ileri atılmaz.
+            scheduleSave(after: Self.counterSaveDelay)
         }
     }
 

@@ -226,6 +226,7 @@
 "intervalNever" = "Manual";
 "toastBlocklistExists" = "Această listă de blocare este deja adăugată.";
 "errorBlocklistHTTPS" = "Listele de blocare trebuie încărcate prin HTTPS.";
+"errorBlocklistTruncated" = "Au fost încărcate doar primele %1$ld intrări din această listă; restul au fost omise.";
 
 "exportDefaultName" = "Reguli Paravan";
 "backupDefaultName" = "Copie de rezervă Paravan";
@@ -465,6 +466,18 @@
 "settingsEditingSection" = "Editare";
 "securityUnlockedTitle" = "Editarea este deblocată";
 "securityLockedTitle" = "Editarea este blocată";
+"rulesUnreadableTitle" = "Fișierul de reguli nu a putut fi citit";
+"rulesUnreadableMessage" = "Paravan nu a putut citi fișierul dumneavoastră de reguli și a pornit doar cu regulile din fabrică. Nimic nu a fost suprascris: o copie a fișierului care nu a putut fi citit a fost păstrată ca „%@” în dosarul de date al Paravan.";
+"rulesUnreadableBackups" = "Puteți restaura una dintre copiile de rezervă automate (%1$ld disponibile, cea mai recentă din %2$@) sau puteți continua cu regulile din fabrică.";
+"rulesUnreadableNoBackups" = "Nu există nicio copie de rezervă automată de restaurat, așa că Paravan continuă cu regulile din fabrică.";
+"rulesUnreadableContinue" = "Continuă cu regulile din fabrică";
+"rulesPreviousCopyMessage" = "Paravan nu a putut citi fișierul dumneavoastră de reguli și a încărcat în locul lui copia anterioară. Cele mai recente modificări pot lipsi. O copie a fișierului care nu a putut fi citit a fost păstrată ca „%@” în dosarul de date al Paravan.";
+"rulesSkippedTitle" = "Unele reguli nu au putut fi citite";
+"rulesSkippedMessage" = "%1$ld reguli din fișierul de reguli nu au putut fi citite de această versiune de Paravan și au fost lăsate deoparte. O copie a fișierului original a fost păstrată ca „%2$@” în dosarul de date al Paravan.";
+"importSkippedUnreadable" = "%ld reguli din fișier nu au putut fi citite și vor fi lăsate deoparte.";
+"editorFolderTooBroadTitle" = "Acest dosar este prea cuprinzător pentru o regulă";
+"editorFolderTooBroadMessage" = "O regulă de dosar se aplică fiecărui program din dosar, indiferent de semnătura de cod. „%@” cuprinde prea mult din sistem sau din contul dumneavoastră. Alegeți un dosar mai specific.";
+"ownerNarrowedToast" = "Regulă limitată la contul dumneavoastră: o regulă pentru toți necesită un administrator";
 "securityLockNote" = "Blocați editarea pentru a împiedica modificarea regulilor, listelor de blocare, profilurilor și configurărilor fără Touch ID sau parola de administrator. Cât timp este blocată, alertele de conexiune creează doar reguli temporare (până la închiderea programului).";
 "securityLock" = "Blochează";
 "securityUnlock" = "Deblochează…";
@@ -1133,6 +1146,10 @@
 "chipNetworkExtension" = "Extensie de rețea";
 "chipAppExtension" = "Extensie de aplicație";
 "appleServicePush" = "Serviciul Apple Push Notification: păstrează o conexiune deschisă cu Apple pentru ca aplicațiile, iMessage, FaceTime și Găsire să primească notificări. Dacă este refuzat, notificările și apelurile primite nu mai sosesc.";
+"alertOutgoingDestination" = "vrea să se conecteze la %@";
+"alertIncomingSource" = "vrea să accepte o conexiune de intrare de la %@";
+"alertLockedLifetimeNote" = "Editarea este blocată: o regulă creată aici poate fi doar temporară.";
+"validationUserRequired" = "Introduceți numele utilizatorului pentru care se aplică regula sau alegeți alt proprietar.";
 "appleServiceTrust" = "Verifică certificatele: dacă certificatul unui site sau al unei aplicații este valid sau revocat (OCSP, CRL). Dacă este refuzat, certificatele revocate pot trece neobservate, iar unele conexiuni devin mai lente.";
 "appleServiceURLSession" = "Descarcă și încarcă în fundal în numele aplicațiilor (actualizări, atașamente, sincronizare). Decizia aparține aplicației care a pornit transferul; refuzarea opreşte transferurile în fundal ale tuturor aplicațiilor.";
 "appleServiceCloudKit" = "Sincronizează datele aplicațiilor cu iCloud prin CloudKit (Note, Mementouri, Safari, multe aplicații terțe). Dacă este refuzat, datele iCloud ale acestor aplicații nu se mai sincronizează.";
@@ -1418,8 +1435,8 @@
 "networksLocation" = "Locație";
 "remotePattern" = "modelul %@";
 "remoteKindPattern" = "Model cu *";
-"editorPatternNote" = "Folosiți * pentru orice șir de caractere, de exemplu api-*.example.com sau 85.140.*.*. Modelul este comparat cu numele serverului sau, când numele nu este cunoscut, cu adresa. Separați mai multe modele prin virgule.";
-"validationPatternInvalid" = "Introduceți un model care conține cel puțin un *, de exemplu api-*.example.com.";
+"editorPatternNote" = "Folosiți * pentru orice șir de caractere, de exemplu api-*.example.com sau 85.140.*.*. Un model format doar din cifre, puncte și * (sau care conține două puncte) este un model de adresă și este comparat cu adresa; orice alt model este comparat cu numele serverului. Separați mai multe modele prin virgule.";
+"validationPatternInvalid" = "Introduceți un model cu cel puțin un * și cel puțin o parte completă fără *, de exemplu api-*.example.com sau 85.140.*.*.";
 "identityLevelFolder" = "Dosar (fără verificarea identității)";
 "editorChooseFolder" = "Alege dosarul…";
 "editorFolderNote" = "Regulă de dosar: se aplică fiecărui program din acest dosar și din subdosarele lui, indiferent de semnătura de cod. Orice poate scrie în dosar poate folosi regula.";

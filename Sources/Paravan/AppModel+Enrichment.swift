@@ -46,7 +46,7 @@ extension AppModel {
 
     /// Aylık DB-IP ASN Lite dosyasını indirir, ikili veritabanına çevirir ve yükler.
     func downloadASNDatabase(session: URLSession = .shared) async {
-        guard !asnUpdating else { return }
+        guard !asnUpdating, !uninstallDeletedData else { return }
         asnUpdating = true
         asnUpdateError = nil
         defer { asnUpdating = false }
@@ -55,12 +55,11 @@ extension AppModel {
             var lastError: any Error = URLError(.fileDoesNotExist)
             for monthsBack in 0..<3 {
                 do {
-                    let (temp, response) = try await session.download(for: URLRequest(url: ASNDatabase.sourceURL(for: Date(), monthsBack: monthsBack), timeoutInterval: 600))
-                    guard ((response as? HTTPURLResponse)?.statusCode).map({ (200..<300).contains($0) }) == true else {
-                        try? FileManager.default.removeItem(at: temp)
-                        throw URLError(.badServerResponse)
-                    }
-                    downloaded = temp
+                    // Sınır, yayımcının bildirdiği yaklaşık boyutun birkaç katıdır; aşan indirme yarıda kesilir.
+                    downloaded = try await CappedDownload.file(
+                        for: URLRequest(url: ASNDatabase.sourceURL(for: Date(), monthsBack: monthsBack), timeoutInterval: 600), session: session,
+                        limit: CappedDownload.limit(forApproximateMegabytes: ASNDatabase.approximateDownloadMegabytes), deadline: 1800
+                    )
                     break
                 } catch {
                     lastError = error
@@ -159,6 +158,8 @@ extension AppModel {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.homeDirectoryForCurrentUser
         let file = downloads.appendingPathComponent("Paravan-" + formatter.string(from: Date()) + ".pcap")
         guard let command = PacketCapture.command(filter: filter, seconds: seconds, owner: getuid()) else { return }
+        // Yarıda kalmış önceki yakalamaların klasörleri (kullanıcıya devredilmiş olanlar) temizlenir.
+        for folder in PacketCapture.leftoverFolders() { try? FileManager.default.removeItem(at: folder) }
         captureRunning = true
         showToast(t(.captureStarted, seconds), systemImage: "record.circle")
         Task {

@@ -448,7 +448,9 @@ final class AppSettings {
         static let trafficUnit = "trafficUnit"
         static let extraLocalRanges = "extraLocalRanges"
         static let lastSelectedSection = "lastSelectedSection"
+        static let operationModeBeforeProfile = "operationModeBeforeProfile"
         static let all = [
+            operationModeBeforeProfile,
             language, appearance, checkUpdatesAtLaunch, updateConsentAsked, launchAtLogin, launchBehavior, customShortcuts,
             filterEnabled, operationMode, showMenuBarIcon, statusIconStyle, statusRateStyle, statusFlashBlocked,
             statusShowSilentMode, statusInactivityWarning, alertDetailLevel, alertLifetime, alertRemoteScope, alertPortScope,
@@ -492,6 +494,15 @@ final class AppSettings {
     // MARK: Genel
     var filterEnabled: Bool { didSet { defaults.set(filterEnabled, forKey: Key.filterEnabled) } }
     var operationMode: OperationMode { didSet { defaults.set(operationMode.rawValue, forKey: Key.operationMode) } }
+    /// Kendi çalışma kipi olan bir profil etkinleşmeden önceki kip; profil bırakılınca geri dönülür (nil: saklanan yok).
+    var operationModeBeforeProfile: OperationMode? {
+        didSet { defaults.set(operationModeBeforeProfile?.rawValue, forKey: Key.operationModeBeforeProfile) }
+    }
+    /// Testler için: zorunlu tutulan anahtarları taklit eder (nil: `UserDefaults.objectIsForced`).
+    @ObservationIgnored var forcedOverride: ((String) -> Bool)?
+
+    /// Anahtar bir yapılandırma profiliyle (yönetilen tercihler) zorunlu tutuluyor mu?
+    func isForced(_ key: String) -> Bool { forcedOverride?(key) ?? defaults.objectIsForced(forKey: key) }
 
     // MARK: Durum menüsü
     var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
@@ -673,6 +684,7 @@ final class AppSettings {
         }
         filterEnabled = defaults.object(forKey: Key.filterEnabled) as? Bool ?? true
         operationMode = OperationMode(rawValue: defaults.string(forKey: Key.operationMode) ?? "") ?? .alert
+        operationModeBeforeProfile = defaults.string(forKey: Key.operationModeBeforeProfile).flatMap(OperationMode.init(rawValue:))
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         statusIconStyle = StatusIconStyle(rawValue: defaults.string(forKey: Key.statusIconStyle) ?? "") ?? .coloredBars
         statusRateStyle = StatusRateStyle(rawValue: defaults.string(forKey: Key.statusRateStyle) ?? "") ?? .off
@@ -781,6 +793,9 @@ final class AppSettings {
         lastSelectedSection = defaults.string(forKey: Key.lastSelectedSection) ?? ""
     }
 
+    /// Ayarları ilk kurulumdaki değerlerine döndürür. Yapılandırma profiliyle zorunlu tutulan ayarlara ve düzenleme
+    /// kilidine dokunulmaz: sıfırlama, kuruluşun dayattığı kipi bellekte gevşetip süzgece göndermemeli ve kilidi
+    /// açmamalıdır.
     func resetAll() {
         language = .tr
         appearance = .system
@@ -789,8 +804,9 @@ final class AppSettings {
         launchAtLogin = false
         launchBehavior = .window
         customShortcuts = [:]
-        filterEnabled = true
-        operationMode = .alert
+        if !isForced(Key.filterEnabled) { filterEnabled = true }
+        if !isForced(Key.operationMode) { operationMode = .alert }
+        operationModeBeforeProfile = nil
         showMenuBarIcon = true
         statusIconStyle = .coloredBars
         statusRateStyle = .off
@@ -848,9 +864,9 @@ final class AppSettings {
         monitorTreeView = false
         ccDeniedCollapsed = false
         alertCorner = .topRight
-        lockAllowsProfileSwitching = false
-        lockCoversSettings = true
-        lockCoversCommandLine = true
+        if !isForced(Key.lockAllowsProfileSwitching) { lockAllowsProfileSwitching = false }
+        if !isForced(Key.lockCoversSettings) { lockCoversSettings = true }
+        if !isForced(Key.lockCoversCommandLine) { lockCoversCommandLine = true }
         monitorTreeShape = .domain
         monitorAutoSort = true
         monitorRowMeter = .sentReceived
@@ -865,9 +881,9 @@ final class AppSettings {
         monitorShowHidden = false
         monitorPersistHistory = true
         monitorHistoryDays = 7
-        securityLockEditing = false
-        securityDenyUnsigned = true
-        securityVerifyServerNames = true
+        // Düzenleme kilidi sıfırlamayla açılmaz: `securityLockEditing` olduğu gibi kalır.
+        if !isForced(Key.securityDenyUnsigned) { securityDenyUnsigned = true }
+        if !isForced(Key.securityVerifyServerNames) { securityVerifyServerNames = true }
         securityAskNetworkTools = false
         signatureChangeResponse = .ask
         setupCompleted = false
@@ -886,10 +902,25 @@ final class AppSettings {
         trafficUnit = .bytes
         extraLocalRanges = ""
         lastSelectedSection = ""
+        // Zorunlu değerler yeniden okunur: bellekteki durum ve süzgece gönderilen yapılandırma dayatılanla aynı kalır.
+        reloadForcedValues()
         // Özellik gözlemcileri değerleri yeniden yazdı; ilk kurulumdaki gibi hiçbir tercih kalmasın.
         // "AppleLanguages" en sonda silinir: dil atanırken yeniden yazılıyordu.
-        Key.all.forEach(defaults.removeObject(forKey:))
+        Key.all.filter { $0 != Key.securityLockEditing }.forEach(defaults.removeObject(forKey:))
         defaults.removeObject(forKey: "AppleLanguages")
+    }
+
+    /// Zorunlu tutulan ayarların değerlerini tercihlerden yeniden okur (zorunlu değer kullanıcı değerinin önündedir).
+    /// Sıfırlamada, tercihler silinmeden önce çağrılır; gözlemcilerin yazdığı kullanıcı düzeyi kopya ardından silinir.
+    func reloadForcedValues() {
+        if isForced(Key.filterEnabled), let value = defaults.object(forKey: Key.filterEnabled) as? Bool { filterEnabled = value }
+        if isForced(Key.operationMode), let value = defaults.string(forKey: Key.operationMode).flatMap(OperationMode.init(rawValue:)) { operationMode = value }
+        if isForced(Key.securityLockEditing), let value = defaults.object(forKey: Key.securityLockEditing) as? Bool { securityLockEditing = value }
+        if isForced(Key.securityDenyUnsigned), let value = defaults.object(forKey: Key.securityDenyUnsigned) as? Bool { securityDenyUnsigned = value }
+        if isForced(Key.securityVerifyServerNames), let value = defaults.object(forKey: Key.securityVerifyServerNames) as? Bool { securityVerifyServerNames = value }
+        if isForced(Key.lockCoversSettings), let value = defaults.object(forKey: Key.lockCoversSettings) as? Bool { lockCoversSettings = value }
+        if isForced(Key.lockCoversCommandLine), let value = defaults.object(forKey: Key.lockCoversCommandLine) as? Bool { lockCoversCommandLine = value }
+        if isForced(Key.lockAllowsProfileSwitching), let value = defaults.object(forKey: Key.lockAllowsProfileSwitching) as? Bool { lockAllowsProfileSwitching = value }
     }
 
     // MARK: - Kısayollar
@@ -920,9 +951,10 @@ final class AppSettings {
     /// Ayarlardaki ek yerel aralıklar, ayrıştırılmış.
     var parsedExtraLocalRanges: [IPAddress.Range] { IPAddress.parseRangeList(extraLocalRanges) }
 
-    /// Ayarlara göre kurulmuş kural motoru (gölge süzme, çözümleme ve kural listeleri için).
+    /// Ayarlara göre kurulmuş kural motoru (gölge süzme, çözümleme ve kural listeleri için). Yalnızca gösterim içindir:
+    /// bitmiş sürecin son bilinen ataları korunur ki gözlemlenmiş eski bağlantıların satır durumu değişmesin.
     var ruleEngine: RuleEngine {
-        RuleEngine(extraLocalRanges: parsedExtraLocalRanges, asksForNetworkTools: securityAskNetworkTools, ancestors: ProcessAncestry.shared.resolver)
+        RuleEngine(extraLocalRanges: parsedExtraLocalRanges, asksForNetworkTools: securityAskNetworkTools, ancestors: ProcessAncestry.observation.resolver)
     }
 
     /// Tüm pencerelere (Ayarlar ve Hakkında dahil) seçilen görünümü uygular.

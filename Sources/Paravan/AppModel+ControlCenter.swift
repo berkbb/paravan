@@ -123,7 +123,9 @@ extension AppModel {
         let ids = Set(matchingRules(for: record).map(\.id))
         selectedSection = .allRules
         searchText = ""
-        selectedRuleIDs = ids
+        // Yalnızca açılan bölümde görünen kurallar seçilir: görünmeyen (ör. engel listesi girdisi) seçili kalırsa sonraki
+        // "kapat" ya da "kararı değiştir" ona da uygulanırdı.
+        selectedRuleIDs = ids.intersection(visibleRules.map(\.id))
         presentMainWindow()
     }
 

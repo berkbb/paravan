@@ -15,11 +15,7 @@ extension AppModel {
         let sockets = SamplingParsers.parseLsof(output.stdout)
         var cache = identityCache
         listeningSockets = ListeningSocket.collect(sockets) { pid, command in
-            if let cached = cache[pid] { return cached }
-            let path = CodeSignature.executablePath(pid: pid) ?? command
-            let identity = CodeSignature.identity(from: CodeSignature.info(pid: pid), fallbackPath: path, fallbackName: command)
-            cache[pid] = identity
-            return identity
+            cache.value(for: pid) { Self.observedIdentity(pid: pid, command: command) }
         }
         identityCache = cache
         listeningUpdatedAt = Date()

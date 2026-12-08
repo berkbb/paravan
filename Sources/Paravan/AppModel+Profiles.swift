@@ -28,6 +28,7 @@ extension AppModel {
     /// Profil silinir; kuralları silinmez, profilsiz kalır ve kapatılıp onaysız işaretlenir (yanlışlıkla geniş uygulanmasın).
     func removeProfile(_ id: UUID) {
         guard requireEditing() else { return }
+        let leavingMode = activeProfileID == id ? activeProfile?.operationMode : nil
         profiles.removeAll { $0.id == id }
         if profileSwitching.unknownNetworkProfileID == id {
             profileSwitching.unknownNetworkPolicy = .ask
@@ -38,7 +39,10 @@ extension AppModel {
             rules[index].isEnabled = false
             rules[index].isApproved = false
         }
-        if activeProfileID == id { activeProfileID = nil }
+        if activeProfileID == id {
+            activeProfileID = nil
+            syncOperationModeWithProfile(leaving: leavingMode)
+        }
         profileSwitching.assignments = profileSwitching.assignments.map { assignment in
             var assignment = assignment
             if assignment.profileID == id { assignment.profileID = nil }
@@ -53,14 +57,31 @@ extension AppModel {
         // Elle geçiş kilitliyken yapılamaz (ayar izin vermedikçe); ağa göre kendiliğinden geçiş sürer.
         if !automatic, !(settings.lockAllowsProfileSwitching && !canEdit), !requireEditing() { return }
         guard activeProfileID != id else { return }
+        let leavingMode = activeProfile?.operationMode
         activeProfileID = id
-        // Profilin kendi çalışma kipi varsa ona geçilir.
-        if let mode = activeProfile?.operationMode, mode != settings.operationMode { setOperationMode(mode) }
+        syncOperationModeWithProfile(leaving: leavingMode)
         documentChanged()
         let name = activeProfile?.name ?? "-"
         log.info(.filter, "Profile activated\(automatic ? " automatically" : "")", detail: name)
         if automatic, settings.notifyProfileSwitch, let profile = activeProfile {
             notify(title: t(.notifyProfileTitle), body: t(.notifyProfileBody, profile.name))
+        }
+    }
+
+    /// Etkin profilin çalışma kipini uygular. Profilin kendi kipi varsa ona geçilir ve o andaki kip saklanır; kipi olan
+    /// profil bırakılınca saklanan kipe dönülür (profilin kipi, ağdan ayrıldıktan sonra da yürürlükte kalmasın).
+    /// `leaving`: az önce bırakılan profilin (ya da profilin eski) kipi. Kullanıcı bu arada kipi elle değiştirdiyse
+    /// onun seçimi korunur.
+    func syncOperationModeWithProfile(leaving: OperationMode?) {
+        if let mode = activeProfile?.operationMode {
+            // Kipi olan bir profilden ötekine geçerken ilk saklanan (profil öncesi) kip korunur.
+            if settings.operationModeBeforeProfile == nil { settings.operationModeBeforeProfile = settings.operationMode }
+            if mode != settings.operationMode { setOperationMode(mode) }
+            // Kip zorunlu tutuluyorsa değişmemiştir; dönülecek bir şey de yoktur.
+            if settings.operationMode != mode { settings.operationModeBeforeProfile = nil }
+        } else if let previous = settings.operationModeBeforeProfile {
+            settings.operationModeBeforeProfile = nil
+            if let leaving, settings.operationMode == leaving, previous != leaving { setOperationMode(previous) }
         }
     }
 
@@ -77,7 +98,11 @@ extension AppModel {
     func networkChanged(id: String?, name: String?) {
         currentNetworkID = id
         currentNetworkName = name
-        guard let id, let name else { return }
+        guard let id, let name else {
+            // Yönlendiricisi (MAC adresi) ve erişim noktası okunamayan ağ doğrulanamaz: profil kendiliğinden değişmez.
+            if name != nil { log.info(.app, "Network could not be identified; the profile is left unchanged", detail: name) }
+            return
+        }
         log.info(.app, "Network changed", detail: name)
         if let index = profileSwitching.assignments.firstIndex(where: { $0.id == id }) {
             profileSwitching.assignments[index].lastSeen = Date()
@@ -96,8 +121,12 @@ extension AppModel {
     /// Bilinmeyen ağ için kullanıcının kararı: profil (ya da nil: profilsiz) atanır ve uygulanır.
     func assignNetwork(_ id: String, name: String, to profileID: UUID?, keepCurrent: Bool = false) {
         guard requireEditing() else { return }
-        let previous = profileSwitching.assignments.first { $0.id == id }
-        profileSwitching.assignments.removeAll { $0.id == id }
+        // Eski sürümün yalnızca SSID'ye dayanan ataması artık hiçbir ağla eşleşmez; kullanıcı aynı adlı ağı yeniden
+        // atayınca eski kayıt (konumu yenisine aktarılarak) kaldırılır. Kendiliğinden taşınmaz: aynı adı taşıyan sahte
+        // bir ağ, eski atamanın profilini devralabilirdi.
+        let legacyID = NetworkIdentity.legacyID(replacedBy: id)
+        let previous = profileSwitching.assignments.first { $0.id == id } ?? profileSwitching.assignments.first { $0.id == legacyID }
+        profileSwitching.assignments.removeAll { $0.id == id || $0.id == legacyID }
         var assignment = NetworkAssignment(id: id, displayName: name, profileID: keepCurrent ? nil : profileID, keepsCurrentProfile: keepCurrent, latitude: previous?.latitude, longitude: previous?.longitude)
         stampLocation(&assignment)
         profileSwitching.assignments.append(assignment)
@@ -156,8 +185,9 @@ extension AppModel {
     /// Profilin çalışma kipi (nil: profil kipi değiştirmez).
     func setProfileOperationMode(_ mode: OperationMode?, for id: UUID) {
         guard requireEditing(), let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        let leavingMode = profiles[index].operationMode
         profiles[index].operationMode = mode
-        if activeProfileID == id, let mode { setOperationMode(mode) }
+        if activeProfileID == id { syncOperationModeWithProfile(leaving: leavingMode) }
         documentChanged()
     }
 
@@ -180,8 +210,9 @@ extension AppModel {
         profile.name = profile.name.trimmingCharacters(in: .whitespaces)
         guard !profile.name.isEmpty else { return }
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            let leavingMode = profiles[index].operationMode
             profiles[index] = profile
-            if activeProfileID == profile.id, let mode = profile.operationMode { setOperationMode(mode) }
+            if activeProfileID == profile.id { syncOperationModeWithProfile(leaving: leavingMode) }
         } else {
             profiles.append(profile)
             selectedSection = .profile(profile.id)

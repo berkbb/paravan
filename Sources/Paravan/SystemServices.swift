@@ -144,13 +144,28 @@ enum Notifications {
 
 // MARK: - Ağ gözlemcisi
 
-/// Bağlı ağın kimliği: Wi-Fi SSID'si (konum izni varsa), yoksa yönlendiricinin adresi ve arayüz adı.
+/// Bağlı ağın kimliği (`NetworkIdentity`): yönlendiricinin MAC adresine, o okunamıyorsa Wi-Fi erişim noktasının
+/// BSSID'sine bağlıdır; SSID (konum izni varsa) görünen addır. İkisi de bilinmiyorsa ağ kimliksiz bildirilir.
 /// Yol güncellemeleri arka plan kuyruğunda gelir; bildirim ana iş parçacığına aktarılır.
 nonisolated final class NetworkObserver: @unchecked Sendable {
+    /// Yol güncellemesinden okunan, kimliğin girdileri.
+    struct Facts: Sendable {
+        var interfaceName: String
+        var isWiFi: Bool
+        var typeName: String
+        var ssid: String?
+        var bssid: String?
+        var router: String?
+    }
+
+    /// Ağ geçidinin MAC adresi ağa katıldıktan hemen sonra ARP tablosunda olmayabilir: bu aralıklarla yeniden bakılır.
+    static let retryDelays: [Duration] = [.zero, .milliseconds(500), .seconds(1), .seconds(2), .seconds(4)]
+
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "com.babadogantech.paravan.network")
     private let lock = NSLock()
-    private var lastID: String?
+    private var lastKey: String?
+    private var generation = 0
     private var handler: (@Sendable (String?, String?) -> Void)?
 
     /// Ana iş parçacığında çağrılır.
@@ -166,25 +181,50 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
     func start() {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
-            let (id, name) = Self.identify(path)
-            let handler: (@Sendable (String?, String?) -> Void)? = lock.withLock {
-                guard id != lastID else { return nil }
-                lastID = id
-                return self.handler
+            let facts = Self.facts(path)
+            let generation = lock.withLock { () -> Int in
+                self.generation += 1
+                return self.generation
             }
-            handler?(id, name)
+            Task { await self.resolve(facts, generation: generation) }
         }
         monitor.start(queue: queue)
     }
 
     func stop() { monitor.cancel() }
 
-    static func identify(_ path: NWPath) -> (String?, String?) {
-        guard path.status == .satisfied, let interface = path.availableInterfaces.first else { return (nil, nil) }
-        if interface.type == .wifi, let wifi = CWWiFiClient.shared().interface(withName: interface.name), let ssid = wifi.ssid(), !ssid.isEmpty {
-            return ("wifi:" + ssid, ssid)
+    /// Kimliği çözer ve bildirir. Bu sırada yol yeniden değiştiyse (daha yeni bir kuşak) sonuç atılır.
+    private func resolve(_ facts: Facts?, generation: Int) async {
+        guard let facts else {
+            report(id: nil, name: nil, generation: generation)
+            return
         }
-        let router = gatewayAddress() ?? "-"
+        var routerMAC: String?
+        if let router = facts.router {
+            for delay in Self.retryDelays {
+                if delay != .zero { try? await Task.sleep(for: delay) }
+                guard lock.withLock({ self.generation == generation }) else { return }
+                routerMAC = await Self.gatewayMAC(router: router, interface: facts.interfaceName)
+                if routerMAC != nil { break }
+            }
+        }
+        let result = NetworkIdentity.identify(isWiFi: facts.isWiFi, typeName: facts.typeName, ssid: facts.ssid, bssid: facts.bssid, router: facts.router, routerMAC: routerMAC)
+        report(id: result.id, name: result.name, generation: generation)
+    }
+
+    private func report(id: String?, name: String?, generation: Int) {
+        let handler: (@Sendable (String?, String?) -> Void)? = lock.withLock {
+            guard self.generation == generation else { return nil }
+            let key: String? = id == nil && name == nil ? nil : (id ?? "") + "\u{0}" + (name ?? "")
+            guard key != lastKey else { return nil }
+            lastKey = key
+            return self.handler
+        }
+        handler?(id, name)
+    }
+
+    static func facts(_ path: NWPath) -> Facts? {
+        guard path.status == .satisfied, let interface = path.availableInterfaces.first else { return nil }
         let typeName: String
         switch interface.type {
         case .wifi: typeName = "Wi-Fi"
@@ -194,7 +234,12 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
         case .other: typeName = interface.name
         @unknown default: typeName = interface.name
         }
-        return ("\(interface.type == .wifi ? "wifi" : "iface"):\(interface.name):\(router)", "\(typeName) (\(router))")
+        var facts = Facts(interfaceName: interface.name, isWiFi: interface.type == .wifi, typeName: typeName, router: gatewayAddress())
+        if facts.isWiFi, let wifi = CWWiFiClient.shared().interface(withName: interface.name) {
+            facts.ssid = wifi.ssid()
+            facts.bssid = wifi.bssid()
+        }
+        return facts
     }
 
     /// IPv4 varsayılan ağ geçidi (`State:/Network/Global/IPv4` → Router).
@@ -202,6 +247,12 @@ nonisolated final class NetworkObserver: @unchecked Sendable {
         guard let store = SCDynamicStoreCreate(nil, "Paravan" as CFString, nil, nil),
               let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else { return nil }
         return global["Router"] as? String
+    }
+
+    /// Ağ geçidinin MAC adresi: ARP tablosu sabit argümanlı `arp -an` ile okunur (adres komuta verilmez).
+    nonisolated static func gatewayMAC(router: String, interface: String) async -> String? {
+        guard let result = try? await CommandRunner(path: "/usr/sbin/arp").run(["-an"], timeout: 10, quiet: true) else { return nil }
+        return NetworkIdentity.gatewayMAC(arpOutput: result.stdout, router: router, interface: interface)
     }
 }
 

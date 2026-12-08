@@ -107,7 +107,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case dnsTest, dnsTestNote, dnsTestResult, dnsTestSection, dnsTransport, dnsUnencryptedNote
     case editorChooseApplication, editorChooseProcess, editorPortPrompt, editorProcessSection, editorRemoteValue
     case editorRuleSection, editorScopeSection
-    case errorBlocklistHTTPS, errorDNS, errorExportFailed, errorExtension, errorImportFailed, errorTitle
+    case errorBlocklistHTTPS, errorBlocklistTruncated, errorDNS, errorExportFailed, errorExtension, errorImportFailed, errorTitle
     case exportDefaultName
     case extensionInstall, extensionInstallSteps, extensionInstallTitle, extensionOpenSettings, extensionRecheck
     case extensionRetry, extensionUninstall
@@ -178,6 +178,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case secondsFormat
     case securityDenyUnsigned, securityDenyUnsignedNote, securityLock, securityLockNote, securityLockedMessage
     case securityLockedTitle, securityUnlock, securityUnlockReason, securityUnlockUntilQuit, securityUnlockedTitle
+    case rulesUnreadableTitle, rulesUnreadableMessage, rulesUnreadableBackups, rulesUnreadableNoBackups, rulesUnreadableContinue, rulesPreviousCopyMessage, rulesSkippedTitle, rulesSkippedMessage, importSkippedUnreadable, editorFolderTooBroadTitle, editorFolderTooBroadMessage, ownerNarrowedToast
     case securityVerifyNames, securityVerifyNamesNote
     case settingsAPSEnable, settingsAPSNote, settingsAPSUnknown, settingsActiveProfile, settingsAdvanced, settingsAlert
     case settingsAlertDetail, settingsAlertDetailNote, settingsAppearance, settingsAutoConfirm, settingsAutoConfirmAction
@@ -268,6 +269,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case mapClusterTitle
     case simulatedInputTitle, simulatedInputBody, securitySimulatedInput, securitySimulatedInputNote
     case appleServicePush, appleServiceTrust, appleServiceURLSession, appleServiceCloudKit, appleServiceCloudDrive, appleServiceDNS, appleServiceSoftwareUpdate, appleServiceAppleAccount, appleServiceIDS, appleServiceLocation, appleServiceTime, appleServiceMobileAsset, appleServiceSuggestions, appleServiceSiri, appleServiceRapport, appleServiceSharing, appleServiceURLStorage, appleServiceAccounts, appleServiceStoreDownload, appleServiceAppStoreAgent, appleServiceCalendar, appleServiceContacts, appleServiceMessages, appleServiceFaceTime, appleServiceGatekeeper, appleServiceWebKit, appleServiceMaps, appleServiceSuggestD, appleServiceTrial, appleServiceAdPrivacy, iapBuiltinSource
+    case alertOutgoingDestination, alertIncomingSource, alertLockedLifetimeNote, validationUserRequired
     case monitorShowNetworkExtensions, chipSimulator, chipNetworkExtension, chipAppExtension
     case setupLicenseTitle, setupLicenseBody
     case mapUnknownLocation

@@ -267,10 +267,19 @@ extension AppModel {
         var rule = rule
         if !isNewRule { rule.modifiedAt = PreciseDate.rounded(Date()) }
         // Süre yeni kuralda ya da süre değiştirildiğinde şimdiden sayılır (eski bir kural "1 saat" yapılınca hemen dolmasın).
-        let previousLifetime = rules.first { $0.id == rule.id }?.lifetime
+        let previous = rules.first { $0.id == rule.id }
         // Özel sürenin bitiş anını düzenleyici yazar (`Rule.setCustomLifetime`); burada yeniden hesaplanmaz.
         if rule.lifetime != .custom {
-            rule.expiresAt = rule.lifetime.expiry(from: isNewRule || previousLifetime != rule.lifetime ? Date() : rule.createdAt)
+            if !isNewRule, let previous, previous.lifetime == rule.lifetime {
+                // Süre değişmedi: bitiş anı olduğu gibi kalır (oluşturma anından yeniden hesaplanmaz; süre sonradan
+                // değiştirilmiş bir kural başka bir alanı düzenlenince hemen dolmasın).
+                rule.expiresAt = previous.expiresAt ?? rule.lifetime.expiry(from: rule.createdAt)
+            } else {
+                let now = Date()
+                rule.expiresAt = rule.lifetime.expiry(from: now)
+                // Oturum süresi bu andan sayılır: Mac açılmadan önce oluşturulmuş kural bir sonraki açılışta silinmesin.
+                if !isNewRule, rule.lifetime.isSession { rule.createdAt = PreciseDate.rounded(now) }
+            }
         }
         if let duplicate = rules.first(where: { $0.id != rule.id && $0.signature == rule.signature }) {
             alert = AlertItem(
@@ -297,6 +306,8 @@ extension AppModel {
         }
         selectedRuleIDs = [rule.id]
         editingRule = nil
+        // Düzenleyici, herkesi etkileyen kural için yönetici kimliğini kendisi ister.
+        globalChangeAuthorized = true
         documentChanged()
     }
 
@@ -306,11 +317,13 @@ extension AppModel {
 
     func setEnabled(_ enabled: Bool, for ids: Set<UUID>) {
         guard requireEditing() else { return }
-        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isEnabled = enabled }
-        // Engel listesi girdileri: bütün listelerde aynı duruma gelir ve güncellemeden sonra da öyle kalır.
-        let entryKeys = Set(rules.filter { ids.contains($0.id) && $0.origin == .blocklist }.compactMap(Blocklist.entryKey(of:)))
-        setBlocklistEntries(entryKeys, enabled: enabled)
-        documentChanged()
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) { rules[index].isEnabled = enabled }
+            // Engel listesi girdileri: bütün listelerde aynı duruma gelir ve güncellemeden sonra da öyle kalır.
+            let entryKeys = Set(rules.filter { ids.contains($0.id) && $0.origin == .blocklist }.compactMap(Blocklist.entryKey(of:)))
+            setBlocklistEntries(entryKeys, enabled: enabled)
+            documentChanged()
+        }
     }
 
     func approve(_ ids: Set<UUID>) {
@@ -346,37 +359,111 @@ extension AppModel {
     }
 
     func delete(_ ids: Set<UUID>) {
-        rules.removeAll { ids.contains($0.id) && !$0.isLocked }
-        selectedRuleIDs.subtract(ids)
-        log.info(.rules, "Deleted \(ids.count) rule(s)")
-        documentChanged()
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            rules.removeAll { ids.contains($0.id) && !$0.isLocked }
+            selectedRuleIDs.subtract(ids)
+            log.info(.rules, "Deleted \(ids.count) rule(s)")
+            documentChanged()
+        }
     }
 
+    /// Fabrika kuralları yalnızca kapatılabilir: süre, öncelik, karar ve profil değişiklikleri onlara uygulanmaz.
     func makePermanent(_ ids: Set<UUID>) {
         guard requireEditing() else { return }
-        for index in rules.indices where ids.contains(rules[index].id) {
-            rules[index].lifetime = .forever
-            rules[index].expiresAt = nil
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked {
+                rules[index].lifetime = .forever
+                rules[index].expiresAt = nil
+            }
+            documentChanged()
         }
-        documentChanged()
     }
 
     func setPriority(_ priority: Bool, for ids: Set<UUID>) {
         guard requireEditing() else { return }
-        for index in rules.indices where ids.contains(rules[index].id) { rules[index].isPriority = priority }
-        documentChanged()
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked { rules[index].isPriority = priority }
+            documentChanged()
+        }
     }
 
     func setAction(_ action: RuleAction, for ids: Set<UUID>) {
         guard requireEditing() else { return }
-        for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked { rules[index].action = action }
-        documentChanged()
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked { rules[index].action = action }
+            documentChanged()
+        }
     }
 
     func setProfile(_ profileID: UUID?, for ids: Set<UUID>) {
         guard requireEditing() else { return }
-        for index in rules.indices where ids.contains(rules[index].id) { rules[index].profileID = profileID }
-        documentChanged()
+        withGlobalRuleAuthorization(for: ids) { [self] in
+            for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked { rules[index].profileID = profileID }
+            documentChanged()
+        }
+    }
+
+    // MARK: - Herkesi etkileyen kurallar
+
+    /// "Herkesi etkileyen kurallar için yönetici iste" ayarı açık ve oturumdaki kullanıcı yönetici değil: herkes için
+    /// (ya da sistem hesapları için) geçerli bir kuralı oluşturmak ya da değiştirmek yönetici kimliği ister.
+    var requiresAdministratorForGlobalRules: Bool {
+        settings.securityAdminForGlobalRules && !currentUserIsAdministrator()
+    }
+
+    /// Kapının bildiği kurallar yenilenir (engel listesi girdileri hariç: onlar hiç daraltılmaz).
+    func rememberKnownRules() {
+        knownRuleIDs = Set(rules.lazy.filter { $0.origin != .blocklist }.map(\.id))
+    }
+
+    /// Kullanıcının (düzenleyici dışında) oluşturduğu, herkesi etkileyen kural mı?
+    static func isNarrowable(_ rule: Rule) -> Bool {
+        rule.user == nil && (rule.origin == .user || rule.origin == .alert || rule.origin == .monitor)
+    }
+
+    /// Kural oluşturan her yolun geçtiği tek kapı (`documentChanged`): yönetici kimliği gerekiyorsa ve verilmediyse,
+    /// son değişiklikten beri eklenen "herkes" kuralları oturumdaki kullanıcıya daraltılır (uyarı, izleyici, öneri,
+    /// sürükle-bırak ve gelen bağlantı kuralları dahil). Düzenleyici ve aşağıdaki yetkili değişiklikler kimliği kendisi
+    /// ister ve `globalChangeAuthorized` ile geçer.
+    func enforceGlobalRuleGate() {
+        defer {
+            globalChangeAuthorized = false
+            rememberKnownRules()
+        }
+        guard !globalChangeAuthorized, requiresAdministratorForGlobalRules else { return }
+        let fresh = rules.indices.filter { Self.isNarrowable(rules[$0]) && !knownRuleIDs.contains(rules[$0].id) }
+        guard !fresh.isEmpty else { return }
+        var signatures = Set(rules.lazy.filter { $0.origin != .blocklist }.map(\.signature))
+        var duplicates: Set<UUID> = []
+        for index in fresh {
+            var rule = rules[index]
+            rule.user = currentUserName
+            // Aynı kural bu kullanıcı için zaten varsa yenisi eklenmez.
+            if signatures.insert(rule.signature).inserted { rules[index] = rule } else { duplicates.insert(rule.id) }
+        }
+        if !duplicates.isEmpty { rules.removeAll { duplicates.contains($0.id) } }
+        showToast(t(.ownerNarrowedToast), systemImage: "person.crop.circle.badge.exclamationmark")
+        log.info(.rules, "Limited \(fresh.count) new rule(s) to the current user; rules for everyone need an administrator")
+    }
+
+    /// Var olan kuralları değiştiren işlemler: herkesi etkileyen bir kurala dokunuluyorsa ve yönetici kimliği
+    /// gerekiyorsa önce kimlik istenir (düzenleyicideki denetimin aynısı); verilmezse değişiklik yapılmaz. Gerekmiyorsa
+    /// değişiklik hemen (eşzamanlı) uygulanır.
+    func withGlobalRuleAuthorization(for ids: Set<UUID>, _ change: @escaping () -> Void) {
+        withGlobalRuleAuthorization(affecting: rules.filter { ids.contains($0.id) }, change)
+    }
+
+    func withGlobalRuleAuthorization(affecting affected: [Rule], _ change: @escaping () -> Void) {
+        guard requiresAdministratorForGlobalRules, affected.contains(where: { UserScope.isGlobal($0.user) }) else {
+            change()
+            return
+        }
+        Task { [weak self] in
+            guard let self, await authenticateAdministrator(t(.ownerGlobalReason)) else { return }
+            globalChangeAuthorized = true
+            change()
+            globalChangeAuthorized = false
+        }
     }
 
     /// Kuralın bağlantılarını izleyicide gösterir: süreç seçilir, karşı uç aramaya yazılır.
@@ -393,6 +480,8 @@ extension AppModel {
 
     func updateNotes(_ notes: String, for id: UUID) {
         guard let index = rules.firstIndex(where: { $0.id == id }), rules[index].notes != notes else { return }
+        // Not da kuralın korunan parçasıdır: kilitliyken değişirse açılışta "dışarıdan değiştirildi" diye geri alınırdı.
+        guard requireEditing() else { return }
         rules[index].notes = notes
         rules[index].modifiedAt = PreciseDate.rounded(Date())
         documentChanged()
@@ -435,9 +524,89 @@ extension AppModel {
         panel.canChooseDirectories = true
         panel.treatsFilePackagesAsDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        let path = url.resolvingSymlinksInPath().path
-        guard path.count > 1 else { return nil }
-        return ProcessIdentity(path: path, displayName: url.lastPathComponent)
+        switch Self.folderRulePath(for: url.path) {
+        case .success(let path):
+            return ProcessIdentity(path: path, displayName: URL(fileURLWithPath: path).lastPathComponent)
+        case .failure(.tooBroad(let path)):
+            // Düzenleyici sayfası açıkken pencereye bağlı uyarı görünmez: uygulama kipinde gösterilir.
+            let notice = NSAlert()
+            notice.alertStyle = .warning
+            notice.messageText = t(.editorFolderTooBroadTitle)
+            notice.informativeText = t(.editorFolderTooBroadMessage, path)
+            notice.addButton(withTitle: t(.buttonOK))
+            notice.runModal()
+            return nil
+        case .failure(.unresolved):
+            return nil
+        }
+    }
+
+    enum FolderRuleProblem: Error, Equatable {
+        /// Klasör bir kural için fazla geniş (kök, üst düzey sistem klasörleri, kullanıcı klasörünün kendisi).
+        case tooBroad(String)
+        /// Yol çözülemedi (klasör yok).
+        case unresolved
+    }
+
+    /// Klasör kuralının saklanacak yolu. Çekirdeğin süreçler için bildirdiği biçime getirilir (`realpath`: simgesel
+    /// bağlar çözülür ve `/private` öneki korunur; `/tmp/x` → `/private/tmp/x`), yoksa kural hiçbir sürece uymazdı.
+    /// Fazla geniş klasörler reddedilir: klasör kuralı içindeki her programa imzası denetlenmeden uyar.
+    static func folderRulePath(for path: String, home: String = NSHomeDirectory()) -> Result<String, FolderRuleProblem> {
+        guard let resolved = canonicalPath(path), resolved.hasPrefix("/") else { return .failure(.unresolved) }
+        let components = resolved.split(separator: "/")
+        let homePath = canonicalPath(home) ?? home
+        // Kök, tek bileşenli üst düzey klasörler ("/Applications", "/Users", "/private" …) ve kullanıcı klasörleri.
+        if components.count <= 1 || resolved == homePath { return .failure(.tooBroad(resolved)) }
+        if components.count == 2, components[0] == "Users" { return .failure(.tooBroad(resolved)) }
+        if broadFolders.contains(resolved) || broadHomeFolders.contains(where: { resolved == homePath + $0 }) { return .failure(.tooBroad(resolved)) }
+        return .success(resolved)
+    }
+
+    /// Üst düzey olmasa da bir kural için fazla geniş sistem klasörleri.
+    static let broadFolders: Set<String> = [
+        "/private/var", "/private/tmp", "/private/etc", "/private/var/folders",
+        "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/local",
+        "/System/Applications", "/System/Library", "/System/Volumes", "/System/Volumes/Data",
+    ]
+
+    /// Kullanıcı klasörünün içinde fazla geniş olanlar.
+    static let broadHomeFolders = ["/Applications", "/Library"]
+
+    /// `realpath` ile çözülmüş yol; dosya yoksa nil. Veri bölümü üzerinden seçilen yol (`/System/Volumes/Data/Users/…`)
+    /// kök bölümdeki adına çevrilir: ikisi aynı klasördür ve süreçler o adla bildirilir.
+    static func canonicalPath(_ path: String) -> String? {
+        guard let pointer = realpath(path, nil) else { return nil }
+        defer { free(pointer) }
+        let resolved = String(cString: pointer)
+        let dataVolume = "/System/Volumes/Data"
+        if resolved.hasPrefix(dataVolume + "/") {
+            let short = String(resolved.dropFirst(dataVolume.count))
+            if let pointer = realpath(short, nil) {
+                defer { free(pointer) }
+                if String(cString: pointer) == short, isSameFile(short, resolved) { return short }
+            }
+        }
+        return resolved
+    }
+
+    private static func isSameFile(_ first: String, _ second: String) -> Bool {
+        var a = stat(), b = stat()
+        guard stat(first, &a) == 0, stat(second, &b) == 0 else { return false }
+        return a.st_dev == b.st_dev && a.st_ino == b.st_ino
+    }
+
+    /// Eski sürümlerin `/private` öneki olmadan sakladığı klasör kuralları (`/tmp/x`) çekirdeğin bildirdiği biçime
+    /// getirilir; klasör artık yoksa yol olduğu gibi kalır. Değişen kural sayısını döndürür.
+    @discardableResult
+    func canonicaliseFolderRulePaths() -> Int {
+        var changed = 0
+        for index in rules.indices where rules[index].identityLevel == .folder {
+            let path = rules[index].process.path
+            guard path.hasPrefix("/"), let resolved = Self.canonicalPath(path), resolved != path else { continue }
+            rules[index].process.path = resolved
+            changed += 1
+        }
+        return changed
     }
 
     // MARK: - İçe ve dışa aktarma
@@ -447,7 +616,7 @@ extension AppModel {
         panel.allowedContentTypes = [UTType(exportedAs: RuleDocument.contentType)]
         panel.nameFieldStringValue = t(.exportDefaultName) + "." + RuleDocument.fileExtension
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let exported = (selection ?? rules).filter { $0.origin != .factory }
+        let exported = exportableRules(selection)
         do {
             try RuleDocument(rules: exported, profiles: profiles).encoded().write(to: url, options: .atomic)
             showToast(t(.toastExported, exported.count))
@@ -455,6 +624,13 @@ extension AppModel {
         } catch {
             showError(t(.errorExportFailed), detail: error.localizedDescription)
         }
+    }
+
+    /// "Kuralları Dışa Aktar"a giren kurallar. Fabrika kuralları her kurulumda vardır; engel listesi girdileri ve kimlik
+    /// denetimi retleri ise bu Mac'in aboneliklerine ve gözlemlerine aittir (başka yerde içe aktarılınca hiçbir listede
+    /// görünmeyen kurallar olurlardı). Tam kopya için yedek (`exportBackup`) kullanılır.
+    func exportableRules(_ selection: [Rule]? = nil) -> [Rule] {
+        (selection ?? rules).filter { $0.origin != .factory && $0.origin != .blocklist && $0.origin != .identityCheck }
     }
 
     func exportBackup() {
@@ -494,12 +670,16 @@ extension AppModel {
             }
             let imported = try RuleDocument.decode(data)
             if url.pathExtension.lowercased() == RuleDocument.backupExtension {
+                // Okunamayan kurallar atlanır; kullanıcı kaç kuralın dışarıda kalacağını geri yüklemeden önce görür.
+                let skipped = imported.skippedRules > 0 ? "\n\n" + t(.importSkippedUnreadable, imported.skippedRules) : ""
                 alert = AlertItem(
-                    title: t(.restoreBackupTitle), message: t(.restoreBackupMessage, imported.rules.count, imported.profiles.count),
+                    title: t(.restoreBackupTitle), message: t(.restoreBackupMessage, imported.rules.count, imported.profiles.count) + skipped,
                     actionTitle: t(.restoreBackupAction), action: { [weak self] in self?.restore(imported) }, isDestructive: true
                 )
             } else {
-                pendingImport = PendingImport(rules: imported.rules, profiles: imported.profiles, folders: imported.folders, skipped: 0, targetFolderID: selectedFolderID)
+                pendingImport = PendingImport(
+                    rules: imported.rules, profiles: imported.profiles, folders: imported.folders, skipped: imported.skippedRules, targetFolderID: selectedFolderID
+                )
             }
         } catch {
             showError(t(.errorImportFailed), detail: error.localizedDescription)
@@ -521,21 +701,30 @@ extension AppModel {
     /// Çoklu düzenleme: fabrika kuralları dışındaki seçili kurallara değişiklikler uygulanır.
     func applyBulkChange(_ change: BulkRuleChange, to ids: Set<UUID>) {
         guard requireEditing(), !change.isEmpty else { return }
-        var count = 0
-        for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked {
-            change.apply(to: &rules[index])
-            count += 1
+        withGlobalRuleAuthorization(affecting: rules.filter { ids.contains($0.id) && !$0.isLocked }) { [self] in
+            var count = 0
+            for index in rules.indices where ids.contains(rules[index].id) && !rules[index].isLocked {
+                change.apply(to: &rules[index])
+                count += 1
+            }
+            guard count > 0 else { return }
+            documentChanged()
+            showToast(t(.bulkApplied, count))
+            log.info(.rules, "Edited \(count) rules together")
         }
-        guard count > 0 else { return }
-        documentChanged()
-        showToast(t(.bulkApplied, count))
-        log.info(.rules, "Edited \(count) rules together")
     }
 
-    /// Seçilen birleştirme yoluyla içe aktarır; değiştirmeden önce yedek alınır.
+    /// Seçilen birleştirme yoluyla içe aktarır; değiştirmeden önce yedek alınır. İçe aktarılan kurallar herkesi
+    /// etkiliyorsa (ya da "değiştir" seçildiyse) ve ayar gerektiriyorsa önce yönetici kimliği istenir.
     func applyImport(_ strategy: RuleOperations.MergeStrategy) {
         guard let pending = pendingImport else { return }
         pendingImport = nil
+        withGlobalRuleAuthorization(affecting: pending.rules + (strategy == .keepExisting ? [] : rules.filter { !$0.isLocked })) { [self] in
+            mergeImport(pending, strategy: strategy)
+        }
+    }
+
+    private func mergeImport(_ pending: PendingImport, strategy: RuleOperations.MergeStrategy) {
         if strategy == .replace { _ = try? backupStore.write(document, prefix: "before-import") }
         var merged = rules
         var incoming = pending.rules
@@ -556,6 +745,9 @@ extension AppModel {
 
     /// Günde bir yedek (açılışta ve günlük olarak denetlenir).
     func backupIfDue() {
+        // Okunamayan dosya yerine fabrika kurallarıyla açıldıysa günlük yedek yazılmaz: yeni yedek en eskiyi budar ve
+        // kullanıcının geri yükleyebileceği iyi yedeklerden biri gider.
+        guard !holdsUnreadableDocument else { return }
         do {
             if let url = try backupStore.backupIfDue(document) { log.info(.rules, "Daily backup written", detail: url.lastPathComponent) }
         } catch {
@@ -568,14 +760,26 @@ extension AppModel {
         NSWorkspace.shared.open(backupStore.directory)
     }
 
+    /// Yedekten geri yükleme herkesin kurallarını değiştirir: ayar gerektiriyorsa önce yönetici kimliği istenir.
     func restore(_ imported: RuleDocument) {
-        // Geri yüklemeden önce şimdiki durum yedeklenir: geri yükleme geri alınabilir.
-        do {
-            let url = try backupStore.write(document, prefix: "before-restore")
-            log.info(.rules, "Backup written before restore", detail: url.lastPathComponent)
-        } catch {
-            log.warning(.rules, "Backup before restore failed", detail: error.localizedDescription)
+        withGlobalRuleAuthorization(affecting: imported.rules + rules.filter { !$0.isLocked }) { [self] in
+            applyRestore(imported)
         }
+    }
+
+    private func applyRestore(_ imported: RuleDocument) {
+        // Geri yüklemeden önce şimdiki durum yedeklenir: geri yükleme geri alınabilir. Okunamayan dosya yerine açılan
+        // fabrika kümesi yedeklenmez (yeni yedek en eski iyi yedeği budardı).
+        if !holdsUnreadableDocument {
+            do {
+                let url = try backupStore.write(document, prefix: "before-restore")
+                log.info(.rules, "Backup written before restore", detail: url.lastPathComponent)
+            } catch {
+                log.warning(.rules, "Backup before restore failed", detail: error.localizedDescription)
+            }
+        }
+        // Kullanıcı yedekten geri yükledi: okunamayan dosyanın yerine artık bu belge geçerlidir.
+        releaseUnreadableDocumentHold()
         rules = imported.rules
         profiles = imported.profiles
         blocklists = imported.blocklists
@@ -594,12 +798,15 @@ extension AppModel {
             title: t(.factoryResetTitle), message: t(.factoryResetMessage), actionTitle: t(.factoryResetAction),
             action: { [weak self] in
                 guard let self else { return }
-                rules = FactoryRules.all
-                blocklists.removeAll()
-                profiles.removeAll()
-                activeProfileID = nil
-                documentChanged()
-                log.warning(.rules, "Rules reset to factory defaults")
+                withGlobalRuleAuthorization(affecting: rules.filter { !$0.isLocked }) { [self] in
+                    releaseUnreadableDocumentHold()
+                    rules = FactoryRules.all
+                    blocklists.removeAll()
+                    profiles.removeAll()
+                    activeProfileID = nil
+                    documentChanged()
+                    log.warning(.rules, "Rules reset to factory defaults")
+                }
             }, isDestructive: true
         )
     }
@@ -656,12 +863,19 @@ extension AppModel {
     /// `presentNext`: yanıttan sonra sıradaki uyarı gösterilsin mi ("Tümünü İptal Et" toplu yanıtlarken göstermez).
     func decide(_ flow: FlowDescriptor, action: RuleAction, template: RuleTemplate?, once: Bool, presentNext: Bool = true, note: String = "") {
         var created: Rule?
-        if !once, var template {
-            // Düzenleme kilitliyken uyarılar yalnızca geçici kural oluşturabilir (program kapanana dek).
-            if !canEdit, !template.lifetime.isTemporary { template.lifetime = .untilQuit }
+        if !once, var template, Self.canCreateRule(for: flow.process) {
+            // Düzenleme kilitliyken uyarılar yalnızca oturum kuralı oluşturabilir (program kapanana dek): süreli
+            // kurallar (ör. 30 gün) da korunan kısımdandır ve kilitliyken eklenemez.
+            if !canEdit, !template.lifetime.isSession { template.lifetime = .untilQuit }
             var rule = template.rule(for: flow, action: action, origin: .alert, approved: !settings.markNewRulesUnapproved)
             rule.notes = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            if rules.contains(where: { $0.signature == rule.signature }) == false {
+            // Herkesi etkileyen kural yönetici kimliği gerektiriyorsa uyarıdan gelen kural bu kullanıcıya daralır; akış
+            // başka bir kullanıcınınsa (ya da sahibi bilinmiyorsa) kural oluşturulmaz, yanıt yalnızca bu kez geçerlidir.
+            var allowed = true
+            if requiresAdministratorForGlobalRules {
+                if flow.user == currentUserName { rule.user = currentUserName } else { allowed = false }
+            }
+            if allowed, rules.contains(where: { $0.signature == rule.signature }) == false {
                 rule.lastUsedAt = Date()
                 rule.useCount = 1
                 rules.append(rule)
@@ -683,5 +897,11 @@ extension AppModel {
         showNextAlertIfNeeded()
         // Uyarıda yanıtlanmamış imza değişikliği kaldıysa artık ayrı panelde sorulur.
         showNextSignatureAlertIfNeeded()
+    }
+
+    /// Süreç kimliği okunamadıysa (yol ve tanımlayıcılar boş) ondan kural türetilemez: böyle bir kural "herhangi bir
+    /// süreç" (ya da "herhangi bir macOS süreci") kuralı olur ve her programa uyardı. Yanıt yalnızca o bağlantıya uygulanır.
+    static func canCreateRule(for process: ProcessIdentity) -> Bool {
+        !process.isAnyProcess && !process.isAnyAppleProcess
     }
 }

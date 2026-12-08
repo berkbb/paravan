@@ -62,15 +62,17 @@ configured.preferences = CommandLineTool.Preferences(
     }
 )
 configured.fetch = { url in
-    // Kullanıcının açıkça istediği tek seferlik indirme (engel listeleri); en çok 64 MB, 60 saniye.
+    // Kullanıcının açıkça istediği tek seferlik indirme (engel listeleri). Boyut indirme sürerken sınırlanır (en çok
+    // 64 MB) ve toplam süre de sınırlıdır; bitmeyen bir yanıt aracı ve belleği tüketemez.
     let semaphore = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var result: Data?
     var request = URLRequest(url: url, timeoutInterval: 60)
     request.setValue("text/plain, application/json", forHTTPHeaderField: "Accept")
-    URLSession.shared.dataTask(with: request) { data, response, _ in
-        if let data, ((response as? HTTPURLResponse)?.statusCode ?? 0) / 100 == 2, data.count < 64 << 20 { result = data }
+    Task.detached { [request] in
+        let data = try? await CappedDownload.data(for: request, limit: CappedDownload.blocklistLimit, deadline: CappedDownload.blocklistDeadline)
+        result = data
         semaphore.signal()
-    }.resume()
+    }
     semaphore.wait()
     return result
 }

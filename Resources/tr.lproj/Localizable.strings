@@ -226,6 +226,7 @@
 "intervalNever" = "Elle";
 "toastBlocklistExists" = "Bu engel listesi zaten ekli.";
 "errorBlocklistHTTPS" = "Engel listeleri HTTPS üzerinden yüklenmelidir.";
+"errorBlocklistTruncated" = "Bu listenin yalnızca ilk %1$ld girdisi yüklendi; kalanı alınmadı.";
 
 "exportDefaultName" = "Paravan Kuralları";
 "backupDefaultName" = "Paravan Yedeği";
@@ -465,6 +466,18 @@
 "settingsEditingSection" = "Düzenleme";
 "securityUnlockedTitle" = "Düzenleme açık";
 "securityLockedTitle" = "Düzenleme kilitli";
+"rulesUnreadableTitle" = "Kural dosyası okunamadı";
+"rulesUnreadableMessage" = "Paravan kural dosyanızı okuyamadı ve yalnızca fabrika kurallarıyla açıldı. Hiçbir şeyin üzerine yazılmadı: okunamayan dosyanın bir kopyası Paravan'ın veri klasöründe “%@” adıyla saklandı.";
+"rulesUnreadableBackups" = "Otomatik yedeklerden birini geri yükleyebilir (%1$ld yedek var, en yenisi %2$@ tarihli) ya da fabrika kurallarıyla sürdürebilirsiniz.";
+"rulesUnreadableNoBackups" = "Geri yüklenecek otomatik yedek yok; Paravan fabrika kurallarıyla sürüyor.";
+"rulesUnreadableContinue" = "Fabrika Kurallarıyla Sürdür";
+"rulesPreviousCopyMessage" = "Paravan kural dosyanızı okuyamadı ve onun yerine önceki kopyasını yükledi. Son değişiklikleriniz eksik olabilir. Okunamayan dosyanın bir kopyası Paravan'ın veri klasöründe “%@” adıyla saklandı.";
+"rulesSkippedTitle" = "Bazı kurallar okunamadı";
+"rulesSkippedMessage" = "Kural dosyasındaki %1$ld kural Paravan'ın bu sürümünce okunamadı ve dışarıda bırakıldı. Özgün dosyanın bir kopyası Paravan'ın veri klasöründe “%2$@” adıyla saklandı.";
+"importSkippedUnreadable" = "Dosyadaki %ld kural okunamadı ve dışarıda bırakılacak.";
+"editorFolderTooBroadTitle" = "Bu klasör bir kural için fazla geniş";
+"editorFolderTooBroadMessage" = "Klasör kuralı, kod imzası ne olursa olsun klasörün içindeki her programa uyar. “%@” sistemin ya da hesabınızın çok büyük bir bölümünü içeriyor. Daha belirli bir klasör seçin.";
+"ownerNarrowedToast" = "Kural hesabınızla sınırlandı: herkes için geçerli kural yönetici gerektirir";
 "securityLockNote" = "Kurallar, engel listeleri, profiller ve ayarlar Touch ID ya da yönetici parolası olmadan değiştirilmesin diye düzenlemeyi kilitleyin. Kilitliyken bağlantı uyarıları yalnızca geçici kural oluşturur (program kapanana dek).";
 "securityLock" = "Kilitle";
 "securityUnlock" = "Kilidi Aç…";
@@ -1133,6 +1146,10 @@
 "chipNetworkExtension" = "Ağ uzantısı";
 "chipAppExtension" = "Uygulama uzantısı";
 "appleServicePush" = "Apple Anlık Bildirim hizmeti: uygulamalar, iMessage, FaceTime ve Bul bildirim alabilsin diye Apple'a açık bir bağlantı tutar. Reddedilirse bildirimler ve gelen aramalar gelmez.";
+"alertOutgoingDestination" = "%@ adresine bağlanmak istiyor";
+"alertIncomingSource" = "%@ adresinden gelen bir bağlantıyı kabul etmek istiyor";
+"alertLockedLifetimeNote" = "Düzenleme kilitli: buradan oluşturulan kural yalnızca geçici olabilir.";
+"validationUserRequired" = "Kuralın geçerli olacağı kullanıcının adını girin ya da başka bir sahip seçin.";
 "appleServiceTrust" = "Sertifikaları denetler: bir web sitesinin ya da uygulamanın sertifikası geçerli mi, iptal edilmiş mi (OCSP, CRL). Reddedilirse iptal edilmiş sertifikalar fark edilmeyebilir ve bazı bağlantılar yavaşlar.";
 "appleServiceURLSession" = "Uygulamalar adına arka planda indirir ve yükler (güncellemeler, ekler, eşzamanlama). Asıl karar aktarımı başlatan uygulamaya aittir; bunu reddetmek tüm uygulamaların arka plan aktarımlarını durdurur.";
 "appleServiceCloudKit" = "Uygulama verilerini CloudKit üzerinden iCloud ile eşzamanlar (Notlar, Anımsatıcılar, Safari, birçok başka uygulama). Reddedilirse bu uygulamaların iCloud verileri eşzamanlanmaz.";
@@ -1418,8 +1435,8 @@
 "networksLocation" = "Konum";
 "remotePattern" = "desen %@";
 "remoteKindPattern" = "* İçeren Desen";
-"editorPatternNote" = "Herhangi bir karakter dizisi için * kullanın; örneğin api-*.example.com ya da 85.140.*.*. Desen sunucu adıyla, ad bilinmiyorsa adresle karşılaştırılır. Birden çok deseni virgülle ayırın.";
-"validationPatternInvalid" = "En az bir * içeren bir desen girin; örneğin api-*.example.com.";
+"editorPatternNote" = "Herhangi bir karakter dizisi için * kullanın; örneğin api-*.example.com ya da 85.140.*.*. Yalnızca rakam, nokta ve * içeren (ya da iki nokta üst üste içeren) desen adres desenidir ve adresle karşılaştırılır; öteki desenler sunucu adıyla karşılaştırılır. Birden çok deseni virgülle ayırın.";
+"validationPatternInvalid" = "En az bir * ve * içermeyen en az bir tam bölüm taşıyan bir desen girin; örneğin api-*.example.com ya da 85.140.*.*.";
 "identityLevelFolder" = "Klasör (Kimlik Denetimi Yok)";
 "editorChooseFolder" = "Klasör Seç…";
 "editorFolderNote" = "Klasör kuralı: kod imzası ne olursa olsun bu klasörün ve alt klasörlerinin içindeki her programa uyar. Klasöre yazabilen her şey bu kuralı kullanabilir.";

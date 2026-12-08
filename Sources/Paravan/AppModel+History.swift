@@ -62,7 +62,8 @@ extension AppModel {
     }
 
     func saveHistoryNow() {
-        guard settings.monitorPersistHistory else { return }
+        // Kaldırma sırasında veri silindiyse hiçbir şey yeniden yazılmaz.
+        guard settings.monitorPersistHistory, !uninstallDeletedData else { return }
         do {
             try historyStore.save(historySnapshot)
         } catch {
@@ -77,6 +78,7 @@ extension AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(300))
                 guard !Task.isCancelled, let self else { return }
+                guard !self.uninstallDeletedData else { return }
                 guard self.settings.monitorPersistHistory else { continue }
                 let snapshot = self.historySnapshot
                 let store = self.historyStore
@@ -93,9 +95,12 @@ extension AppModel {
         }
     }
 
-    /// Ayar kapatılınca ya da kullanıcı isteyince kayıtlı dosya ve anahtar silinir.
+    /// Kullanıcı isteyince kayıtlı dosya ve anahtar silinir. Bellekteki geçmiş de boşaltılır: yoksa beş dakikalık
+    /// kaydedici ya da kapanış, silinen geçmişin aynısını yeni bir anahtarla diske geri yazardı. Açık bağlantılar bir
+    /// sonraki örneklemede yeniden listelenir.
     func eraseSavedHistory() {
         historyStore.erase()
+        clearConnections()
         log.info(.monitor, "Saved traffic history deleted")
         showToast(t(.toastHistoryCleared))
     }

@@ -132,62 +132,65 @@ extension AppModel {
         documentChanged()
     }
 
-    /// Listeyi indirir, ayrıştırır ve kurallarını yeniler.
+    /// Listeyi indirir, ayrıştırır ve kurallarını yeniler. İndirme boyutu ve toplam süresi sınırlıdır; ayrıştırma ana
+    /// iş parçacığının dışında yapılır. İndirme ya da ayrıştırma sürerken liste silinmişse (kaldırma, fabrika
+    /// ayarları, yedekten geri yükleme) sonuç atılır: sahipsiz kural bırakılmaz.
     func updateBlocklist(_ id: UUID, session: URLSession = .shared) async {
-        guard let blocklist = blocklists.first(where: { $0.id == id }), !blocklistUpdating.contains(id) else { return }
+        guard !uninstallDeletedData, let blocklist = blocklists.first(where: { $0.id == id }), !blocklistUpdating.contains(id) else { return }
         blocklistUpdating.insert(id)
         defer { blocklistUpdating.remove(id) }
         do {
+            // Kaynak her indirmede yeniden denetlenir: geri yüklenen ya da elle düzenlenen belgedeki adres eklenirken
+            // denetlenmemiştir; yerel dosya adresleri de indirilemez.
+            guard BlocklistUpdate.isFetchable(blocklist.url) else { throw BlocklistSourceError(message: t(.errorBlocklistHTTPS)) }
             var request = URLRequest(url: blocklist.url, timeoutInterval: 60)
             request.setValue("text/plain, application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await session.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
-            guard data.count < 64 << 20 else { throw URLError(.dataLengthExceedsMaximum) }
-            let result = BlocklistParser.parse(String(decoding: data, as: UTF8.self), format: blocklist.format)
-            let approved = !settings.markBlocklistEntriesUnapproved
+            let data = try await CappedDownload.data(for: request, session: session, limit: CappedDownload.blocklistLimit, deadline: CappedDownload.blocklistDeadline)
+            guard let index = blocklists.firstIndex(where: { $0.id == id }) else {
+                log.info(.rules, "Blocklist was removed during its download; the result is discarded")
+                return
+            }
             // Önceki sürümlerde liste açıkken tek tek kapatılmış girdiler de kapatılanlar listesine geçer.
-            if let index = blocklists.firstIndex(where: { $0.id == id }), blocklists[index].isEnabled {
+            if blocklists[index].isEnabled {
                 let legacy = rules.filter { $0.groupID == id && !$0.isEnabled }.compactMap(Blocklist.entryKey(of:))
                 blocklists[index].disabledEntries = Set(blocklists[index].disabledEntries).union(legacy).sorted()
             }
-            let blocklist = blocklists.first(where: { $0.id == id }) ?? blocklist
-            let fresh: [Rule]
-            if result.format == .paravanRules {
-                fresh = result.rules.map { rule in
-                    var rule = rule
-                    rule.id = UUID()
-                    rule.groupID = id
-                    rule.origin = .blocklist
-                    rule.isApproved = approved
-                    // Kullanıcının kapattığı grup kuralları güncellemeden sonra da kapalı kalır.
-                    rule.isEnabled = blocklist.blocks && !blocklist.disabledEntries.contains(Blocklist.entryKey(of: rule) ?? "")
-                    return rule
-                }
-            } else {
-                fresh = BlocklistParser.rules(for: result, blocklist: blocklist, approved: approved)
+            let snapshot = blocklists[index]
+            let approved = !settings.markBlocklistEntriesUnapproved
+            // Yüz binlerce girdinin ayrıştırılması saniyeler sürebilir; arayüz donmasın.
+            var parsed = try await Task.detached(priority: .utility) {
+                try BlocklistUpdate.parse(data, blocklist: snapshot, approved: approved)
+            }.value
+            guard let index = blocklists.firstIndex(where: { $0.id == id }) else {
+                log.info(.rules, "Blocklist was removed during its update; the result is discarded")
+                return
+            }
+            let current = blocklists[index]
+            // Ayrıştırma sürerken liste ya da bir girdisi kapatıldıysa kurallar güncel duruma göre işaretlenir.
+            if current.blocks != snapshot.blocks || current.disabledEntries != snapshot.disabledEntries {
+                BlocklistUpdate.refreshEnabled(&parsed.rules, blocklist: current)
             }
             let previousRules = rules.filter { $0.groupID == id }
             let previousCount = previousRules.count
-            let applied = blocklist.isRuleGroup || result.format == .paravanRules
-                ? RuleOperations.applyGroupPolicy(fresh, previous: previousRules, newDisabled: blocklist.addsNewRulesDisabled, rejectAllow: blocklist.rejectsAllowRules)
-                : fresh
+            let applied = BlocklistUpdate.applied(parsed, blocklist: current, previous: previousRules)
             // Yönetici korumalı kilit açıkken grubun izin kuralları değişmez (kopyayla uyuşmayan belge açılışta geri yüklenir).
             RuleOperations.replaceGroup(id, with: lockMarkerPresent && !canEdit ? LockSnapshot.lockedGroupUpdate(applied, previous: previousRules) : applied, in: &rules)
-            if let index = blocklists.firstIndex(where: { $0.id == id }) {
-                blocklists[index].lastUpdated = Date()
-                blocklists[index].lastError = nil
-                blocklists[index].entryCount = fresh.count
-                if blocklists[index].format == .automatic { blocklists[index].format = result.format }
-                blocklists[index].isRuleGroup = result.format == .paravanRules
+            BlocklistUpdate.record(parsed, on: &blocklists[index])
+            if parsed.isTruncated {
+                // Kırpılan liste yüklenir ama eksik olduğu kullanıcıdan saklanmaz (listenin "son hata" alanında görünür).
+                blocklists[index].lastError = t(.errorBlocklistTruncated, BlocklistParser.maxEntries)
+                log.warning(.rules, "Blocklist exceeds the entry limit; only the first \(BlocklistParser.maxEntries) entries were loaded")
             }
             documentChanged()
-            log.info(.rules, "Blocklist updated: \(fresh.count) entries (was \(previousCount)), \(result.skippedLines) lines skipped")
-            if settings.notifyBlocklistUpdates, fresh.count != previousCount {
-                notify(title: t(.notifyBlocklistUpdatedTitle), body: t(.notifyBlocklistUpdatedBody, blocklist.name, fresh.count))
+            let count = parsed.rules.count
+            log.info(.rules, "Blocklist updated: \(count) entries (was \(previousCount)), \(parsed.skippedLines) lines skipped")
+            if settings.notifyBlocklistUpdates, count != previousCount {
+                notify(title: t(.notifyBlocklistUpdatedTitle), body: t(.notifyBlocklistUpdatedBody, current.name, count))
             }
         } catch {
-            if let index = blocklists.firstIndex(where: { $0.id == id }) { blocklists[index].lastError = error.localizedDescription }
+            // Liste bu arada silindiyse bildirilecek bir hata da yoktur.
+            guard let index = blocklists.firstIndex(where: { $0.id == id }) else { return }
+            blocklists[index].lastError = error.localizedDescription
             log.error(.rules, "Blocklist update failed", detail: blocklist.url.absoluteString + " — " + error.localizedDescription)
             if settings.notifyBlocklistFailures {
                 notify(title: t(.notifyBlocklistFailedTitle), body: t(.notifyBlocklistFailedBody, blocklist.name))
@@ -212,6 +215,12 @@ extension AppModel {
             }
         }
     }
+}
+
+/// İndirilemeyen kaynak (https olmayan adres): hata metni listenin "son hata" alanında gösterilir.
+struct BlocklistSourceError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 extension AppModel {

@@ -51,7 +51,14 @@ extension AppModel {
             steps.append(UninstallStep(text: t(deleteData ? .uninstallSystemFiles : .uninstallLockMarker), done: ok))
         }
         if deleteData {
+            // Bu noktadan sonra hiçbir kaydedici diske yazmaz: uygulama rapor ekranında açık kalırken silinen klasör
+            // (kurallar, geçmiş, imza kayıtları, veritabanları) yeniden oluşmasın. İşaret silmeden önce kalkar.
+            uninstallDeletedData = true
             saveTask?.cancel()
+            historyTask?.cancel()
+            signatureSaveTask?.cancel()
+            signatureSaveTask = nil
+            blocklistTask?.cancel()
             // Arka plandaki yazma, silinen klasörü yeniden oluşturmasın.
             saveQueue.discardPending()
             historyStore.erase()
@@ -64,7 +71,6 @@ extension AppModel {
                 UserDefaults.standard.removePersistentDomain(forName: ParavanIPC.appBundleIdentifier)
                 steps.append(UninstallStep(text: t(.uninstallSettings), done: true))
             }
-            uninstallDeletedData = true
         } else {
             steps.append(UninstallStep(text: t(.uninstallDataKept, dataDirectory.path), done: true))
         }

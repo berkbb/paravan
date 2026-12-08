@@ -26,7 +26,8 @@ extension AppModel {
 
     /// Alan adı çözümlemesi yapmadan önizleme: aktarılabilecek ve süreç kuralı olduğu için aktarılamayacak kural sayıları.
     var packetFilterPreview: (eligible: Int, processRules: Int) {
-        let plan = PacketFilter.plan(for: rules, activeProfile: activeProfileID) { _ in ["0.0.0.0"] }
+        // Sahte çözümleme: belgeleme aralığından bir adres (yerel ve ayrılmış adresler pf'ye aktarılmadığından 0.0.0.0 olmaz).
+        let plan = PacketFilter.plan(for: rules, activeProfile: activeProfileID) { _ in ["192.0.2.1"] }
         return (plan.appliedRuleIDs.count, plan.skippedProcessRules)
     }
 
