@@ -415,16 +415,23 @@ public enum RuleLifetime: String, Codable, CaseIterable, Sendable {
     case oneDay
     case sevenDays
     case thirtyDays
+    /// Kullanıcının dakika olarak girdiği süre; bitiş anı kuralın `expiresAt` alanındadır (bu türün sabit bir uzunluğu yok).
+    case custom
+
+    /// Hazır seçenekler (özel süre hariç): uyarı, ayarlar ve toplu düzenleme seçicileri bunları sunar.
+    public static let presets: [RuleLifetime] = allCases.filter { $0 != .custom }
+    /// Özel sürenin üst sınırı (dakika): bir yıl.
+    public static let maxCustomMinutes = 365 * 24 * 60
 
     public var isTemporary: Bool { self != .forever }
 
     /// Mac açık kaldıkça geçerli olan oturum yaşamları (açılıştan önce oluşturulanlar silinir).
     public var isSession: Bool { self == .untilRestart || self == .untilLogout || self == .untilQuit }
 
-    /// Süreli yaşamların uzunluğu (saniye); `forever`, `untilQuit`, `untilRestart` ve `untilLogout` için nil.
+    /// Süreli yaşamların uzunluğu (saniye); `forever`, `untilQuit`, `untilRestart`, `untilLogout` ve `custom` için nil.
     public var duration: TimeInterval? {
         switch self {
-        case .forever, .untilQuit, .untilRestart, .untilLogout: nil
+        case .forever, .untilQuit, .untilRestart, .untilLogout, .custom: nil
         case .oneMinute: 60
         case .fiveMinutes: 5 * 60
         case .tenMinutes: 10 * 60
@@ -576,9 +583,19 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         extraRemotes = unique.count > 1 ? Array(unique.dropFirst()) : nil
     }
 
+    /// Özel süreyi ayarlar: kural `date` anından `minutes` dakika sonra biter (1 … `maxCustomMinutes`; dışındaysa false).
+    @discardableResult
+    public mutating func setCustomLifetime(minutes: Int, from date: Date = Date()) -> Bool {
+        guard (1...RuleLifetime.maxCustomMinutes).contains(minutes) else { return false }
+        lifetime = .custom
+        expiresAt = PreciseDate.rounded(date.addingTimeInterval(TimeInterval(minutes) * 60))
+        return true
+    }
+
     /// Süreli kuralın süresi dolmuş mu?
     public func isExpired(at date: Date = Date()) -> Bool {
-        guard let expiresAt else { return false }
+        // Bitiş anı olmayan özel süreli kural dolmuş sayılır: süreli diye yazılmış bir kural sessizce kalıcı olmaz.
+        guard let expiresAt else { return lifetime == .custom }
         return expiresAt <= date
     }
 
