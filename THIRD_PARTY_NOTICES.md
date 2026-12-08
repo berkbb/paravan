@@ -10,6 +10,10 @@ Paravan bundles no third-party code (one third-party data file is listed below).
 - **Network**, **CoreWLAN** and **SystemConfiguration** for network change detection.
 - **ServiceManagement**, **UserNotifications**, **LocalAuthentication**, **SwiftUI** and **AppKit**.
 
+## Acknowledgement: LuLu (GNU General Public License v3.0)
+
+Several rule features were designed after studying the behaviour of [LuLu](https://github.com/objective-see/LuLu), the free, open-source macOS firewall by Patrick Wardle (Objective-See), which is licensed under the GNU General Public License v3.0: wildcard destinations, start–end address ranges, process arguments in the connection details, rules that also cover the programs a program starts, folder rules, and the separate treatment of general-purpose macOS tools such as `curl` and `ssh`. Paravan contains no LuLu source code, assets, icons or translations; these features were written from scratch in Swift from the observable behaviour. Paravan itself is released under `GPL-3.0-only`.
+
 ## Service categories (Sniffnet, MIT License)
 
 `Resources/ServiceCategories.tsv` maps service names to categories (web, email, chat, media, files …). It is taken from `resources/services/categories.txt` of [Sniffnet](https://github.com/GyulyVGC/sniffnet) (dual-licensed MIT / Apache-2.0; used here under the MIT License), with the entries of the category "other" omitted. No Sniffnet code is used.

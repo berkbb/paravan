@@ -19,7 +19,7 @@
 | `Support/` | `Info.plist`, `Extension-Info.plist`, `Paravan.entitlements`, `ParavanExtension.entitlements`. |
 | `Scripts/` | `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `update-geoip.sh`, `sync_upstream.sh` (developer-only upstream tracker), `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | Swift Testing suites for Core and App. |
-| `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), `upstream-references.md` and `upstream-ledger.json` (tracked open-source study reference and its review position), screenshots. |
+| `docs/` | `reference-architecture-analysis.md` (analysis of the reference application firewall this design follows), `upstream-references.md` and `upstream-ledger.json` (LuLu, the tracked GPL-3.0 study reference, its review position and the features modelled on it), screenshots. |
 | `.agents/` | Agent constitution, context, rules and skills (English only). |
 
 ## Architecture
@@ -36,7 +36,7 @@ When `ExtensionManager.unavailableReason()` returns a reason (ad-hoc build witho
 
 ### Rule precedence
 
-`RuleEngine.evaluate` keeps the matching rule with the highest `specificity`: priority (+1000), specific process (+100), host (+50) > address (+45) > domain (+40) > range (+30) > local/broadcast (+20), single port (+8) > range (+5), protocol (+3), direction (+1). Equal scores: deny beats allow. No match returns `.ask`, which the operation mode resolves.
+`RuleEngine.evaluate` keeps the matching rule with the highest `specificity`: priority (+1000), specific process (+100), host (+50) > address (+45) > domain (+40) > range (+30) > local/broadcast (+20), single port (+8) > range (+5), protocol (+3), direction (+1). Equal scores: deny beats allow. No match returns `.ask`, which the operation mode resolves. In the process step a specific program ranks above a folder rule or a rule matched through an ancestor (`Rule.includesChildren`), which rank above "Any macOS Process" and "Any Process"; wildcard patterns rank with domains and start–end ranges with address ranges.
 
 ### Geolocation data
 

@@ -46,6 +46,7 @@ Paravan (Romanian *paravan* = screen, shield) is a native network monitor and ap
 - **Monitor comfort:** hide noisy processes, keep an encrypted traffic history between launches (AES-GCM, key in the login keychain, 3–30 days), minimized connection alerts and a review list for queued alerts.
 - **Fast decisions:** Control Center with five-minute allow/deny and countdown badges, recently denied connections with actions, alert keyboard shortcuts, scoped search (`app:`, `host:`, `ip:`, `port:`, `via:`, `user:` …) and a rule chain that shows which rule wins and why.
 - **Flexible rules:** allow, deny or ask; several destinations in one rule; local rule groups that turn on and off together; multi-rule edit and import with a merge choice.
+- **Finer rule scopes:** wildcard destinations (`api-*.example.com`, `85.140.*.*`), start–end address ranges (`10.0.0.5-10.0.0.90`), folder rules for every program in a folder, rules that also cover the programs a program starts, process arguments in the alert and monitor details, and an option that keeps the general-purpose tools of macOS (curl, ssh, shells, script interpreters) out of blanket allow rules.
 - **Identity and conditions:** per-rule identity level, helper-process (via) and user conditions, and explanations for unsigned, broken, library-invalidated, revoked, developer and unreadable programs.
 - **Housekeeping:** first-launch wizard, unused-rule cleanup, expired temporary rules kept as suggestions, known networks with per-profile operation mode, and daily automatic backups (plus one before every restore).
 - **Command-line tool:** `Paravan.app/Contents/MacOS/paravan-cli` lists rules, tests a connection (`check --app … --host … --port …`, exit code 0 allow / 1 deny / 2 no rule), backs up, exports, switches profiles and rule groups, updates rule groups, reads and writes preferences and prints the traffic history as CSV (`log-traffic`).
@@ -114,3 +115,5 @@ APP_PROFILE=~/Profiles/Paravan.provisionprofile EXT_PROFILE=~/Profiles/ParavanEx
 ## License & Third-Party Notices
 
 Paravan is free software licensed under the **GNU General Public License v3.0 only** (`GPL-3.0-only`); see [LICENSE](LICENSE). It bundles no third-party code; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the Apple frameworks and system tools it relies on and the licenses of the suggested blocklists.
+
+Some rule features follow ideas studied in [LuLu](https://github.com/objective-see/LuLu), the free, open-source macOS firewall by Objective-See (GNU General Public License v3.0). They were written from scratch for Paravan; no LuLu code or asset is included.
