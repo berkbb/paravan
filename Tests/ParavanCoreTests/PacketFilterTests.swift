@@ -54,13 +54,13 @@ import Testing
         #expect(!rejected.ruleText.contains("pass"))
 
         let accepted = [
-            Rule(process: .anyProcess, action: .deny, remote: .address("FE80:0:0:0:0:0:0:1%en0")),
+            Rule(process: .anyProcess, action: .deny, remote: .address("2001:DB8:0:0:0:0:0:1%en0")),
             Rule(process: .anyProcess, action: .deny, remote: .addressRange("2001:DB8:0:0::/48")),
             Rule(process: .anyProcess, action: .deny, remote: .address(" 198.51.100.7")),
         ]
         let plan = PacketFilter.plan(for: accepted, activeProfile: nil, resolve: resolver)
         #expect(plan.appliedRuleIDs == accepted.map(\.id))
-        #expect(plan.ruleText.contains("block drop out quick from any to fe80::1\n"))
+        #expect(plan.ruleText.contains("block drop out quick from any to 2001:db8::1\n"))
         #expect(plan.ruleText.contains("block drop out quick from any to 2001:db8::/48\n"))
         #expect(plan.ruleText.contains("block drop out quick from any to 198.51.100.7\n"))
         for line in plan.ruleText.split(separator: "\n") {

@@ -197,7 +197,8 @@ import Testing
     @Test func mappedIPv4PatternIsInvalid() throws {
         #expect(!HostPattern.isValid("::ffff:10.*"))
         #expect(RemoteSpec.parse("::ffff:10.*") == nil)
-        #expect(HostPattern.isValid("2001:db8:*") && HostPattern.isValid("fe80::*") && HostPattern.isValid("10.*"))
+        // "::" içeren yeni desen geçersizdir (üçüncü tur, B-4); tam yazımı geçerlidir.
+        #expect(HostPattern.isValid("2001:db8:*") && !HostPattern.isValid("fe80::*") && HostPattern.isValid("fe80:0:*") && HostPattern.isValid("10.*"))
         // Eşlenmiş adres IPv4 desenine uyar.
         #expect(HostPattern.matchesAddress("10.*", try #require(IPAddress.parse("::ffff:10.1.2.3"))))
     }

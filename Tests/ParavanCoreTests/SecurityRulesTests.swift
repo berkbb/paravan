@@ -92,10 +92,10 @@ import Testing
     }
 
     @Test func patternNeedsOneCompleteLiteralPart() {
-        for valid in ["*.example.com", "ads*.example.com", "api-*.example.com", "85.140.*.*", "10.*", "2001:db8:*", "fe80::*"] {
+        for valid in ["*.example.com", "ads*.example.com", "api-*.example.com", "85.140.*.*", "10.*", "2001:db8:*", "fe80:0:*"] {
             #expect(HostPattern.isValid(valid), "\(valid)")
         }
-        for invalid in ["*e*", "*.*m", "*.c*", "*", "*.*", "*.*.*.*", "*:*", "api-*", "exa*mple:80", "a b*.com", "example.com", ""] {
+        for invalid in ["*e*", "*.*m", "*.c*", "*", "*.*", "*.*.*.*", "*:*", "api-*", "exa*mple:80", "a b*.com", "example.com", "", "fe80::*"] {
             #expect(!HostPattern.isValid(invalid), "\(invalid)")
         }
         #expect(RemoteSpec.parse("*e*") == nil && RemoteSpec.parse("85.140.*.*") == .pattern("85.140.*.*"))

@@ -179,50 +179,47 @@ import Testing
 
     @Test func alertPanelClassifiesOnlyHardwarePointerAndKeyEventsAsReal() {
         let hid = SyntheticInput.hidSystemState
-        #expect(AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: hid))
-        #expect(AlertRealInput.isReal(type: .keyDown, sourceStateID: hid))
+        let kernel = SyntheticInput.hardwareSourcePID
+        #expect(AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: hid, sourcePID: kernel))
+        #expect(AlertRealInput.isReal(type: .keyDown, sourceStateID: hid, sourcePID: kernel))
         // Benzetilmiş olay (başka bir olay kaynağı durumu), kaynağı bilinmeyen olay ve fare / tuş dışı olaylar gerçek değildir.
-        #expect(!AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: 0))
-        #expect(!AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: nil))
-        #expect(!AlertRealInput.isReal(type: .appKitDefined, sourceStateID: hid))
-        #expect(!AlertRealInput.isReal(type: .mouseMoved, sourceStateID: hid))
+        #expect(!AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: 0, sourcePID: kernel))
+        #expect(!AlertRealInput.isReal(type: .leftMouseDown, sourceStateID: nil, sourcePID: kernel))
+        #expect(!AlertRealInput.isReal(type: .appKitDefined, sourceStateID: hid, sourcePID: kernel))
+        #expect(!AlertRealInput.isReal(type: .mouseMoved, sourceStateID: hid, sourcePID: kernel))
     }
 
     @Test func realInputTrackerAcceptsOnlyMenusOpenedByRealInput() {
         let tracker = AlertRealInput()
-        let start = Date()
-        #expect(!tracker.changeStemsFromRealInput(now: start))
+        #expect(!tracker.changeStemsFromRealInput())
 
         // Gerçek tıklama iletilirken değişiklik gerçek girdidendir; iletim bitince değildir.
         tracker.beginDispatch(real: true)
-        #expect(tracker.changeStemsFromRealInput(now: start))
+        #expect(tracker.changeStemsFromRealInput())
         tracker.endDispatch(real: true)
-        #expect(!tracker.changeStemsFromRealInput(now: start))
+        #expect(!tracker.changeStemsFromRealInput())
 
         // Benzetilmiş olay iletimi sayılmaz.
         tracker.beginDispatch(real: false)
-        #expect(!tracker.changeStemsFromRealInput(now: start))
+        #expect(!tracker.changeStemsFromRealInput())
         tracker.endDispatch(real: false)
 
-        // Gerçek tıklamayla açılan menü: izlenirken ve kapandıktan kısa süre sonra seçim kabul edilir.
+        // Gerçek tıklamayla açılan menü: yalnızca izlenirken seçim kabul edilir (kapandıktan sonraki süre
+        // RoundThreeInputAppTests içinde sınanır).
         let realMenu = NSMenu()
         tracker.beginDispatch(real: true)
         tracker.menuBeganTracking(ObjectIdentifier(realMenu))
         tracker.endDispatch(real: true)
-        #expect(tracker.changeStemsFromRealInput(now: start))
-        tracker.menuEndedTracking(ObjectIdentifier(realMenu), now: start)
-        #expect(tracker.changeStemsFromRealInput(now: start.addingTimeInterval(AlertRealInput.menuGrace / 2)))
-        #expect(!tracker.changeStemsFromRealInput(now: start.addingTimeInterval(AlertRealInput.menuGrace + 0.01)))
-        // Saat geri alınmışsa kabul edilmez.
-        #expect(!tracker.changeStemsFromRealInput(now: start.addingTimeInterval(-5)))
+        #expect(tracker.changeStemsFromRealInput())
+        tracker.menuEndedTracking(ObjectIdentifier(realMenu))
+        #expect(!tracker.changeStemsFromRealInput())
 
         // Erişilebilirlik eylemiyle (gerçek olay olmadan) açılan menü sayılmaz.
         let axMenu = NSMenu()
-        let later = start.addingTimeInterval(10)
         tracker.menuBeganTracking(ObjectIdentifier(axMenu))
-        #expect(!tracker.changeStemsFromRealInput(now: later))
-        tracker.menuEndedTracking(ObjectIdentifier(axMenu), now: later)
-        #expect(!tracker.changeStemsFromRealInput(now: later))
+        #expect(!tracker.changeStemsFromRealInput())
+        tracker.menuEndedTracking(ObjectIdentifier(axMenu))
+        #expect(!tracker.changeStemsFromRealInput())
     }
 
     // MARK: - M-5: reddedilen seçici değişikliği

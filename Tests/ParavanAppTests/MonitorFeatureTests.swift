@@ -725,13 +725,16 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         #expect(model.visibleConnections.contains { $0.process.isNetworkExtension })
     }
 
-    @Test func appleServiceExplanationIsShownAsPolicy() throws {
+    @Test func appleServiceExplanationIsShownAsPolicy() async throws {
         let (model, defaults, folder) = try makeFeatureModel()
         defer {
             defaults.remove()
             try? FileManager.default.removeItem(at: folder)
         }
         let trustd = ProcessIdentity(path: "/usr/libexec/trustd", signingIdentifier: "com.apple.trustd", displayName: "trustd", isAppleSystem: true)
+        // İmza ana iş parçacığının dışında denetlenir; açıklama sonuç gelince verilir.
+        _ = model.accessPolicy(for: trustd)
+        await SignatureLookups.shared.settle()
         let policy = try #require(model.accessPolicy(for: trustd))
         #expect(policy.applicationDescription == model.t(.appleServiceTrust) && policy.developerName == model.t(.iapBuiltinSource))
         // Olaysız bir eylem (VoiceOver kapalı) benzetilmiş sayılır; koruma kapatılınca kabul edilir.
@@ -1082,7 +1085,8 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
             try? FileManager.default.removeItem(at: folder)
         }
         model.settings.operationMode = .silentAllow
-        let path = "/Applications/Paravan.app/Contents/MacOS/Paravan"
+        // Paravan'ın kendi programı: çalışan uygulamanın (burada test çalıştırıcısının) paketinin içinde.
+        let path = Bundle.main.bundleURL.resolvingSymlinksInPath().appendingPathComponent("Contents/MacOS/Paravan").path
         let first = ProcessIdentity(path: path, bundleIdentifier: ParavanIPC.appBundleIdentifier, signingIdentifier: ParavanIPC.appBundleIdentifier, displayName: "Paravan")
         var second = first
         second.codeHash = "abcd"
@@ -1097,7 +1101,8 @@ private func sampleRecord(_ name: String, signing: String? = "test.app", team: S
         model.observeSignature(of: other)
         model.observeSignature(of: otherChanged)
         #expect(model.rules.contains { $0.origin == .identityCheck })
-        #expect(AppModel.isOwnProcess(ProcessIdentity(path: "/x/Paravan.app/Contents/MacOS/paravan-cli")))
+        // Yolda "Paravan.app" geçmesi yetmez (D-10).
+        #expect(!AppModel.isOwnProcess(ProcessIdentity(path: "/x/Paravan.app/Contents/MacOS/paravan-cli")))
     }
 
     @Test func controlCenterTemporaryRulesAndDeniedGroups() throws {

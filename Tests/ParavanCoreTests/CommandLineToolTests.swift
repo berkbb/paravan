@@ -35,7 +35,7 @@ import Testing
         #expect(cli.run(["write-preference", "monitorHistoryDays", "7"]) == 0 && prefs["monitorHistoryDays"] as? Int == 7)
         // Kilit komut satırını kapsıyorsa yazma reddedilir.
         cli.writesLocked = { true }
-        #expect(cli.run(["write-preference", "alertMinimized", "true"]) == CommandLineTool.ExitCode.failure && prefs["alertMinimized"] as? Bool == false)
+        #expect(cli.run(["write-preference", "alertMinimized", "true"]) == CommandLineTool.ExitCode.noPermission && prefs["alertMinimized"] as? Bool == false)
         cli.writesLocked = { false }
         // Kural grubu güncelleme: sahte indirme.
         let list = Blocklist(name: "Ads", url: URL(string: "https://example.invalid/hosts")!, format: .domains)

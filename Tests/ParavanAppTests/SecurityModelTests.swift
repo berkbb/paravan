@@ -565,9 +565,10 @@ private func waitUntil(_ condition: () -> Bool) async throws {
             defaults.remove()
             try? FileManager.default.removeItem(at: folder)
         }
-        model.settings.extraLocalRanges = "10.9.0.0/16; 192.0.2.7\n2001:db8::/32, not-an-address"
+        // Yerel adres alanının dışındaki aralık (2001:db8::/32) gönderilmez (üçüncü inceleme turu, A-2).
+        model.settings.extraLocalRanges = "10.9.0.0/16; 192.168.7.7\nfd00:db8::/32, not-an-address, 2001:db8::/32"
         let pushed = model.filterConfiguration.extraLocalRanges
-        #expect(pushed == ["10.9.0.0/16", "192.0.2.7/32", "2001:db8::/32"])
+        #expect(pushed == ["10.9.0.0/16", "192.168.7.7/32", "fd00:db8::/32"])
         // Uzantı her girdiyi CIDR olarak okur: uygulamadaki aralıklarla aynı küme çıkar.
         #expect(pushed.compactMap(IPAddress.parseCIDR) == model.settings.parsedExtraLocalRanges)
     }

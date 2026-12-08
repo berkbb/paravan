@@ -61,7 +61,9 @@ import Testing
         // Kilitliyken olağan: liste güncellemesi girdileri yeni kimliklerle, listeye göre açık/kapalı yeniden üretir.
         let updated = BlocklistParser.rules(for: BlocklistParser.parse("a.example\nc.example\nfalse.example", format: .domains), blocklist: list, approved: true)
         #expect(updated.count == 3 && updated.contains { !$0.isEnabled })
-        #expect(snapshot.matches(RuleDocument(rules: updated, blocklists: [list]), now: now))
+        var recorded = list
+        recorded.lastUpdated = now.addingTimeInterval(60) // güncelleme anını işler (`BlocklistUpdate.record`)
+        #expect(snapshot.matches(RuleDocument(rules: updated, blocklists: [recorded]), now: now.addingTimeInterval(120)))
 
         // Dışarıdan: girdi kapatıldı.
         var tampered = original
@@ -100,7 +102,9 @@ import Testing
         let fresh = Rule(process: app, action: .deny, remote: .domain("new.example"), groupID: group.id, origin: .blocklist)
         let policy = RuleOperations.applyGroupPolicy([known, fresh], previous: [known], newDisabled: true, rejectAllow: false)
         #expect(policy.contains { !$0.isEnabled })
-        #expect(snapshot.matches(RuleDocument(rules: policy, blocklists: [group]), now: now))
+        var recorded = group
+        recorded.lastUpdated = now.addingTimeInterval(60) // güncelleme anını işler (`BlocklistUpdate.record`)
+        #expect(snapshot.matches(RuleDocument(rules: policy, blocklists: [recorded]), now: now.addingTimeInterval(120)))
 
         var tampered = original
         tampered.rules[0].isEnabled = false

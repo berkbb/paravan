@@ -15,17 +15,18 @@ import Testing
     }
 
     @Test func commandsQuoteThePathAndSetRootOwnership() {
-        let marker = EditingLockMarker()
-        #expect(marker.createCommand.contains("'/Library/Application Support/Paravan/editing-lock'"))
+        let marker = EditingLockMarker(uid: 501, userName: "someone")
+        #expect(marker.createCommand.contains("'/Library/Application Support/Paravan/editing-lock-501'"))
         #expect(marker.createCommand.contains("chown root:wheel"))
         #expect(!marker.createCommand.contains("\""))
-        #expect(marker.removeCommand == "/bin/rm -f '/Library/Application Support/Paravan/editing-lock' '/Library/Application Support/Paravan/locked-rules.json'")
+        #expect(marker.removeCommand == "/bin/rm -f '/Library/Application Support/Paravan/editing-lock-501' '/Library/Application Support/Paravan/locked-rules-501.json'"
+            + " '/Library/Application Support/Paravan/editing-lock' '/Library/Application Support/Paravan/locked-rules.json'")
         // Kopya dosya yoluyla değil, komutun içinde taşınır: root kullanıcının yazabildiği hiçbir yolu okumaz.
         let content = Data("{\"rules\":[]}\n".utf8)
         let command = marker.createCommand(snapshot: content)
-        #expect(command.contains(" && " + EditingLockMarker.embedded(content) + " > '/Library/Application Support/Paravan/locked-rules.json.new'"
-            + " && /bin/mv -f '/Library/Application Support/Paravan/locked-rules.json.new' '/Library/Application Support/Paravan/locked-rules.json'"))
-        #expect(command.hasSuffix("/usr/sbin/chown root:wheel '/Library/Application Support/Paravan/locked-rules.json' && /bin/chmod 644 '/Library/Application Support/Paravan/locked-rules.json'"))
+        #expect(command.contains(" && " + EditingLockMarker.embedded(content) + " > '/Library/Application Support/Paravan/locked-rules-501.json.new'"
+            + " && /bin/mv -f '/Library/Application Support/Paravan/locked-rules-501.json.new' '/Library/Application Support/Paravan/locked-rules-501.json'"))
+        #expect(command.contains("/usr/sbin/chown root:wheel '/Library/Application Support/Paravan/locked-rules-501.json' && /bin/chmod 600 '/Library/Application Support/Paravan/locked-rules-501.json'"))
         #expect(!command.contains("/bin/cp") && !command.contains("/tmp") && !command.contains("/var/folders"))
         #expect(!command.contains("\"") && !command.contains("\\") && !command.contains("$") && !command.contains("`"))
         #expect(PacketFilter.administratorScript(command).hasSuffix("with administrator privileges"))
@@ -116,7 +117,8 @@ import Testing
         var normal = original
         normal.rules.append(Rule(process: .anyProcess, action: .deny, remote: .domain("y.example"), groupID: list.id, origin: .blocklist))
         normal.rules.append(Rule(process: app, action: .deny, direction: .any, isPriority: true, origin: .identityCheck))
-        #expect(snapshot.matches(normal, now: now))
+        normal.blocklists[0].lastUpdated = now.addingTimeInterval(60) // güncelleme anını işler (`BlocklistUpdate.record`)
+        #expect(snapshot.matches(normal, now: now.addingTimeInterval(120)))
     }
 
     /// Kural grubunun izin kuralları kopyaya girer; kilitliyken gelen güncelleme onları değiştiremez, ret kuralları yenilenir.
@@ -134,7 +136,9 @@ import Testing
         let freshDeny = Rule(process: app, action: .deny, remote: .domain("worse.example"), groupID: group.id, origin: .blocklist)
         let updated = LockSnapshot.lockedGroupUpdate([freshAllow, freshDeny], previous: [allow, deny])
         #expect(updated.map(\.id) == [allow.id, freshDeny.id])
-        #expect(snapshot.matches(RuleDocument(rules: updated, blocklists: [group]), now: now))
+        var recorded = group
+        recorded.lastUpdated = now.addingTimeInterval(60) // güncelleme anını işler (`BlocklistUpdate.record`)
+        #expect(snapshot.matches(RuleDocument(rules: updated, blocklists: [recorded]), now: now.addingTimeInterval(120)))
         // Kilit yokken yapılacak olağan güncelleme kopyayla uyuşmaz: yeni izin kuralı açılışta atılır.
         let unlocked = RuleDocument(rules: [freshAllow, freshDeny], blocklists: [group])
         #expect(!snapshot.matches(unlocked, now: now))

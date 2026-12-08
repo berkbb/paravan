@@ -230,11 +230,12 @@ import Testing
     }
 
     @Test func syntheticInputClassification() {
-        #expect(!SyntheticInput.isSynthetic(sourceStateID: SyntheticInput.hidSystemState, voiceOverRunning: false))
-        #expect(SyntheticInput.isSynthetic(sourceStateID: -1, voiceOverRunning: false))
-        #expect(SyntheticInput.isSynthetic(sourceStateID: 0, voiceOverRunning: true))
-        #expect(SyntheticInput.isSynthetic(sourceStateID: nil, voiceOverRunning: false))
-        #expect(!SyntheticInput.isSynthetic(sourceStateID: nil, voiceOverRunning: true))
+        let kernel = SyntheticInput.hardwareSourcePID
+        #expect(!SyntheticInput.isSynthetic(sourceStateID: SyntheticInput.hidSystemState, sourcePID: kernel, voiceOverRunning: false))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: -1, sourcePID: kernel, voiceOverRunning: false))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: 0, sourcePID: kernel, voiceOverRunning: true))
+        #expect(SyntheticInput.isSynthetic(sourceStateID: nil, sourcePID: nil, voiceOverRunning: false))
+        #expect(!SyntheticInput.isSynthetic(sourceStateID: nil, sourcePID: nil, voiceOverRunning: true))
     }
 }
 
