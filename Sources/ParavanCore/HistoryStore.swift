@@ -95,6 +95,22 @@ public struct HistoryStore: Sendable {
         case badHeader
         case unsupportedVersion(UInt8)
         case noKey
+        /// Dosya ya da anahtar şu an okunamıyor (Anahtar Zinciri kilitli ya da erişimi reddetti, dosya açılamadı). Geçicidir:
+        /// dosya yana alınmaz ve üzerine yazılmaz, okuma sonra yeniden denenir.
+        case unavailable(String)
+
+        /// Dosya var olan anahtarla bir daha okunamaz mı (anahtar yok ya da dosya çözülemiyor)? Yalnızca o zaman yana
+        /// alınır.
+        public var isPermanent: Bool {
+            if case .unavailable = self { return false }
+            return true
+        }
+    }
+
+    /// Okuma hatası kalıcı mı: anahtar yok, dosya bozuk ya da var olan anahtarla çözülemiyor. Geçici hatalar
+    /// (`StoreError.unavailable`) dışındaki her hata kalıcıdır.
+    public static func isPermanentLoadFailure(_ error: any Error) -> Bool {
+        (error as? StoreError)?.isPermanent ?? true
     }
 
     public func save(_ snapshot: HistorySnapshot) throws {
@@ -117,13 +133,17 @@ public struct HistoryStore: Sendable {
     }
 
     /// Dosya yoksa nil. Anahtar yoksa ya da dosya çözülemiyorsa hata fırlatır (çağıran günlüğe yazar ve boş başlar).
+    /// Dosya açılamıyorsa ya da Anahtar Zinciri anahtarı şu an vermiyorsa `StoreError.unavailable` (geçici).
     public func load() throws -> HistorySnapshot? {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
-        let data = try Data(contentsOf: fileURL)
+        let data: Data
+        do { data = try Data(contentsOf: fileURL) } catch { throw StoreError.unavailable(String(describing: error)) }
         guard data.count > Self.magic.count + 1, data.prefix(Self.magic.count) == Self.magic else { throw StoreError.badHeader }
         let version = data[data.startIndex + Self.magic.count]
         guard version == Self.formatVersion else { throw StoreError.unsupportedVersion(version) }
-        guard let key = try keyProvider.key(create: false) else { throw StoreError.noKey }
+        let stored: SymmetricKey?
+        do { stored = try keyProvider.key(create: false) } catch { throw StoreError.unavailable(String(describing: error)) }
+        guard let key = stored else { throw StoreError.noKey }
         let box = try AES.GCM.SealedBox(combined: data.dropFirst(Self.magic.count + 1))
         let compressed = try AES.GCM.open(box, using: key)
         let json = try (compressed as NSData).decompressed(using: .lzfse) as Data

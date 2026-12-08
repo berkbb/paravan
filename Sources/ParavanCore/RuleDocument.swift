@@ -154,7 +154,19 @@ public struct RuleStore: Sendable {
     public func loadResult() -> LoadResult {
         var found = false
         for (index, url) in [fileURL, fileURL.appendingPathExtension("bak")].enumerated() {
-            guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
+            // Var olup okunamayan dosya (ör. izinleri değiştirilmiş) yok sayılmaz: kullanıcının kuralları oradadır ve ilk
+            // kayıt önceki kopyayı silip dosyanın yerine yenisini yazardı.
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch {
+                if FileManager.default.fileExists(atPath: url.path) {
+                    found = true
+                    AppLog.shared.warning(.rules, "Rule file exists but could not be opened", detail: url.lastPathComponent)
+                }
+                continue
+            }
+            guard !data.isEmpty else { continue }
             found = true
             if let document = try? RuleDocument.decode(data) { return .loaded(document, fromPreviousCopy: index > 0) }
             AppLog.shared.warning(.rules, "Rule file could not be read; trying the previous copy", detail: url.lastPathComponent)
@@ -312,17 +324,10 @@ public enum RuleOperations {
     /// İçe aktarılan kural dosyadaki kökenine, grubuna ve sayaçlarına güvenilmeden eklenir: her zaman kullanıcı kuralıdır
     /// (kural listelerinde görünür, engel listesi girdisi gibi gizlenemez ve kimlik denetimi önceliğini alamaz), hiçbir
     /// listeye ya da kural grubuna bağlı değildir, kullanım bilgisi sıfırdır ve gelecekte oluşturulmuş olamaz. Süreç
-    /// kimliği (ve aracı süreç) `importedIdentity` ile denetlenir; "yalnızca kod tanımlayıcısı" düzeyi imza düzeyine
-    /// döner (gevşek düzeyi kullanıcı düzenleyicide onaylayarak seçer). Kimlik güvenle eşlenemiyorsa nil (kural alınmaz).
+    /// kimliği (ve aracı süreç), kimlik düzeyi ve klasör kuralının genişliği `importedScope` ile denetlenir. Kimlik
+    /// güvenle eşlenemiyorsa ya da klasör fazla genişse nil (kural alınmaz).
     static func imported(_ rule: Rule, approved: Bool, now: Date = Date()) -> Rule? {
-        var rule = rule
-        guard let process = importedIdentity(rule.process) else { return nil }
-        rule.process = process
-        if let via = rule.via {
-            guard let checked = importedIdentity(via) else { return nil }
-            rule.via = checked
-        }
-        if rule.identityLevel == .codeIdentifier { rule.identityLevel = .signature }
+        guard var rule = importedScope(rule) else { return nil }
         rule.id = UUID()
         rule.isApproved = approved
         rule.origin = .user
@@ -339,10 +344,20 @@ public enum RuleOperations {
     /// - değilse yola döner (tanımlayıcı ve paket kimliği atılır; ikisi de programın kendi beyanıdır);
     /// - yol da yoksa eşlenemez: nil (aksi hâlde "herhangi bir süreç" kuralına dönüşürdü).
     /// Kod sağlaması olan ad-hoc kimlik aynı derlemeye uyar ve olduğu gibi kalır. Boş takım alanı takımsız sayılır.
+    /// İmza tanımlayıcısı olmayan kimlik imzasız program kimliğidir: Apple işareti atılır (imzasız kural yalnızca yola ve
+    /// paket kimliğine bakar, işaret bir şey denetlemez); dosya özeti yoksa paket kimliği de atılır (programın kendi
+    /// beyanıdır, aynı kimliği bildiren her imzasız programa uyardı) ve yol gerekir. "Herhangi bir süreç" ve "herhangi
+    /// bir Apple süreci" olduğu gibi kalır.
     static func importedIdentity(_ identity: ProcessIdentity) -> ProcessIdentity? {
         var identity = identity
         if identity.teamIdentifier?.isEmpty == true { identity.teamIdentifier = nil }
-        guard let signing = identity.signingIdentifier, !signing.isEmpty, identity.teamIdentifier == nil, !identity.isAppleSystem,
+        if identity.isAnyProcess || identity.isAnyAppleProcess { return identity }
+        if (identity.signingIdentifier ?? "").isEmpty {
+            identity.isAppleSystem = false
+            if (identity.fileHash ?? "").isEmpty { identity.bundleIdentifier = nil }
+            return identity.path.isEmpty ? nil : identity
+        }
+        guard let signing = identity.signingIdentifier, identity.teamIdentifier == nil, !identity.isAppleSystem,
               (identity.codeHash ?? "").isEmpty else { return identity }
         if signing.lowercased().hasPrefix("com.apple.") {
             identity.isAppleSystem = true
@@ -508,8 +523,26 @@ public enum FactoryRules {
         return copy
     }
 
-    /// Var olan listeye eksik fabrika kurallarını ekler; kullanıcının kapattıkları korunur.
+    /// Var olan listeye eksik fabrika kurallarını ekler; kullanıcının kapattıkları korunur. Bir fabrika kimliğini taşıyan
+    /// ama fabrika kökenli olmayan kural (bu tanımı bilmeyen eski bir sürüm onu kullanıcı kuralına indirmişti: sürüm
+    /// düşürülüp yeniden yükseltildi) fabrika kuralının yerini tutmaz: tanımla aynı şeyi söylüyorsa yeniden fabrika
+    /// kuralı olur (açık/kapalı durumu, sayaçları ve notu kalır), değiştirilmişse yeni bir kimlikle kullanıcı kuralı
+    /// olarak kalır ve fabrika kuralı ayrıca eklenir.
     public static func ensure(in rules: inout [Rule]) {
+        var restoredIDs = Set(rules.filter { $0.origin == .factory }.map(\.id))
+        for index in rules.indices where rules[index].origin != .factory {
+            guard let definition = all.first(where: { $0.id == rules[index].id }) else { continue }
+            let rule = rules[index]
+            if rule.origin == .user, rule.signature == definition.signature, rule.isPriority == definition.isPriority,
+               rule.lifetime == definition.lifetime, rule.expiresAt == nil, restoredIDs.insert(rule.id).inserted {
+                var restored = rule
+                restored.origin = .factory
+                restored.isApproved = definition.isApproved
+                rules[index] = canonical(restored)
+            } else {
+                rules[index].id = UUID()
+            }
+        }
         let existing = Set(rules.map(\.id))
         for rule in all where !existing.contains(rule.id) { rules.append(rule) }
     }

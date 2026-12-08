@@ -72,6 +72,9 @@ public struct ProfileSwitching: Codable, Hashable, Sendable {
     public var assignments: [NetworkAssignment]
     /// `activateProfile` politikasının profili (eski belgelerde yok).
     public var unknownNetworkProfileID: UUID?
+    /// Ayarlardaki anahtar: ağa göre değişimin kendiliğinden etkinleştirdiği profilin kimliği. Etkin profil bu değilse
+    /// elle seçilmiştir. Komut satırı aracı da profili değiştirince bu ayarı siler.
+    public static let automaticProfileKey = "automaticProfileID"
 
     public init(isEnabled: Bool = false, unknownNetworkPolicy: UnknownNetworkPolicy = .ask, assignments: [NetworkAssignment] = []) {
         self.isEnabled = isEnabled

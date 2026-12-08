@@ -10,6 +10,8 @@ public struct ManagedConfiguration: Sendable {
     public static let lockEditing = "securityLockEditing"
     public static let denyUnsigned = "securityDenyUnsigned"
     public static let verifyServerNames = "securityVerifyServerNames"
+    /// "Herkesi etkileyen kurallar için yönetici iste": kuruluş açık tutabilir (kullanıcı kapatamaz, sıfırlama da).
+    public static let adminForGlobalRules = "securityAdminForGlobalRules"
     /// Kurulum sihirbazını atlar (true): kuruluş ayarları profille verir.
     public static let skipSetup = "SkipSetupWizard"
     /// Kilidin kapsamı.
@@ -33,8 +35,8 @@ public struct ManagedConfiguration: Sendable {
 
     public init(defaults: UserDefaults) {
         let keys = [
-            Self.operationMode, Self.filterEnabled, Self.lockEditing, Self.denyUnsigned, Self.verifyServerNames, Self.ruleGroups, Self.skipSetup,
-            Self.lockCoversSettings, Self.lockCoversCommandLine, Self.lockAllowsProfileSwitching,
+            Self.operationMode, Self.filterEnabled, Self.lockEditing, Self.denyUnsigned, Self.verifyServerNames, Self.adminForGlobalRules,
+            Self.ruleGroups, Self.skipSetup, Self.lockCoversSettings, Self.lockCoversCommandLine, Self.lockAllowsProfileSwitching,
         ]
         forcedKeys = Set(keys.filter { defaults.objectIsForced(forKey: $0) })
         skipsSetup = forcedKeys.contains(Self.skipSetup) && defaults.bool(forKey: Self.skipSetup)

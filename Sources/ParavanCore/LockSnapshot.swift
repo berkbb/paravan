@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import CryptoKit
 import Foundation
 
 /// Düzenleme kilidinin koruduğu kısım: kalıcı kurallar (engel listesi ve kimlik denetimi kökenli ret kuralları hariç),
 /// profiller ve engel listesi abonelikleri. Kilitlenirken root'a ait bir kopyası alınır; açılışta kural dosyası bu
 /// kopyayla uyuşmuyorsa (kullanıcı dosyayı elle değiştirmiş) korunan kısım kopyadan geri yüklenir. Kilitliyken
-/// uyarılar yalnızca geçici kural oluşturur, sayaçlar ve liste güncellemeleri ise karşılaştırmaya girmez.
+/// uyarılar yalnızca geçici kural oluşturur, sayaçlar ve liste güncellemeleri ise karşılaştırmaya girmez. Yapılandırma
+/// profilinin (MDM) listeleri ve ret girdileri kopyaya girmez ve geri yüklenmez: onları açılışta profil uydurur.
 public struct LockSnapshot: Codable, Equatable, Sendable {
     public var rules: [Rule]
     public var profiles: [Profile]
     public var blocklists: [Blocklist]
+    /// Kopyanın ait olduğu hesap (kullanıcı kimliği). Önceki sürümlerin Mac başına tek kopyasında yok.
+    public var uid: UInt32?
     /// Etkin profil, profil değişimi ve engel listesi girdilerinin açık/kapalı durumu. Önceki sürümlerin kopyalarında
     /// yok: yoksa bunlar karşılaştırılmaz (eski kopyalar doğrulanmaya devam eder).
     public var state: State?
@@ -23,6 +27,10 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         /// "Yeni kurallar kapalı eklensin" seçenekli kural gruplarının kilitlenirken açık olan ret girdileri
         /// ("grup|anahtar"): kilitliyken gelen güncellemede yalnızca bunların dışındakiler kapalı gelebilir.
         public var groupEntries: [String]
+        /// Kilitlenme anı ve listelerin ret girdisi anahtar kümelerinin özeti (liste kimliği → SHA-256). Önceki
+        /// kopyalarda yok: yoksa silinen girdiler denetlenmez.
+        public var takenAt: Date?
+        public var listEntries: [String: String]?
     }
 
     public init(document: RuleDocument, now: Date = Date()) {
@@ -33,8 +41,8 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
             copy.createdAt = PreciseDate.rounded(profile.createdAt)
             return copy
         }.sorted { $0.id.uuidString < $1.id.uuidString }
-        blocklists = document.blocklists.map(Self.normalized).sorted { $0.id.uuidString < $1.id.uuidString }
-        let lists = Dictionary(document.blocklists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        blocklists = document.blocklists.filter { !$0.isManaged }.map(Self.normalized).sorted { $0.id.uuidString < $1.id.uuidString }
+        let lists = Dictionary(document.blocklists.filter { !$0.isManaged }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var disabled: Set<String> = [], group: Set<String> = []
         for rule in document.rules where rule.origin == .blocklist && rule.action == .deny {
             guard let listID = rule.groupID, let list = lists[listID], let key = Blocklist.entryKey(of: rule) else { continue }
@@ -44,8 +52,45 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         }
         state = State(
             activeProfileID: document.activeProfileID, profileSwitching: Self.normalized(document.profileSwitching),
-            disabledEntries: disabled.sorted(), groupEntries: group.sorted()
+            disabledEntries: disabled.sorted(), groupEntries: group.sorted(),
+            takenAt: PreciseDate.rounded(now), listEntries: Self.entryDigests(document)
         )
+    }
+
+    /// Yönetilmeyen her listenin ret girdisi anahtar kümesinin özeti (sıralı anahtarların SHA-256'sı).
+    static func entryDigests(_ document: RuleDocument) -> [String: String] {
+        var keys: [UUID: Set<String>] = [:]
+        for list in document.blocklists where !list.isManaged { keys[list.id] = [] }
+        for rule in document.rules where rule.origin == .blocklist && rule.action == .deny {
+            guard let listID = rule.groupID, keys[listID] != nil, let key = Blocklist.entryKey(of: rule) else { continue }
+            keys[listID]?.insert(key)
+        }
+        return Dictionary(uniqueKeysWithValues: keys.map { id, set in
+            (id.uuidString, SHA256.hash(data: Data(set.sorted().joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined())
+        })
+    }
+
+    /// Ret girdileri kopyadakinden farklı (ör. silinmiş) olan, ama bunu kilitlenmeden sonraki ve şimdiden önceki bir
+    /// güncellemeyle açıklamayan listeler; güncelleme anı ileride olan liste de (sonraki güncellemeyi engellerdi).
+    /// Geri yükleme bu listelerin güncelleme anını siler: liste yeniden indirilir. Kalan açık: dosyayı düzenleyen,
+    /// girdileri silip güncelleme anını bu aralıkta bir ana çekebilir; girdiler listenin sonraki güncellemesinde geri gelir.
+    public func listsNeedingUpdate(_ document: RuleDocument, now: Date = Date()) -> Set<UUID> {
+        listsNeedingUpdate(document, now: now, current: Self.entryDigests(document))
+    }
+
+    private func listsNeedingUpdate(_ document: RuleDocument, now: Date, current: [String: String]) -> Set<UUID> {
+        guard let expected = state?.listEntries, let takenAt = state?.takenAt else { return [] }
+        var result: Set<UUID> = []
+        // Kilitlenirken yönetilmeyen liste belgede "yönetilen" diye işaretlenmişse de denetlenir.
+        for list in document.blocklists {
+            guard let digest = expected[list.id.uuidString] else { continue }
+            if let updated = list.lastUpdated, updated > now {
+                result.insert(list.id)
+            } else if current[list.id.uuidString] != digest, !(list.lastUpdated.map { $0 > takenAt } ?? false) {
+                result.insert(list.id)
+            }
+        }
+        return result
     }
 
     /// Korunan kurallar: kalıcı ve süreli kurallar. Kilitliyken uyarıların oluşturabildiği oturum kuralları (program ya da
@@ -117,20 +162,27 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
     }
 
     /// Etkin profil kopyadakiyle aynı mı, ya da kilitliyken izin verilen bir geçişle mi geldi? Profil değişimi açıksa ağ
-    /// atamalarının ve bilinmeyen ağ politikasının profilleri (ya da profilsiz); `allowsProfileSwitching` (kilitliyken
-    /// elle geçiş ayarı) ise kopyadaki her profil.
+    /// atamalarının profilleri ("etkin profili koru" atamaları hariç) ve bilinmeyen ya da kimliği doğrulanamayan ağda
+    /// yalnızca bilinmeyen ağ politikasının verdiği profil (sor ve kapat: profilsiz; etkinleştir: politikanın profili;
+    /// koru: hiçbiri); `allowsProfileSwitching` (kilitliyken elle geçiş ayarı) ise kopyadaki her profil. Açılışta
+    /// bağlı ağ henüz bilinmez: herhangi bir ağa atanmış profil kabul edilir (ağ bildirilince otomatik geçiş yeniden uygulanır).
     func allowsActiveProfile(_ id: UUID?, state: State, allowsProfileSwitching: Bool) -> Bool {
         if id == state.activeProfileID { return true }
         if let id, !profiles.contains(where: { $0.id == id }) { return false }
         if allowsProfileSwitching { return true }
         let switching = state.profileSwitching
         guard switching.isEnabled else { return false }
-        return id == nil || switching.assignments.contains { $0.profileID == id } || switching.unknownNetworkProfileID == id
+        if switching.assignments.contains(where: { $0.keepsCurrentProfile != true && $0.profileID == id }) { return true }
+        switch switching.unknownNetworkPolicy {
+        case .ask, .deactivateProfile: return id == nil
+        case .activateProfile: return id == switching.unknownNetworkProfileID
+        case .keepCurrent: return false
+        }
     }
 
     /// Kopyadaki listeler (kimliğe göre) ve girdi kümeleri: girdi denetimi için bir kez kurulur.
     private func entryCheck(_ state: State) -> (lists: [UUID: Blocklist], disabled: Set<String>, group: Set<String>) {
-        (Dictionary(blocklists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), Set(state.disabledEntries), Set(state.groupEntries))
+        (Dictionary(blocklists.filter { !$0.isManaged }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), Set(state.disabledEntries), Set(state.groupEntries))
     }
 
     /// Belge bu kopyayla uyuşuyor mu? `allowsProfileSwitching`: kilitliyken elle profil geçişine izin veren ayar.
@@ -141,20 +193,23 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         guard current.state?.profileSwitching == state.profileSwitching,
               allowsActiveProfile(document.activeProfileID, state: state, allowsProfileSwitching: allowsProfileSwitching) else { return false }
         let check = entryCheck(state)
-        return !document.rules.contains { isWronglyDisabled($0, lists: check.lists, disabled: check.disabled, group: check.group) }
+        guard !document.rules.contains(where: { isWronglyDisabled($0, lists: check.lists, disabled: check.disabled, group: check.group) }) else { return false }
+        return listsNeedingUpdate(document, now: now, current: current.state?.listEntries ?? [:]).isEmpty
     }
 
-    /// Süresi dolan kurallar kopyadan da düşer (belgede artık yoklar).
+    /// Süresi dolan kurallar kopyadan da düşer (belgede artık yoklar). Önceki sürümlerin kopyasındaki yönetilen
+    /// listeler de karşılaştırılmaz.
     func active(at now: Date) -> LockSnapshot {
         var copy = self
         copy.rules.removeAll { $0.isExpired(at: now) }
+        copy.blocklists.removeAll { $0.isManaged }
         return copy
     }
 
     /// Korunan kısmı kopyadan geri yükler; geçici kurallar, liste girdileri, sayaçlar ve güncelleme durumları belgedeki
     /// hâliyle kalır.
     public func restore(into document: RuleDocument, now: Date = Date(), allowsProfileSwitching: Bool = false) -> RuleDocument {
-        let rules = active(at: now).rules
+        let active = active(at: now), rules = active.rules, stale = listsNeedingUpdate(document, now: now)
         var restored = document
         let current = Dictionary(document.rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let kept = document.rules.filter { !Self.isProtected($0) }
@@ -170,17 +225,21 @@ public struct LockSnapshot: Codable, Equatable, Sendable {
         restored.rules = protected + kept
         restored.profiles = profiles
         let lists = Dictionary(document.blocklists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        restored.blocklists = blocklists.map { list in
+        let ownIDs = Set(active.blocklists.map(\.id))
+        // Yapılandırma profilinin listeleri belgedeki hâliyle kalır (kopyadaki bir listenin kimliğini taşımıyorsa).
+        let managed = document.blocklists.filter { $0.isManaged && !ownIDs.contains($0.id) }
+        restored.blocklists = active.blocklists.map { list in
             var copy = list
             if let live = lists[list.id] {
-                copy.lastUpdated = live.lastUpdated
+                // Girdileri açıklanmadan değişen ya da güncelleme anı ileride olan liste yeniden indirilir.
+                copy.lastUpdated = stale.contains(list.id) || (live.lastUpdated.map { $0 > now } ?? false) ? nil : live.lastUpdated
                 copy.lastError = live.lastError
                 copy.entryCount = live.entryCount
             }
             return copy
-        }
+        } + managed
         // Kopyada olmayan listelerin girdileri de kaldırılır.
-        let listIDs = Set(blocklists.map(\.id))
+        let listIDs = ownIDs.union(managed.map(\.id))
         restored.rules.removeAll { rule in rule.origin == .blocklist && rule.groupID.map { !listIDs.contains($0) } == true }
         if let active = restored.activeProfileID, !profiles.contains(where: { $0.id == active }) { restored.activeProfileID = nil }
         guard let state else { return restored }
