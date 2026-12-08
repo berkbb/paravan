@@ -97,8 +97,10 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
 
     // MARK: - Karar
 
-    /// Yeni akış. Ayar açıksa ve karar sunucu adına bağlıysa ad önce doğrulanır: ad bağlanılan adrese çözülmüyorsa
-    /// akış adına göre değil adresine göre değerlendirilir (uygulamanın bildirdiği sahte ad kurallardan geçemez).
+    /// Yeni akış. Ayar açıksa ve ad kararı gevşetiyorsa (adla izin, adsız sor ya da reddet …) ad önce doğrulanır: ad
+    /// bağlanılan adrese çözülmüyorsa akış adına göre değil adresine göre değerlendirilir (uygulamanın bildirdiği sahte
+    /// ad kurallardan geçemez). Adla karar aynı ya da daha sıkıysa ad doğrulanmadan kullanılır (ada yazılmış reddetme
+    /// kuralları ve engel listeleri çözücünün yanıtı farklı olsa da uygulanır).
     /// Önbellekte sonuç yoksa çözüm arka planda yapılır ve akış o süre bekletilir; ağ uzantısının akış kuyruğu
     /// engellenmez (çözümün kendi DNS akışı da bu kuyruktan geçer).
     func decide(_ descriptor: FlowDescriptor, flow: NEFilterFlow, provider: FilterDataProvider, signatureValid: Bool, dataPhase: Bool = false) -> Outcome {
