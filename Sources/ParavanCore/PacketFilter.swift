@@ -38,7 +38,8 @@ public enum PacketFilter {
         return rule.remotes.allSatisfy { remote in
             switch remote {
             case .address, .addressRange, .domain, .host: true
-            case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour: false
+            // Başlangıç–bitiş aralıkları ve desenler pf'ye aktarılmaz (pf satırına yalnızca tek adres ve CIDR yazılır).
+            case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour, .addressSpan, .pattern: false
             }
         }
     }
@@ -96,7 +97,7 @@ public enum PacketFilter {
                 if result.count == addressesPerName { break }
             }
             return result.sorted()
-        case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour:
+        case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour, .addressSpan, .pattern:
             return []
         }
     }

@@ -78,7 +78,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
             var configuration = configuration
             configuration.rules = RuleOperations.pruneSessionRules(RuleOperations.pruneExpired(configuration.rules))
             state.configuration = configuration
-            state.engine = RuleEngine(extraLocalRanges: configuration.extraLocalRanges.compactMap(IPAddress.parseCIDR))
+            state.engine = RuleEngine(extraLocalRanges: configuration.extraLocalRanges.compactMap(IPAddress.parseCIDR), asksForNetworkTools: configuration.asksForNetworkTools, ancestors: ProcessAncestry.shared.resolver)
         }
         AppLog.shared.info(.filter, "Loaded the persisted filter configuration (\(configuration.rules.count) rules)")
     }
@@ -405,7 +405,7 @@ final class ExtensionService: NSObject, NSXPCListenerDelegate, ProviderXPC, @unc
         let sender = NSXPCConnection.current().map { AuditToken.userName($0.effectiveUserIdentifier) }
         withState { state in
             state.configuration = configuration
-            state.engine = RuleEngine(extraLocalRanges: configuration.extraLocalRanges.compactMap(IPAddress.parseCIDR))
+            state.engine = RuleEngine(extraLocalRanges: configuration.extraLocalRanges.compactMap(IPAddress.parseCIDR), asksForNetworkTools: configuration.asksForNetworkTools, ancestors: ProcessAncestry.shared.resolver)
             if let sender {
                 if configuration.hidesFromOtherUsers { state.privateUsers.insert(sender) } else { state.privateUsers.remove(sender) }
             }

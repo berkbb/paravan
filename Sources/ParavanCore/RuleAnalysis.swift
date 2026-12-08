@@ -64,7 +64,7 @@ public enum RuleAnalysis {
 
     /// `outer`, `inner`ın uyduğu her bağlantıya da uyar mı?
     public static func covers(_ outer: Rule, _ inner: Rule, engine: RuleEngine) -> Bool {
-        outer.identityLevel == inner.identityLevel && covers(outer.process, inner.process)
+        outer.identityLevel == inner.identityLevel && outer.includesChildren == inner.includesChildren && covers(outer.process, inner.process)
             && (outer.via == nil || inner.via.map { covers(outer.via!, $0) } == true)
             && (outer.user == nil || outer.user == inner.user)
             && (outer.direction == .any || outer.direction == inner.direction)
@@ -101,6 +101,20 @@ public enum RuleAnalysis {
         case (.addressRange(let a), .addressRange(let b)):
             guard let outerRange = IPAddress.parseCIDR(a), let innerRange = IPAddress.parseCIDR(b) else { return false }
             return innerRange.prefix >= outerRange.prefix && outerRange.contains(innerRange.network)
+        case (.addressSpan(let a), .address(let address)):
+            guard let span = IPAddress.parseSpan(a), let value = IPAddress.parse(address) else { return false }
+            return span.contains(value)
+        case (.addressSpan(let a), .addressSpan(let b)):
+            guard let outerSpan = IPAddress.parseSpan(a), let innerSpan = IPAddress.parseSpan(b) else { return false }
+            return outerSpan.contains(innerSpan.low) && outerSpan.contains(innerSpan.high)
+        case (.addressSpan(let a), .addressRange(let cidr)):
+            guard let span = IPAddress.parseSpan(a), let range = IPAddress.parseCIDR(cidr) else { return false }
+            return span.contains(range.network) && span.contains(IPAddress.lastAddress(of: range))
+        case (.addressRange(let cidr), .addressSpan(let b)):
+            guard let range = IPAddress.parseCIDR(cidr), let span = IPAddress.parseSpan(b) else { return false }
+            return range.contains(span.low) && range.contains(span.high)
+        case (.pattern(let a), .pattern(let b)): return a.lowercased() == b.lowercased()
+        case (.pattern(let pattern), .host(let host)): return HostPattern.matches(pattern, host)
         case (.localNetwork, .localNetwork), (.broadcastMulticast, .broadcastMulticast), (.broadcast, .broadcast), (.multicast, .multicast), (.bonjour, .bonjour): return true
         case (.broadcastMulticast, .broadcast), (.broadcastMulticast, .multicast), (.broadcastMulticast, .bonjour), (.multicast, .bonjour): return true
         case (.broadcastMulticast, .address(let address)): return IPAddress.isBroadcastOrMulticast(address)
@@ -169,6 +183,10 @@ public enum RuleAnalysis {
         case (.addressRange(let x), .addressRange(let y)):
             guard let r = IPAddress.parseCIDR(x), let s = IPAddress.parseCIDR(y) else { return true }
             return r.contains(s.network) || s.contains(r.network)
+        case (.address(let x), .addressSpan(let text)), (.addressSpan(let text), .address(let x)):
+            guard let span = IPAddress.parseSpan(text), let value = IPAddress.parse(x) else { return true }
+            return span.contains(value)
+        case (.host(let host), .pattern(let pattern)), (.pattern(let pattern), .host(let host)): return HostPattern.matches(pattern, host)
         case (.address(let x), .localNetwork), (.localNetwork, .address(let x)): return IPAddress.isLocal(x, extra: engine.extraLocalRanges)
         case (.broadcastMulticast, .broadcastMulticast), (.localNetwork, .localNetwork): return true
         case (.address(let x), .broadcastMulticast), (.broadcastMulticast, .address(let x)): return IPAddress.isBroadcastOrMulticast(x)

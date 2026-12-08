@@ -2,7 +2,7 @@
 import Foundation
 
 /// Uyarıda gösterilen ipuçları: imza sorunlarına ek olarak, yeri değiştirilerek çalıştırılan uygulama (App
-/// Translocation) ve benzer görünen uluslararası alan adı.
+/// Translocation), benzer görünen uluslararası alan adı ve başkası adına bağlanan genel amaçlı ağ araçları.
 public enum AlertWarning: Equatable, Sendable {
     /// macOS uygulamayı rastgele bir yoldan çalıştırıyor: yola bağlı kalıcı kurallar tutmayabilir.
     case translocated
@@ -10,9 +10,12 @@ public enum AlertWarning: Equatable, Sendable {
     case internationalizedDomain(unicode: String, ascii: String)
     /// Karşı uç internette görülmemesi gereken özel bir adres (belgelendirme, deneme, ayrılmış …).
     case unusualAddress(address: String, kind: AddressKind, range: String)
+    /// Süreç macOS'un genel amaçlı bir ağ aracı (curl, ssh, kabuk, yorumlayıcı …): onu çalıştıran adına bağlanır.
+    case networkTool(name: String)
 
-    public static func warnings(processPath: String, host: String?, address: String = "") -> [AlertWarning] {
+    public static func warnings(processPath: String, host: String?, address: String = "", process: ProcessIdentity? = nil) -> [AlertWarning] {
         var list: [AlertWarning] = []
+        if let process, NetworkTools.contains(process) { list.append(.networkTool(name: URL(fileURLWithPath: process.path).lastPathComponent)) }
         if let special = AddressKind.classify(address), special.kind.isUnusual { list.append(.unusualAddress(address: address, kind: special.kind, range: special.range)) }
         if isTranslocated(processPath) { list.append(.translocated) }
         if let host, let forms = IDN.forms(of: host) { list.append(.internationalizedDomain(unicode: forms.unicode, ascii: forms.ascii)) }

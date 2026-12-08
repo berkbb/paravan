@@ -68,6 +68,56 @@ public enum IPAddress {
         return Range(network: address, prefix: prefix)
     }
 
+    /// Başlangıç–bitiş adres aralığı ("10.0.0.5-10.0.0.90"); iki uç da dahildir ve aynı ailedendir.
+    public struct Span: Hashable, Sendable {
+        public let low: Value
+        public let high: Value
+
+        public func contains(_ address: Value) -> Bool {
+            guard address.bytes.count == low.bytes.count else {
+                if let mapped = IPAddress.ipv4(fromMapped: address) { return contains(mapped) }
+                return false
+            }
+            return !address.bytes.lexicographicallyPrecedes(low.bytes) && !high.bytes.lexicographicallyPrecedes(address.bytes)
+        }
+
+        /// Kurallı metin: "düşük-yüksek".
+        public var text: String { IPAddress.canonicalText(low) + "-" + IPAddress.canonicalText(high) }
+
+        /// İki ucun ortak ön ek uzunluğu (bit): aralığı içeren en dar CIDR'in ön eki.
+        public var commonPrefix: Int {
+            var bits = 0
+            for (a, b) in zip(low.bytes, high.bytes) {
+                if a == b {
+                    bits += 8
+                } else {
+                    bits += (a ^ b).leadingZeroBitCount
+                    break
+                }
+            }
+            return bits
+        }
+    }
+
+    /// "a-b" ya da "a - b" biçimini okur; uçlar aynı aileden ve sıralı olmalıdır.
+    public static func parseSpan(_ text: String) -> Span? {
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, let low = parse(parts[0]), let high = parse(parts[1]), low.bytes.count == high.bytes.count,
+              !high.bytes.lexicographicallyPrecedes(low.bytes) else { return nil }
+        return Span(low: low, high: high)
+    }
+
+    /// CIDR aralığının son adresi.
+    public static func lastAddress(of range: Range) -> Value {
+        var bytes = range.network.bytes
+        for index in bytes.indices {
+            let bits = min(8, max(0, range.prefix - index * 8))
+            let mask: UInt8 = bits == 8 ? 0xFF : UInt8(0xFF << (8 - bits) & 0xFF)
+            bytes[index] = (bytes[index] & mask) | ~mask
+        }
+        return Value(bytes: bytes)
+    }
+
     /// `::ffff:1.2.3.4` biçimindeki adresin IPv4 karşılığı.
     public static func ipv4(fromMapped value: Value) -> Value? {
         guard value.isIPv6, value.bytes[0..<10].allSatisfy({ $0 == 0 }), value.bytes[10] == 0xFF, value.bytes[11] == 0xFF else {

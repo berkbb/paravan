@@ -92,6 +92,10 @@ public struct ProcessIdentity: Codable, Hashable, Sendable {
         case .path:
             guard !path.isEmpty else { return matches(other) }
             return other.path == path
+        case .folder:
+            // Klasör kuralı: klasörün (ve alt klasörlerinin) içindeki her program. Kök ("/") kabul edilmez.
+            guard path.count > 1 else { return false }
+            return other.path.hasPrefix(path.hasSuffix("/") ? path : path + "/")
         }
     }
 
@@ -133,6 +137,11 @@ public enum IdentityLevel: String, Codable, CaseIterable, Sendable {
     case codeIdentifier
     /// Yalnızca yürütülebilir dosyanın yolu (imza denetlenmez).
     case path
+    /// Klasör kuralı: kuralın yolu bir klasördür ve içindeki her programa uyar (imza denetlenmez).
+    case folder
+
+    /// Tek bir programın kuralı için seçilebilen düzeyler (klasör düzeyi yalnızca klasör kurallarındadır).
+    public static let programLevels: [IdentityLevel] = [.signature, .codeIdentifier, .path]
 
     /// Sıkılık: büyük olan daha sıkı.
     public var strength: Int {
@@ -140,6 +149,7 @@ public enum IdentityLevel: String, Codable, CaseIterable, Sendable {
         case .signature: 2
         case .codeIdentifier: 1
         case .path: 0
+        case .folder: -1
         }
     }
 }
@@ -339,6 +349,10 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
     case address(String)
     /// CIDR aralığı, ör. "10.0.0.0/8".
     case addressRange(String)
+    /// Başlangıç–bitiş adres aralığı, ör. "10.0.0.5-10.0.0.90" (iki uç dahil).
+    case addressSpan(String)
+    /// Joker karakterli desen, ör. "api-*.example.com" ya da "85.140.*.*" (`HostPattern`).
+    case pattern(String)
     /// Yayın (broadcast) ve çoğa gönderim (multicast) adresleri.
     case broadcastMulticast
     /// Yalnızca yayın adresleri.
@@ -348,8 +362,8 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
     /// Bonjour (mDNS) grup adresleri.
     case bonjour
 
-    /// Metin kutusundan okur: boş/any → `any`; CIDR → aralık; sayısal IP → adres; "*.alan" ya da alan → `domain`;
-    /// "=host" → tam ana makine. `local` → yerel ağ.
+    /// Metin kutusundan okur: boş/any → `any`; CIDR ya da "a-b" → aralık; sayısal IP → adres; "*.alan" ya da alan →
+    /// `domain`; başka yerinde `*` olan metin → desen; "=host" → tam ana makine. `local` → yerel ağ.
     public static func parse(_ text: String) -> RemoteSpec? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let lowered = trimmed.lowercased()
@@ -361,12 +375,14 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
         if lowered == "broadcast/multicast" { return .broadcastMulticast }
         if lowered.contains("/"), IPAddress.parseCIDR(lowered) != nil { return .addressRange(lowered) }
         if IPAddress.parse(lowered) != nil { return .address(lowered) }
+        if let span = IPAddress.parseSpan(lowered) { return .addressSpan(span.text) }
         if lowered.hasPrefix("=") {
             let host = String(lowered.dropFirst())
             return DomainName.isValid(host) ? .host(host) : nil
         }
         var domain = lowered
         if domain.hasPrefix("*.") { domain.removeFirst(2) }
+        if domain.contains("*") { return HostPattern.isValid(lowered) ? .pattern(lowered) : nil }
         return DomainName.isValid(domain) ? .domain(domain) : nil
     }
 
@@ -375,7 +391,7 @@ public enum RemoteSpec: Codable, Hashable, Sendable {
     public var valueText: String? {
         switch self {
         case .any, .localNetwork, .broadcastMulticast, .broadcast, .multicast, .bonjour: nil
-        case .domain(let value), .host(let value), .address(let value), .addressRange(let value): value
+        case .domain(let value), .host(let value), .address(let value), .addressRange(let value), .addressSpan(let value), .pattern(let value): value
         }
     }
 }
@@ -492,6 +508,9 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public var soundName: String?
     /// Kullanıcı koşulu: kural yalnızca süreç bu kullanıcıyla çalışırken uyar (nil: her kullanıcı).
     public var user: String?
+    /// Kural, programın başlattığı süreçlere (ve onların başlattıklarına) da uyar; atalar kod imzasıyla eşlenir.
+    /// Eski kurallarda yok (false).
+    public var includesChildren: Bool
 
     public init(
         id: UUID = UUID(), process: ProcessIdentity, action: RuleAction, direction: ConnectionDirection = .outgoing,
@@ -499,9 +518,10 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         lifetime: RuleLifetime = .forever, isEnabled: Bool = true, isApproved: Bool = true, isPriority: Bool = false, notes: String = "",
         notifiesOnMatch: Bool = false, playsSoundOnMatch: Bool = false, profileID: UUID? = nil, groupID: UUID? = nil,
         origin: RuleOrigin = .user, createdAt: Date = Date(), lastUsedAt: Date? = nil, useCount: Int = 0,
-        via: ProcessIdentity? = nil, user: String? = nil, identityLevel: IdentityLevel = .signature
+        via: ProcessIdentity? = nil, user: String? = nil, identityLevel: IdentityLevel = .signature, includesChildren: Bool = false
     ) {
         self.id = id
+        self.includesChildren = includesChildren
         self.identityLevel = identityLevel
         self.via = via.map { identity in
             var copy = identity
@@ -585,13 +605,14 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         public let viaKey: String?
         public let user: String?
         public let identityLevel: IdentityLevel
+        public let includesChildren: Bool
     }
 
     public var signature: Signature {
         Signature(
             processKey: process.matchKey, action: action, direction: direction, ipProtocol: ipProtocol, ports: ports,
             localPorts: localPorts, remote: remote, extraRemotes: extraRemotes ?? [], profileID: profileID, codeHash: process.codeHash, viaKey: via?.matchKey, user: user,
-            identityLevel: identityLevel
+            identityLevel: identityLevel, includesChildren: includesChildren
         )
     }
 
@@ -600,7 +621,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, action, direction, ipProtocol, ports, localPorts, remote, lifetime, expiresAt, isEnabled, isApproved
         case isPriority, notes, notifiesOnMatch, playsSoundOnMatch, profileID, groupID, origin, createdAt, lastUsedAt, useCount
-        case via, user, identityLevel, modifiedAt, notifyOn, soundName, extraRemotes, folderID
+        case via, user, identityLevel, modifiedAt, notifyOn, soundName, extraRemotes, folderID, includesChildren
     }
 
     /// Eski dosyalarda bulunmayan alanlar varsayılanlarını alır; yeni alanlar eklenirken eskiler silinmez.
@@ -636,6 +657,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
         soundName = try container.decodeIfPresent(String.self, forKey: .soundName)
         extraRemotes = try container.decodeIfPresent([RemoteSpec].self, forKey: .extraRemotes).flatMap { $0.isEmpty ? nil : $0 }
         folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
+        includesChildren = try container.decodeIfPresent(Bool.self, forKey: .includesChildren) ?? false
     }
 }
 

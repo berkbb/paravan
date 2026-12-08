@@ -51,6 +51,8 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     public var verifyServerNames: Bool
     /// Bu yapılandırmayı gönderen kullanıcının bağlantıları başka kullanıcıların Paravan'ına iletilmez.
     public var hidesFromOtherUsers: Bool = false
+    /// Toplu izin kuralları macOS'un genel amaçlı ağ araçlarına uygulanmaz (`RuleEngine.asksForNetworkTools`).
+    public var asksForNetworkTools: Bool = false
 
     public init(
         rules: [Rule] = [], operationMode: OperationMode = .alert, activeProfileID: UUID? = nil, extraLocalRanges: [String] = [],
@@ -71,7 +73,7 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case rules, operationMode, activeProfileID, extraLocalRanges, alertTimeout, alertTimeoutAction, denyUnsignedProcesses
-        case reportsTraffic, includesLocalTraffic, verifyServerNames, hidesFromOtherUsers
+        case reportsTraffic, includesLocalTraffic, verifyServerNames, hidesFromOtherUsers, asksForNetworkTools
     }
 
     /// Eski sürümlerin kaydettiği yapılandırmada bulunmayan alanlar varsayılanlarını alır.
@@ -88,6 +90,7 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
         includesLocalTraffic = try container.decodeIfPresent(Bool.self, forKey: .includesLocalTraffic) ?? false
         verifyServerNames = try container.decodeIfPresent(Bool.self, forKey: .verifyServerNames) ?? true
         hidesFromOtherUsers = try container.decodeIfPresent(Bool.self, forKey: .hidesFromOtherUsers) ?? false
+        asksForNetworkTools = try container.decodeIfPresent(Bool.self, forKey: .asksForNetworkTools) ?? false
     }
 }
 

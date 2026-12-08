@@ -69,6 +69,7 @@ public enum RuleGroupFile {
     static func address(_ text: String) -> RemoteSpec? {
         if IPAddress.parseCIDR(text) != nil, text.contains("/") { return .addressRange(text) }
         if IPAddress.parse(text) != nil { return .address(text) }
+        if let span = IPAddress.parseSpan(text) { return .addressSpan(span.text) }
         return nil
     }
 

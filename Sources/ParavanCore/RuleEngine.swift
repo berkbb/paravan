@@ -97,9 +97,25 @@ public struct Specificity: Comparable, Hashable, Sendable {
 public struct RuleEngine: Sendable {
     /// Kullanıcının yerel ağa eklediği aralıklar.
     public var extraLocalRanges: [IPAddress.Range]
+    /// Açıkken toplu izin kuralları ("herhangi bir süreç", "herhangi bir macOS süreci") macOS'un genel amaçlı ağ
+    /// araçlarına (`NetworkTools`) uygulanmaz: bağlantı kuralsız sayılır. Fabrika kuralları ve ret kuralları etkilenmez.
+    public var asksForNetworkTools: Bool
+    /// Sürecin atalarını veren çözücü ("program ve alt süreçleri" kuralları için); nil ise bu kurallar yalnızca
+    /// programın kendisine uyar. Yalnızca böyle bir kural denenirken çağrılır.
+    public var ancestors: (@Sendable (Int32) -> [ProcessIdentity])?
 
-    public init(extraLocalRanges: [IPAddress.Range] = []) {
+    public init(extraLocalRanges: [IPAddress.Range] = [], asksForNetworkTools: Bool = false, ancestors: (@Sendable (Int32) -> [ProcessIdentity])? = nil) {
         self.extraLocalRanges = extraLocalRanges
+        self.asksForNetworkTools = asksForNetworkTools
+        self.ancestors = ancestors
+    }
+
+    /// Kuralın süreç koşulunun akışa nasıl uyduğu.
+    public enum ProcessMatch: Sendable {
+        /// Akışın süreci kuralın programıdır.
+        case direct
+        /// Akışın süreci kuralın programının başlattığı bir süreçtir (`Rule.includesChildren`).
+        case inherited
     }
 
     /// Uyan kurallar içinde en özgül olanı seçer. Özgüllük sırası: öncelikli kurallar; süreci belirli kurallar "herhangi
@@ -107,8 +123,9 @@ public struct RuleEngine: Sendable {
     /// belirtilmişse daha özgül. Eşitlikte "reddet" kazanır (güvenli taraf).
     public func evaluate(_ flow: FlowDescriptor, rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> Verdict {
         var best: (rule: Rule, score: Specificity)?
-        for rule in rules where rule.isActive(at: now, profileID: activeProfile) && matches(rule, flow) {
-            let score = specificity(of: rule)
+        for rule in rules where rule.isActive(at: now, profileID: activeProfile) {
+            guard let match = processMatch(rule, flow), matchesConditions(rule, flow) else { continue }
+            let score = specificity(of: rule, inherited: match == .inherited)
             if let current = best {
                 if score > current.score || (score == current.score && rule.action.tieRank > current.rule.action.tieRank) {
                     best = (rule, score)
@@ -139,13 +156,27 @@ public struct RuleEngine: Sendable {
     public func matchingRules(for flow: FlowDescriptor, in rules: [Rule], activeProfile: UUID? = nil, now: Date = Date()) -> [Rule] {
         rules.filter { $0.isActive(at: now, profileID: activeProfile) && matches($0, flow) }
             .sorted { lhs, rhs in
-                let (a, b) = (specificity(of: lhs), specificity(of: rhs))
+                let (a, b) = (specificity(of: lhs, inherited: processMatch(lhs, flow) == .inherited), specificity(of: rhs, inherited: processMatch(rhs, flow) == .inherited))
                 return a != b ? a > b : lhs.action.tieRank > rhs.action.tieRank
             }
     }
 
+    /// Kuralın programı akışın süreci mi (`direct`), yoksa atalarından biri mi (`inherited`); uymuyorsa nil.
+    public func processMatch(_ rule: Rule, _ flow: FlowDescriptor) -> ProcessMatch? {
+        if rule.process.matches(flow.process, level: rule.identityLevel) { return .direct }
+        guard rule.includesChildren, !rule.process.isAnyProcess, !rule.process.isAnyAppleProcess, let ancestors else { return nil }
+        return ancestors(flow.pid).contains { rule.process.matches($0, level: rule.identityLevel) } ? .inherited : nil
+    }
+
     public func matches(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
-        guard rule.process.matches(flow.process, level: rule.identityLevel) else { return false }
+        processMatch(rule, flow) != nil && matchesConditions(rule, flow)
+    }
+
+    /// Süreç dışındaki koşullar (toplu izin istisnaları, yön, protokol, bağlantı noktaları, aracı, kullanıcı, karşı uç).
+    func matchesConditions(_ rule: Rule, _ flow: FlowDescriptor) -> Bool {
+        // Ayar açıksa toplu izin kuralları genel amaçlı ağ araçlarına (curl, ssh, kabuklar …) uygulanmaz.
+        if asksForNetworkTools, rule.action == .allow, rule.origin != .factory, rule.process.isAnyProcess || rule.process.isAnyAppleProcess,
+           NetworkTools.contains(flow.process) { return false }
         // "Herhangi bir süreç" İZİN kuralları imzası olmayan ya da geçersiz süreçlere uygulanmaz (bağlantı kuralsız sayılır,
         // uyarı kipinde sorulur). Reddetme kuralları ve engel listeleri herkese uygulanır; fabrika kuralları da öyle.
         if rule.process.isAnyProcess, rule.action == .allow, flow.process.hasSignatureIssue == true, rule.origin != .factory { return false }
@@ -188,6 +219,13 @@ public struct RuleEngine: Sendable {
         case .addressRange(let cidr):
             guard let range = IPAddress.parseCIDR(cidr), let value = IPAddress.parse(flow.remoteAddress) else { return false }
             return range.contains(value)
+        case .addressSpan(let text):
+            guard let span = IPAddress.parseSpan(text), let value = IPAddress.parse(flow.remoteAddress) else { return false }
+            return span.contains(value)
+        case .pattern(let pattern):
+            // Desen ada (biliniyorsa) ya da adres metnine uyar.
+            if let host = flow.remoteHost?.trimmingCharacters(in: CharacterSet(charactersIn: ".")), HostPattern.matches(pattern, host) { return true }
+            return HostPattern.matches(pattern, flow.remoteAddress)
         }
     }
 
@@ -197,10 +235,10 @@ public struct RuleEngine: Sendable {
     /// 3. aynı türde darlık: daha dar adres aralığı, daha çok etiketli alan adı (engel listesi girdileri iki etiketli
     ///    alan adı sayılır);
     /// 4. daha az bağlantı noktası (önce karşı uç, sonra yerel);
-    /// 5. belirli protokol; 6. belirli süreç (herhangi bir macOS süreci arada); 7. aracı süreç koşulu;
-    /// 8. kullanıcı koşulu; 9. belirli yön.
+    /// 5. belirli protokol; 6. süreç: belirli program > klasör kuralı ya da ata üzerinden uyan kural (`inherited`) >
+    /// herhangi bir macOS süreci > herhangi bir süreç; 7. aracı süreç koşulu; 8. kullanıcı koşulu; 9. belirli yön.
     /// Hepsi eşitse `evaluate` reddi seçer.
-    public func specificity(of rule: Rule) -> Specificity {
+    public func specificity(of rule: Rule, inherited: Bool = false) -> Specificity {
         let tier = rule.origin == .identityCheck ? 2 : rule.isPriority ? 1 : 0
         let kind: Int
         var narrowness = 0
@@ -211,9 +249,15 @@ public struct RuleEngine: Sendable {
         case .addressRange(let text):
             kind = 6
             narrowness = IPAddress.parseCIDR(text).map { $0.network.isIPv4 ? $0.prefix + 96 : $0.prefix } ?? 0
+        case .addressSpan(let text):
+            kind = 6
+            narrowness = IPAddress.parseSpan(text).map { $0.low.isIPv4 ? $0.commonPrefix + 96 : $0.commonPrefix } ?? 0
         case .host(let name):
             kind = 5
             narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
+        case .pattern(let pattern):
+            kind = 4
+            narrowness = HostPattern.literalLabelCount(pattern)
         case .domain(let name):
             kind = 4
             narrowness = rule.origin == .blocklist ? 2 : name.split(separator: ".").count
@@ -227,7 +271,7 @@ public struct RuleEngine: Sendable {
         case .localNetwork: kind = 2
         case .any: kind = 0
         }
-        let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : 2
+        let process = rule.process.isAnyProcess ? 0 : rule.process.isAnyAppleProcess ? 1 : (inherited || rule.identityLevel == .folder) ? 2 : 3
         return Specificity(values: [
             tier, kind, narrowness, -rule.ports.portCount, -rule.localPorts.portCount, rule.ipProtocol == .any ? 0 : 1, process,
             rule.via == nil ? 0 : 1, rule.user == nil ? 0 : 1, rule.direction == .any ? 0 : 1,
@@ -312,10 +356,11 @@ public struct RuleIndex: Sendable {
         count = rules.count
     }
 
-    /// Ada bağlı karşı ucun adı (alan adı ya da ana makine); ötekiler için nil.
+    /// Ada bağlı karşı ucun adı (alan adı ya da ana makine; desen için ona uyan örnek bir ad); ötekiler için nil.
     static func name(of remote: RemoteSpec) -> String? {
         switch remote {
         case .domain(let name), .host(let name): name
+        case .pattern(let pattern): HostPattern.sample(pattern)
         default: nil
         }
     }
