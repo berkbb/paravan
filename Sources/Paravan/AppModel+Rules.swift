@@ -213,6 +213,7 @@ extension AppModel {
         case .oneDay: t(.lifetimeOneDay)
         case .sevenDays: t(.lifetimeSevenDays)
         case .thirtyDays: t(.lifetimeThirtyDays)
+        case .custom: t(.lifetimeCustom)
         }
     }
 
@@ -267,7 +268,10 @@ extension AppModel {
         if !isNewRule { rule.modifiedAt = PreciseDate.rounded(Date()) }
         // Süre yeni kuralda ya da süre değiştirildiğinde şimdiden sayılır (eski bir kural "1 saat" yapılınca hemen dolmasın).
         let previousLifetime = rules.first { $0.id == rule.id }?.lifetime
-        rule.expiresAt = rule.lifetime.expiry(from: isNewRule || previousLifetime != rule.lifetime ? Date() : rule.createdAt)
+        // Özel sürenin bitiş anını düzenleyici yazar (`Rule.setCustomLifetime`); burada yeniden hesaplanmaz.
+        if rule.lifetime != .custom {
+            rule.expiresAt = rule.lifetime.expiry(from: isNewRule || previousLifetime != rule.lifetime ? Date() : rule.createdAt)
+        }
         if let duplicate = rules.first(where: { $0.id != rule.id && $0.signature == rule.signature }) {
             alert = AlertItem(
                 title: t(.ruleDuplicateTitle), message: t(.ruleDuplicateMessage, processName(duplicate.process), ruleSummary(duplicate)),

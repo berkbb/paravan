@@ -28,7 +28,7 @@ struct BulkRuleEditSheet: View {
                     }
                     Picker(settings.t(.inspectorLifetime), selection: $change.lifetime) {
                         Text(settings.t(.bulkUnchanged)).tag(RuleLifetime?.none)
-                        ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag(RuleLifetime?.some($0)) }
+                        ForEach(RuleLifetime.presets, id: \.self) { Text(model.lifetimeTitle($0)).tag(RuleLifetime?.some($0)) }
                     }
                     Picker(settings.t(.inspectorProfile), selection: $change.profile) {
                         Text(settings.t(.bulkUnchanged)).tag(BulkRuleChange.ProfileChoice?.none)

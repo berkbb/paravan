@@ -145,7 +145,7 @@ struct ConnectionAlertView: View {
     }
 
     private func stepLifetime(_ step: Int) {
-        let all = RuleLifetime.allCases
+        let all = RuleLifetime.presets
         guard let index = all.firstIndex(of: lifetime) else { return }
         lifetime = all[(index + step + all.count) % all.count]
     }
@@ -376,7 +376,7 @@ struct ConnectionAlertView: View {
                 .disabled(once)
                 HStack(spacing: 10) {
                     Picker(settings.t(.inspectorLifetime), selection: $lifetime) {
-                        ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
+                        ForEach(RuleLifetime.presets, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
                     }
                     .labelsHidden()
                     .frame(maxWidth: 190)

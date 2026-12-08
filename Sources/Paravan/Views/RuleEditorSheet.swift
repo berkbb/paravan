@@ -17,6 +17,9 @@ struct RuleEditorSheet: View {
     @State private var confirmsWeakening = false
     private let originalLevel: IdentityLevel
     @State private var validationKey: LKey?
+    /// Özel süre (dakika) ve düzenlenen kural zaten özel süreliyse açılıştaki kalan süresi (değişmediyse bitiş anı korunur).
+    @State private var customMinutes: Int
+    private let originalCustomMinutes: Int?
 
     enum RemoteKind: String, CaseIterable, Identifiable {
         case any, domain, host, pattern, address, addressRange, localNetwork, broadcastMulticast, broadcast, multicast, bonjour
@@ -67,6 +70,9 @@ struct RuleEditorSheet: View {
         _userText = State(initialValue: rule.user ?? "")
         originalLevel = rule.identityLevel
         _validationKey = State(initialValue: nil)
+        let remaining = rule.lifetime == .custom ? rule.expiresAt.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } : nil
+        originalCustomMinutes = remaining
+        _customMinutes = State(initialValue: remaining ?? 60)
     }
 
     var body: some View {
@@ -222,6 +228,10 @@ struct RuleEditorSheet: View {
                     Picker(settings.t(.inspectorLifetime), selection: $rule.lifetime) {
                         ForEach(RuleLifetime.allCases, id: \.self) { lifetime in Text(model.lifetimeTitle(lifetime)).tag(lifetime) }
                     }
+                    if rule.lifetime == .custom {
+                        TextField(settings.t(.editorCustomMinutes), value: $customMinutes, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                    }
                     Picker(settings.t(.inspectorProfile), selection: $rule.profileID) {
                         Text(settings.t(.profileAll)).tag(UUID?.none)
                         ForEach(model.profiles) { profile in Text(profile.name).tag(UUID?.some(profile.id)) }
@@ -321,6 +331,10 @@ struct RuleEditorSheet: View {
         draft.localPorts = localPorts
         let user = userText.trimmingCharacters(in: .whitespaces)
         draft.user = user.isEmpty ? nil : user
+        // Özel süre şimdiden sayılır; zaten özel süreli kuralda dakika değişmediyse bitiş anı korunur.
+        if draft.lifetime == .custom, customMinutes != originalCustomMinutes || draft.expiresAt == nil {
+            guard draft.setCustomLifetime(minutes: customMinutes) else { return nil }
+        }
         return draft
     }
 
@@ -348,6 +362,10 @@ struct RuleEditorSheet: View {
         }
         guard PortSpec.parse(portText) != nil, PortSpec.parse(localPortText) != nil else {
             validationKey = .validationPortInvalid
+            return
+        }
+        if rule.lifetime == .custom, !(1...RuleLifetime.maxCustomMinutes).contains(customMinutes) {
+            validationKey = .validationDurationInvalid
             return
         }
         guard let draft = draft() else {

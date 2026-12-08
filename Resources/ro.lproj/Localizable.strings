@@ -1432,3 +1432,6 @@
 "warningNetworkTool" = "%@ este un instrument de uz general livrat cu macOS: se conectează în numele celui care l-a pornit, nu pentru sine. Verificați procesul părinte și argumentele înainte de a permite.";
 "securityAskNetworkTools" = "Exclude instrumentele macOS de uz general din regulile generale de permitere";
 "securityAskNetworkToolsNote" = "Regulile de permitere pentru „Orice proces” și „Orice proces macOS” nu se aplică pentru curl, ssh, shell-uri și interpretoare de scripturi livrate cu macOS, deoarece orice program le poate rula. Conexiunile lor sunt tratate ca fără regulă; regulile create pentru instrumentul însuși și regulile din fabrică rămân valabile.";
+"lifetimeCustom" = "Durată personalizată";
+"editorCustomMinutes" = "Minute";
+"validationDurationInvalid" = "Introduceți o durată în minute, între 1 minut și un an.";

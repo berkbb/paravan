@@ -263,7 +263,7 @@ private struct AlertSettingsView: View {
                 }
                 Section(settings.t(.settingsPreselected)) {
                     Picker(settings.t(.inspectorLifetime), selection: $settings.alertLifetime) {
-                        ForEach(RuleLifetime.allCases, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
+                        ForEach(RuleLifetime.presets, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
                     }
                     Picker(settings.t(.settingsDomainOrHost), selection: $settings.alertRemoteScope) {
                         Text(settings.t(.remoteKindDomain)).tag(RuleTemplate.RemoteScope.domain)
