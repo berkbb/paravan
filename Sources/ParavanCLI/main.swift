@@ -29,13 +29,15 @@ let tool = CommandLineTool(
     output: { print($0) },
     isAppRunning: {
         // Bu kullanıcının "Paravan" adlı süreci (uygulama) çalışıyor mu? Başka hesabın uygulaması sayılmaz; süreç sayısı
-        // önce sorulur (sabit bir üst sınır yok) ve arada yeni süreçler için pay bırakılır.
+        // önce sorulur (sabit bir üst sınır yok) ve arada yeni süreçler için pay bırakılır. Süreç listesi alınamazsa
+        // uygulamanın kapalı olduğu bilinemez: açık sayılır ve yazma "önce Paravan'dan çıkın" iletisiyle reddedilir.
         let uid = getuid()
         let needed = Int(proc_listallpids(nil, 0))
-        guard needed > 0 else { return false }
+        guard needed > 0 else { return true }
         var pids = [pid_t](repeating: 0, count: needed + 512)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        for pid in pids.prefix(Int(max(0, count))) where pid > 0 {
+        guard count > 0 else { return true }
+        for pid in pids.prefix(Int(count)) where pid > 0 {
             var info = proc_bsdinfo()
             let size = Int32(MemoryLayout<proc_bsdinfo>.size)
             guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == uid else { continue }
@@ -47,11 +49,13 @@ let tool = CommandLineTool(
 )
 var configured = tool
 configured.version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "?"
+configured.outputIsTerminal = { isatty(STDOUT_FILENO) == 1 }
 configured.writesLocked = {
     func flag(_ key: String, _ fallback: Bool) -> Bool {
         (CFPreferencesCopyAppValue(key as CFString, ParavanIPC.appBundleIdentifier as CFString) as? Bool) ?? fallback
     }
-    // Root'a ait işaret dosyası varsa (yönetici korumalı kilit) kilit komut satırını her durumda kapsar; kullanıcının
+    // Çağıran hesabın (ya da önceki sürümün Mac başına tek) root'a ait işaret dosyası varsa (yönetici korumalı kilit)
+    // kilit komut satırını her durumda kapsar; işaret hesabın kullanıcı kimliğiyle (getuid) bulunur. Kullanıcının
     // yazabildiği "lockCoversCommandLine" ayarına bakılmaz. İşaret yoksa ayar geçerlidir.
     if EditingLockMarker().isPresent { return true }
     return flag("securityLockEditing", false) && flag("lockCoversCommandLine", true)

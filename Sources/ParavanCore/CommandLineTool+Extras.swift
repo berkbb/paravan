@@ -47,13 +47,20 @@ extension CommandLineTool {
         }
         guard !writesLocked() else {
             output(t(.cliLocked))
-            return ExitCode.failure
+            return ExitCode.noPermission
         }
         guard !isAppRunning() else {
             output(t(.cliQuitAppFirst))
             return ExitCode.failure
         }
-        guard preferences.write(arguments[0], Self.parseValue(arguments[1])) else {
+        // "Herkesi etkileyen kurallar için yönetici iste" ayarını yalnızca yönetici kapatabilir: açık ayara true dışında
+        // her değer (uygulama Bool olmayan değeri "kapalı" okur) yönetici olmayan kullanıcıda reddedilir. Açmak serbesttir.
+        let value = Self.parseValue(arguments[1])
+        if arguments[0] == ManagedConfiguration.adminForGlobalRules, (preferences.all()[ManagedConfiguration.adminForGlobalRules] as? Bool) == true, (value as? Bool) != true, !isAdministrator() {
+            output(t(.cliAdminRequired))
+            return ExitCode.noPermission
+        }
+        guard preferences.write(arguments[0], value) else {
             output(t(.cliPreferenceFailed, arguments[0]))
             return ExitCode.failure
         }
@@ -127,7 +134,10 @@ extension CommandLineTool {
             return ExitCode.noInput
         }
         let records = snapshot.records.filter { $0.startedAt >= since && $0.startedAt < until }
-        output(Insights.csv(records), terminator: "")
+        let csv = Insights.csv(records)
+        // Dosyaya ya da boruya giden CSV olduğu gibi yazılır (alanlar özgün veriyle aynı kalır; CSV'nin denetim
+        // karakteri için kaçış biçimi yoktur). Uçbirime giderken denetim karakterleri görünür kaçışla yazılır.
+        if outputIsTerminal() { output(csv, terminator: "") } else { rawOutput(csv.hasSuffix("\n") ? String(csv.dropLast()) : csv) }
         return 0
     }
 

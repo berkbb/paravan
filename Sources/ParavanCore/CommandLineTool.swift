@@ -4,8 +4,8 @@ import Foundation
 /// `paravan-cli` komutları. Araç kural belgesini okur; yalnızca `restore` yazar, o da Paravan kapalıyken (açıkken
 /// yapılan değişikliğin üzerine yazılırdı): kuralları listeler, bir bağlantıyı kurallara göre sınar, yedek alır, dışa aktarır.
 /// Çıkış kodları (sysexits): 0 başarı / izin, 1 ret, 2 kural yok (kip karar verir), 64 kullanım hatası, 66 girdi
-/// (belge, profil, liste) bulunamadı, 70 işlem başarısız (kısmi başarısızlık dahil), 77 yetki yok (yönetici kapısı,
-/// yönetilen liste). Sıfırdan farklı her çıkışta bir ileti yazılır.
+/// (belge, profil, liste) bulunamadı, 70 işlem başarısız (kısmi başarısızlık ve "önce Paravan'dan çıkın" dahil), 77
+/// reddedildi (düzenleme kilidi, yönetici kapısı, yönetilen liste). Sıfırdan farklı her çıkışta bir ileti yazılır.
 public struct CommandLineTool {
     public var store: RuleStore
     public var backups: BackupStore
@@ -31,6 +31,10 @@ public struct CommandLineTool {
     public var isAdministrator: () -> Bool = { false }
     /// Çağıranın hesap adı (kural kullanıcı koşuluyla karşılaştırılır).
     public var currentUserName: () -> String = { NSUserName() }
+    /// Çıktı bir uçbirime mi gidiyor? Değilse (dosya, boru) CSV verisi olduğu gibi yazılır; varsayılan güvenli taraf.
+    public var outputIsTerminal: () -> Bool = { true }
+    /// Kaçırma yapılmamış çıktı (yalnızca CSV verisi, uçbirim dışına).
+    let rawOutput: (String) -> Void
 
     public init(
         store: RuleStore, backups: BackupStore, strings: StringTable, language: String,
@@ -44,22 +48,47 @@ public struct CommandLineTool {
         self.identify = identify
         // Dışarıdan gelen adlardaki denetim karakterleri (ESC, BEL...) uçbirime ulaşmaz; satır sonu ve sekme kalır.
         self.output = { output(CommandLineTool.safe($0, keepingLayout: true)) }
+        self.rawOutput = output
     }
 
-    /// Verideki denetim karakterlerini (C0, DEL, C1) `\xNN` olarak yazar; `keepingLayout` ile sekme ve satır sonu kalır.
+    /// Verideki denetim ve görünmez biçim karakterlerini yazılı olarak gösterir: 0xFF'e kadar `\xNN`, ötesi `\u{XXXX}`;
+    /// `keepingLayout` ile sekme ve satır sonu kalır.
     static func safe(_ text: String, keepingLayout: Bool = false) -> String {
         guard text.unicodeScalars.contains(where: { isControl($0, keepingLayout) }) else { return text }
         var result = ""
         for scalar in text.unicodeScalars {
-            if isControl(scalar, keepingLayout) { result += String(format: "\\x%02X", scalar.value) } else { result.unicodeScalars.append(scalar) }
+            if isControl(scalar, keepingLayout) {
+                result += scalar.value <= 0xFF ? String(format: "\\x%02X", scalar.value) : String(format: "\\u{%04X}", scalar.value)
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
         }
         return result
     }
 
+    /// JSON metnindeki aynı karakterler `\uXXXX` kaçışıyla yazılır (BMP dışındakiler vekil çiftiyle): JSON geçerli kalır
+    /// ve çözülünce aynı adı verir. Bu karakterler JSON'da yalnızca dizgilerin içinde bulunabilir; yapının satır sonu ve
+    /// sekmesi kalır.
+    static func jsonSafe(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { isControl($0, true) }) else { return text }
+        var result = ""
+        for scalar in text.unicodeScalars {
+            guard isControl(scalar, true) else {
+                result.unicodeScalars.append(scalar)
+                continue
+            }
+            for unit in String(scalar).utf16 { result += String(format: "\\u%04X", unit) }
+        }
+        return result
+    }
+
+    /// Uçbirimde görünmeyen ya da metni yanıltıcı gösteren karakterler: C0, DEL, C1, Unicode biçim karakterleri (Cf:
+    /// yön değiştirme ve yalıtımlar, sıfır genişlikli karakterler ve birleştiriciler, BOM, etiket karakterleri) ve satır
+    /// / paragraf ayırıcı (U+2028, U+2029).
     private static func isControl(_ scalar: Unicode.Scalar, _ keepingLayout: Bool) -> Bool {
         let value = scalar.value
         if keepingLayout, value == 9 || value == 10 { return false }
-        return value < 0x20 || (0x7F...0x9F).contains(value)
+        return value < 0x20 || (0x7F...0x9F).contains(value) || value == 0x2028 || value == 0x2029 || scalar.properties.generalCategory == .format
     }
 
     public enum ExitCode {
@@ -141,7 +170,7 @@ public struct CommandLineTool {
                 output(t(.cliExportFailed))
                 return ExitCode.failure
             }
-            output(text)
+            output(Self.jsonSafe(text))
             return 0
         }
         for rule in document.rules {
@@ -279,9 +308,10 @@ public struct CommandLineTool {
             return ExitCode.noInput
         }
         document.rules = Self.mapUsers(document.rules, mapping)
+        document = RuleOperations.restorable(document)
         guard !writesLocked() else {
             output(t(.cliLocked))
-            return ExitCode.failure
+            return ExitCode.noPermission
         }
         do {
             // Şimdiki dosya okunamıyorsa ya da kısmen okunuyorsa özgün dosyanın kopyası saklanmadan üzerine yazılmaz.
@@ -312,6 +342,8 @@ public struct CommandLineTool {
             }
             if let current { try backups.write(current, prefix: "before-restore") }
             try store.save(document)
+            // Geri yüklenen belgenin etkin profili ağa göre değişimle etkinleşmedi.
+            _ = preferences?.write(ProfileSwitching.automaticProfileKey, "")
             output(t(.cliRestored, document.rules.count))
             return 0
         } catch {
@@ -350,7 +382,11 @@ public struct CommandLineTool {
             return ExitCode.usage
         }
         document.activeProfileID = target
-        return write(document)
+        let status = write(document)
+        // Komut satırından seçilen profil elle seçilmiştir: ağa göre değişimin "kendiliğinden etkinleşti" işareti silinir
+        // (aynı profil yeniden seçilse de). Yazma ancak Paravan kapalıyken olur.
+        if status == 0 { _ = preferences?.write(ProfileSwitching.automaticProfileKey, "") }
+        return status
     }
 
     /// `rulegroup` (liste), `rulegroup --enable <ad>`, `rulegroup --disable <ad>` (engel listeleri ve kural grupları).
@@ -389,7 +425,7 @@ public struct CommandLineTool {
     private func write(_ document: RuleDocument) -> Int32 {
         guard !writesLocked() else {
             output(t(.cliLocked))
-            return ExitCode.failure
+            return ExitCode.noPermission
         }
         guard !isAppRunning() else {
             output(t(.cliQuitAppFirst))
@@ -433,9 +469,10 @@ public struct CommandLineTool {
     }
 
     /// Dosyayı oluşturulurken 0600 izniyle (başkalarının okuyabileceği bir an olmadan) yazar: aynı klasörde `O_EXCL` ile
-    /// açılan geçici dosyaya yazılır ve hedefin üzerine taşınır.
+    /// açılan geçici dosyaya yazılır ve hedefin üzerine taşınır. Geçici adın uzunluğu sabittir (hedefin adını içermez):
+    /// uzun bir hedef adında ad sınırını aşmaz.
     static func writePrivately(_ data: Data, to url: URL) throws {
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".paravan-\(UUID().uuidString).tmp")
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path]) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
