@@ -513,14 +513,30 @@ extension AppModel {
         guard requireEditing() else { return }
         let flow = Insights.flow(for: record)
         let template = RuleTemplate(remoteScope: scope, portScope: .any, lifetime: lifetime, profileID: nil)
-        let rule = template.rule(for: flow, action: action, origin: .monitor, approved: !settings.markNewRulesUnapproved)
+        var rule = template.rule(for: flow, action: action, origin: .monitor, approved: !settings.markNewRulesUnapproved)
+        // Yönetici kimliği gerekiyorsa ve süreç başka bir hesabınsa (ya da sahibi bilinmiyorsa): kullanıcının kendi
+        // hesabına daraltılmış kural o sürece hiç uymazdı. Yönetici kimliği istenir; verilirse kural o hesap için
+        // oluşur, verilmezse hiç oluşmaz.
+        if requiresAdministratorForGlobalRules, record.user != currentUserName {
+            rule.user = record.user
+            Task { [weak self] in
+                guard let self, await authenticateAdministrator(t(.ownerGlobalReason)) else { return }
+                globalChangeAuthorized = true
+                addMonitorRule(rule, action: action, name: record.process.displayName)
+            }
+            return
+        }
+        addMonitorRule(rule, action: action, name: record.process.displayName)
+    }
+
+    private func addMonitorRule(_ rule: Rule, action: RuleAction, name: String) {
         guard !rules.contains(where: { $0.signature == rule.signature }) else {
             showToast(t(.toastRuleExists), systemImage: "info.circle")
             return
         }
         rules.append(rule)
         documentChanged()
-        showToast(t(.toastRuleCreated, record.process.displayName))
+        showToast(t(.toastRuleCreated, name))
         log.info(.rules, "Rule created from the monitor (\(action.rawValue))")
     }
 

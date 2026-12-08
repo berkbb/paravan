@@ -427,6 +427,36 @@ private func waitUntil(_ condition: () -> Bool) async throws {
         #expect(model.rules.first { $0.process.displayName == "Incoming" }?.user == nil)
     }
 
+    @Test func monitorRulesForAnotherAccountNeedAnAdministrator() async throws {
+        let (model, defaults, folder) = try makeSecurityModel()
+        defer {
+            defaults.remove()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        model.settings.securityAdminForGlobalRules = true
+        model.currentUserIsAdministrator = { false }
+        model.currentUserName = "tester"
+        var asked = 0
+        model.authenticateAdministrator = { _ in
+            asked += 1
+            return false
+        }
+        // Kendi süreci: sorulmadan, kendi hesabına daraltılmış kural.
+        model.createRule(from: ConnectionRecord(flow: flow("Mine", user: "tester"), outcome: .allowed), action: .allow, scope: .domain)
+        #expect(asked == 0 && model.rules.last?.process.displayName == "Mine" && model.rules.last?.user == "tester")
+        // Başka hesabın süreci: kimlik verilmezse kural oluşmaz (işe yaramayan daraltılmış kural da kalmaz).
+        let other = ConnectionRecord(flow: flow("Daemon", user: "root"), outcome: .allowed)
+        let before = model.rules.count
+        model.createRule(from: other, action: .deny, scope: .domain)
+        try await waitUntil { asked == 1 }
+        #expect(model.rules.count == before)
+        // Kimlik verilince kural o hesap için oluşur.
+        model.authenticateAdministrator = { _ in true }
+        model.createRule(from: other, action: .deny, scope: .domain)
+        try await waitUntil { model.rules.contains { $0.process.displayName == "Daemon" } }
+        #expect(model.rules.first { $0.process.displayName == "Daemon" }?.user == "root")
+    }
+
     // MARK: Klasör kuralları
 
     @Test func folderRulePathsUseTheFormTheSystemReportsAndRefuseBroadFolders() throws {
