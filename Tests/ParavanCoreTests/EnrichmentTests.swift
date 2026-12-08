@@ -275,8 +275,13 @@ import Testing
         // Root yalnızca kendi oluşturduğu klasöre yazar; kullanıcının klasörlerindeki hiçbir yol komuta girmez.
         let command = PacketCapture.command(filter: "host 1.2.3.4", seconds: 30, owner: 501)
         #expect(command == "D=$(/usr/bin/mktemp -d /private/var/tmp/paravan-capture.XXXXXXXXXXXX) || exit 1; "
-            + "/usr/sbin/tcpdump -i any -n -w $D/capture.pcap host 1.2.3.4 >/dev/null 2>&1 & P=$!; "
-            + "/bin/sleep 30; /bin/kill -INT $P 2>/dev/null; /bin/sleep 1; /bin/kill -KILL $P 2>/dev/null; wait $P 2>/dev/null; "
+            + "/usr/sbin/tcpdump -i any -n -U -w $D/capture.pcap host 1.2.3.4 >/dev/null 2>&1 & P=$!; "
+            + "A() { /bin/ps -o stat= -p $P 2>/dev/null | /usr/bin/grep -qv Z; }; "
+            + "T=$(($(/bin/date +%s) + 30)); E=1; "
+            + "while A; do if [ $(/bin/date +%s) -ge $T ]; then E=0; break; fi; /bin/sleep 1; done; "
+            + "if [ $E -eq 0 ]; then /bin/kill -TERM $P 2>/dev/null; J=0; while [ $J -lt 10 ] && A; do /bin/sleep 0.1; J=$((J+1)); done; "
+            + "/bin/kill -KILL $P 2>/dev/null; fi; wait $P; S=$?; "
+            + "if [ $E -eq 1 ] && [ $S -ne 0 ]; then /bin/rm -rf $D; exit 1; fi; "
             + "/usr/sbin/chown -h 501 $D/capture.pcap ; /usr/sbin/chown -h 501 $D && /bin/echo $D")
         #expect(command?.contains("/Users/") == false && command?.contains("Downloads") == false)
         #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", seconds: 30, owner: 501) == nil)

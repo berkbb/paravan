@@ -47,9 +47,9 @@ import Testing
         #expect(kept.allSatisfy { (try? Data(contentsOf: $0)) == garbage })
         // Özgün dosya yerinde kalır: karar verilmeden kapanırsa sonraki açılışta yine okunamaz olarak bulunur.
         #expect(try Data(contentsOf: store.fileURL) == garbage && store.loadResult() == .unreadable)
-        // İkinci kopya öncekinin üzerine yazmaz.
+        // Aynı içerik yeniden kopyalanmaz: var olan kopya döner (üzerine de yazılmaz).
         let again = store.keepCopiesOfUnreadable(includingPreviousCopy: false)
-        #expect(again.count == 1 && !kept.contains(again[0]))
+        #expect(again.count == 1 && again[0] == kept[0])
         // Sonra yazılan belgeler kopyalara dokunmaz.
         try store.save(RuleDocument(rules: [allow]))
         try store.save(RuleDocument(rules: [allow, deny]))

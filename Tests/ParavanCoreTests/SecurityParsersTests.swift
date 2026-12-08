@@ -264,16 +264,16 @@ import Testing
     @Test func captureCommandIsBoundedAndAdministratorSafe() throws {
         let command = try #require(PacketCapture.command(filter: "host 1.2.3.4", seconds: 30, owner: 501))
         // Arka planda başlar, süre dolunca durdurulur ve beklenir; kendi başına sonsuza dek açık kalmaz.
-        #expect(command.contains(" & P=$!;") && command.contains("/bin/sleep 30;") && command.contains("/bin/kill -INT $P"))
+        #expect(command.contains(" & P=$!;") && command.contains("+ 30))") && command.contains("/bin/kill -TERM $P"))
         #expect(command.contains("/bin/kill -KILL $P") && command.contains("wait $P"))
         #expect(!command.contains(" -G ") && !command.contains("-W 1"))
         #expect(!command.contains("\"") && !command.contains("\\"))
         // Önce tcpdump, sonra süre sınırı, en sonda devir ve yol yazdırma.
-        let order = ["tcpdump", "/bin/sleep", "kill -INT", "kill -KILL", "wait $P", "chown -h 501 $D/", "echo $D"].compactMap { command.range(of: $0)?.lowerBound }
+        let order = ["tcpdump", "+ 30))", "kill -TERM", "kill -KILL", "wait $P", "chown -h 501 $D/", "echo $D"].compactMap { command.range(of: $0)?.lowerBound }
         #expect(order.count == 7 && order == order.sorted())
         #expect(PacketFilter.administratorScript(command).hasPrefix("do shell script \""))
-        #expect(PacketCapture.command(filter: "host 1.2.3.4", seconds: 100_000, owner: 501)?.contains("/bin/sleep \(PacketCapture.maxSeconds);") == true)
-        #expect(PacketCapture.command(filter: "host 1.2.3.4", seconds: 0, owner: 501)?.contains("/bin/sleep 1;") == true)
+        #expect(PacketCapture.command(filter: "host 1.2.3.4", seconds: 100_000, owner: 501)?.contains("+ \(PacketCapture.maxSeconds)))") == true)
+        #expect(PacketCapture.command(filter: "host 1.2.3.4", seconds: 0, owner: 501)?.contains("+ 1))") == true)
         #expect(PacketCapture.command(filter: "host 1.2.3.4; reboot", seconds: 30, owner: 501) == nil)
     }
 }

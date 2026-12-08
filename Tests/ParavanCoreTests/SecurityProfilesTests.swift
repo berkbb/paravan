@@ -194,7 +194,7 @@ final class CappedDownloadStub: URLProtocol, @unchecked Sendable {
         }
 
         // Tercih okunamıyorsa girdiler onaysız gelir; http kaynağı hiç indirilmez.
-        #expect(cli.run(["update-rule-groups"]) == 0)
+        #expect(cli.run(["update-rule-groups"]) == CommandLineTool.ExitCode.failure)  // http kaynağı indirilemedi: kısmi başarısızlık
         var saved = try #require(store.load())
         #expect(requested == [secure.url])
         #expect(saved.rules.filter { $0.groupID == secure.id }.count == 2 && saved.rules.allSatisfy { !$0.isApproved })
@@ -206,7 +206,7 @@ final class CappedDownloadStub: URLProtocol, @unchecked Sendable {
         // "Engel listesi girdilerini onaysız işaretle" kapalıysa onaylı gelir.
         nonisolated(unsafe) let prefs: [String: Any] = ["markBlocklistEntriesUnapproved": false]
         cli.preferences = CommandLineTool.Preferences(all: { prefs }, write: { _, _ in false })
-        #expect(cli.run(["update-rule-groups"]) == 0)
+        #expect(cli.run(["update-rule-groups"]) == CommandLineTool.ExitCode.failure)  // http kaynağı indirilemedi: kısmi başarısızlık
         saved = try #require(store.load())
         #expect(saved.rules.filter { $0.groupID == secure.id }.allSatisfy { $0.isApproved })
     }

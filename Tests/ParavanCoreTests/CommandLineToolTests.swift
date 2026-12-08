@@ -159,7 +159,7 @@ import Testing
         #expect(tool.run(["--version"]) == 0 && lines.last == "Paravan 9.9")
         #expect(tool.run(["profile", "--activate", "work"]) == 0)
         #expect(store.load()?.activeProfileID == work.id)
-        #expect(tool.run(["profile", "--activate", "nope"]) == CommandLineTool.ExitCode.usage)
+        #expect(tool.run(["profile", "--activate", "nope"]) == CommandLineTool.ExitCode.noInput)
         lines = []
         #expect(tool.run(["profile"]) == 0 && lines == ["* Work"])
         #expect(tool.run(["rulegroup", "--disable", "ads"]) == 0)

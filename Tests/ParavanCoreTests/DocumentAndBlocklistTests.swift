@@ -277,7 +277,8 @@ import Testing
         #expect(try store.backupIfDue(document) == nil)
         try store.write(document, prefix: "before-restore", now: Date().addingTimeInterval(1))
         try store.write(document, prefix: "before-restore", now: Date().addingTimeInterval(2))
-        #expect(store.backups().count == 2)
+        // Her türün kendi sınırı var: günlük yedek, geri yüklemeden önceki yedeklerle budanmaz.
+        #expect(store.backups().count == 3)
         let restored = try RuleDocument.decode(Data(contentsOf: try #require(store.backups().first)))
         #expect(restored.rules == FactoryRules.all)
     }
