@@ -24,23 +24,24 @@ import Testing
 
     @Test func convertsRulesAndShortForms() throws {
         let parsed = try #require(RuleGroupFile.parse(Data(json.utf8)))
-        #expect(parsed.name == "Group" && parsed.skipped == 4)
+        #expect(parsed.name == "Group" && parsed.skipped == 3)
         let rules = parsed.rules
-        #expect(rules.count == 8)
+        #expect(rules.count == 9)
+        #expect(rules[6].remote == .addressSpan("10.0.0.1-10.0.0.9") && rules[6].action == .deny)
         #expect(rules[0].process.path == "/Applications/Bar.app/Contents/MacOS/Bar" && rules[0].remote == .host("sw-update.example.at"))
         #expect(rules[1].process.signingIdentifier == "com.example.tool" && rules[1].process.teamIdentifier == "TEAM123")
         #expect(rules[1].isPriority && rules[1].ports == PortSpec.parse("80, 443") && rules[1].ipProtocol == .tcp && rules[2].remote == .domain("track.example"))
         #expect(rules[3].direction == .incoming && rules[3].localPorts == .single(22) && rules[3].ports == .any && !rules[3].isEnabled && rules[3].remote == .localNetwork)
         #expect(rules[4].via?.path == "/sbin/ping" && rules[4].remote == .addressRange("10.0.0.0/8") && rules[5].remote == .address("192.168.1.1"))
-        #expect(rules[6].remote == .domain("evil.example") && rules[6].notes == "Blocked evil.example" && rules[6].process.isAnyProcess && rules[6].action == .deny)
-        #expect(rules[7].remote == .addressRange("203.0.113.0/24"))
+        #expect(rules[7].remote == .domain("evil.example") && rules[7].notes == "Blocked evil.example" && rules[7].process.isAnyProcess && rules[7].action == .deny)
+        #expect(rules[8].remote == .addressRange("203.0.113.0/24"))
     }
 
     @Test func paravanDocumentsAreNotMistakenForRuleGroups() throws {
         let document = RuleDocument(rules: [Rule(process: .anyProcess, action: .allow)])
         #expect(RuleGroupFile.parse(try document.encoded()) == nil)
         #expect(RuleGroupFile.parse(Data("[]".utf8)) == nil)
-        #expect(BlocklistParser.parse(json, format: .automatic).rules.count == 8)
+        #expect(BlocklistParser.parse(json, format: .automatic).rules.count == 9)
     }
 }
 
