@@ -46,6 +46,20 @@ for BIN in "$APP/Contents/MacOS/Paravan" "$APP/Contents/MacOS/paravan-cli" "$SYS
   fi
 done
 
+# Süzgeç sağlayıcısının sınıf adı (Info.plist) ikilideki gerçek Swift sınıfıyla eşleşmeli; eşleşmezse sistem
+# sağlayıcıyı oluşturamaz ve süzgeç hiç başlamaz. "Modül.Sınıf" adı "_TtC<n>Modül<m>Sınıf" olarak aranır.
+PROVIDER_CLASS="$(/usr/libexec/PlistBuddy -c 'Print :NetworkExtension:NEProviderClasses:com.apple.networkextension.filter-data' "$SYSEXT/Contents/Info.plist" 2>/dev/null || true)"
+PROVIDER_MODULE="${PROVIDER_CLASS%%.*}"
+PROVIDER_NAME="${PROVIDER_CLASS#*.}"
+if [ -z "$PROVIDER_CLASS" ] || [ "$PROVIDER_MODULE" = "$PROVIDER_CLASS" ]; then
+  fail "Süzgeç sağlayıcısının sınıf adı okunamadı: ${PROVIDER_CLASS:-yok}"
+else
+  PROVIDER_SYMBOL="_OBJC_CLASS_\$__TtC${#PROVIDER_MODULE}${PROVIDER_MODULE}${#PROVIDER_NAME}${PROVIDER_NAME}"
+  # grep -c tüm girdiyi okur; -q erken çıkınca "pipefail" altında nm'in kesilmesi hata sayılırdı.
+  nm "$SYSEXT/Contents/MacOS/com.babadogantech.paravan.extension" 2>/dev/null | grep -c "${PROVIDER_SYMBOL}\$" >/dev/null \
+    || fail "Süzgeç sağlayıcısının sınıfı ikilide yok: $PROVIDER_CLASS"
+fi
+
 codesign --verify --deep --strict "$APP" 2>/dev/null || fail "İmza doğrulanamadı"
 
 if [ "$FAILURES" -gt 0 ]; then

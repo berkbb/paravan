@@ -33,7 +33,7 @@
 		<key>NEProviderClasses</key>
 		<dict>
 			<key>com.apple.networkextension.filter-data</key>
-			<string>com_babadogantech_paravan_extension.FilterDataProvider</string>
+			<string>ParavanExtension.FilterDataProvider</string>
 		</dict>
 	</dict>
 </dict>
