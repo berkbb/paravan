@@ -14,11 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Process arguments.** The connection alert and the monitor inspector show the command-line arguments of the connecting process, so an interpreter reveals which script is connecting. They are shown on screen only and never written to the log, the history or exports.
 - **Rules that include started programs.** "Also apply to programs it starts" makes a rule match the processes a program launches (and theirs). Ancestors are matched by code signature; a rule of the started program itself takes precedence.
 - **Folder rules.** "Choose Folder…" creates a rule for every program inside a folder, without an identity check; the editor asks for confirmation and the rule is listed under rules without an identity check.
+- **Custom rule duration.** The rule editor's lifetime list has "Custom Duration" with a length in minutes (up to one year); a custom rule without an end date counts as expired, so it can never become permanent by accident.
 - **General-purpose macOS tools.** Alerts and the monitor warn when the connecting process is curl, ssh, a shell or a script interpreter that ships with macOS, and Settings › Security can keep these tools out of blanket allow rules for "Any Process" and "Any macOS Process".
 
 ### Changed
 
-- **Rule document schema (backward compatible):** `Rule.includesChildren` (default `false`), the destinations `addressSpan` and `pattern`, and the identity level `folder`; `FilterConfiguration.asksForNetworkTools` (default `false`). Older documents decode unchanged.
+- **Rule document schema (backward compatible):** `Rule.includesChildren` (default `false`), the lifetime `custom`, the destinations `addressSpan` and `pattern`, and the identity level `folder`; `FilterConfiguration.asksForNetworkTools` (default `false`). Older documents decode unchanged.
 - **Precedence:** the process step now distinguishes a specific program from a folder rule or a rule matched through an ancestor, which rank between a specific program and "Any macOS Process".
 - **Acknowledgement:** `THIRD_PARTY_NOTICES.md` and `README.md` name LuLu (GPL-3.0) as the project whose behaviour these features were modelled on; no code was copied.
 

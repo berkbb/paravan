@@ -39,7 +39,8 @@ Agents follow [`.agents/skills/upstream_sync_skill.md`](../.agents/skills/upstre
 
 ### Pending (approved, not yet implemented)
 
-All four wait for a signed build (they act only inside the network extension; see `.agents/context/roadmap.md` §4).
+All five wait for a signed build (they act only inside the network extension or are shown only by signed builds; see
+`.agents/context/roadmap.md` §4).
 They come from the full comparison at `e6ebfb9`, not from a single upstream commit.
 
 - **Block-everything mode** (approved 2026-12-08; redline 1 amended): one switch that denies every connection except
@@ -49,6 +50,7 @@ They come from the full comparison at `e6ebfb9`, not from a single upstream comm
 - **Resolver DNS exemption:** a deny rule for an app must not drop the lookup the system resolver makes on its behalf
   (upstream issue #920); verify on a signed build first.
 - **Self-defence:** refusing termination by other programs (needs the Endpoint Security entitlement).
+- **Move to Applications and reopen:** a button next to the location message, which only signed builds show.
 
 ### Review history
 
@@ -59,8 +61,8 @@ They come from the full comparison at `e6ebfb9`, not from a single upstream comm
   whole upstream at `e6ebfb9` was compared with Paravan. **Implemented clean-room:** wildcard destinations (glob
   only; regular expressions declined), start–end address ranges, process arguments in the alert and monitor, rules
   that include started programs (ancestors matched by code signature, not by path), the general-purpose tool warning
-  with an optional exclusion from blanket allow rules, and folder rules (redline 2 amended). **Pending:** the four
-  items above. **Declined:** reputation lookups (redline 6), plain-HTTP list sources (redline 4), automatic allow
+  with an optional exclusion from blanket allow rules, folder rules (redline 2 amended) and a custom rule duration
+  in minutes. **Pending:** the four items above and a "move to Applications and reopen" button (roadmap §4). **Declined:** reputation lookups (redline 6), plain-HTTP list sources (redline 4), automatic allow
   rules for already installed programs (Suggestions cover it with the owner's approval), client attribution through
   private API, Touch Bar, installer and donation screens. **Already in Paravan:** profiles, block and allow lists,
   silent modes, per-user rules, hiding the menu bar icon, alert defaults, identity-mismatch scope, pre-release
