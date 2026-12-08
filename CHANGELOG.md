@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **General-purpose tools.** The list also covers the debugger (`lldb`, `lldb-dap`, `lldb-mcp`, including the `/usr/bin/lldb` launcher) and the remaining SNMP clients (`snmpget`, `snmpgetnext`, `snmpwalk`, `snmpbulkget`, `snmpbulkwalk`, `snmptable`, `snmpstatus`, `snmpdelta`, `snmpdf`, `snmpnetstat`, `snmptest`, `snmpusm`, `snmpvacm`), so they are asked about under "ask for general-purpose tools".
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

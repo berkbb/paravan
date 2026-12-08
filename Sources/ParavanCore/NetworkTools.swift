@@ -12,7 +12,10 @@ public enum NetworkTools {
         "tftp", "ssh-keyscan", "xmllint", "xsltproc", "ab", "ipptool", "git", "swift",
         "dig", "host", "nslookup", "delv", "nsupdate",
         "ldapsearch", "ldapmodify", "ldapadd", "ldapdelete", "ldapcompare", "ldapexop", "ldapmodrdn", "ldappasswd", "ldapwhoami",
-        "snmpset", "snmptrap", "snmpinform",
+        "snmpset", "snmptrap", "snmpinform", "snmpusm", "snmpvacm",
+        "snmpget", "snmpgetnext", "snmpwalk", "snmpbulkget", "snmpbulkwalk", "snmptable", "snmpstatus", "snmpdelta", "snmpdf",
+        "snmpnetstat", "snmptest",
+        "lldb",
         "sh", "bash", "zsh", "ksh", "csh", "tcsh", "dash",
         "python", "python3", "perl", "ruby", "php", "tclsh", "expect", "wish", "osascript",
     ]
@@ -23,6 +26,8 @@ public enum NetworkTools {
     /// `/usr/bin/git` ve `/usr/bin/swift` aracıları ortak bir tanımlayıcı taşır (`com.apple.dt.xcode_select.tool-shim-public`,
     /// bağlanmayan derleyicilerle aynı) ve dosya adıyla tanınır; başlattıkları gerçek araçlar (geliştirici araçlarında
     /// ya da Xcode'da `git`, `git-remote-http`, `swift-frontend`, `swift-package` …) kendi tanımlayıcılarıyla.
+    /// `/usr/bin/lldb` de aynı aracıdır; hata ayıklayıcı betik çalıştırır ve uzak hedeflere bağlanır (`lldb`, `lldb-dap`,
+    /// `lldb-mcp`). `snmpinform`, `snmptrap` ile aynı tanımlayıcıyı taşır.
     static let identifiers: [String: String] = [
         "com.apple.curl": "curl", "com.apple.nc": "nc", "com.apple.sftp": "sftp", "com.apple.scp": "scp", "com.apple.ssh": "ssh",
         "com.apple.rsync": "rsync", "com.apple.nscurl": "nscurl", "com.apple.openssl": "openssl", "com.apple.whois": "whois",
@@ -32,7 +37,12 @@ public enum NetworkTools {
         "com.apple.ldapsearch": "ldapsearch", "com.apple.ldapmodify": "ldapmodify", "com.apple.ldapdelete": "ldapdelete",
         "com.apple.ldapcompare": "ldapcompare", "com.apple.ldapexop": "ldapexop", "com.apple.ldapmodrdn": "ldapmodrdn",
         "com.apple.ldappasswd": "ldappasswd", "com.apple.ldapwhoami": "ldapwhoami",
-        "com.apple.snmpset": "snmpset", "com.apple.snmptrap": "snmptrap",
+        "com.apple.snmpset": "snmpset", "com.apple.snmptrap": "snmptrap", "com.apple.snmpusm": "snmpusm", "com.apple.snmpvacm": "snmpvacm",
+        "com.apple.snmpget": "snmpget", "com.apple.snmpgetnext": "snmpgetnext", "com.apple.snmpwalk": "snmpwalk",
+        "com.apple.snmpbulkget": "snmpbulkget", "com.apple.snmpbulkwalk": "snmpbulkwalk", "com.apple.snmptable": "snmptable",
+        "com.apple.snmpstatus": "snmpstatus", "com.apple.snmpdelta": "snmpdelta", "com.apple.snmpdf": "snmpdf",
+        "com.apple.snmpnetstat": "snmpnetstat", "com.apple.snmptest": "snmptest",
+        "com.apple.lldb": "lldb", "com.apple.lldb-dap": "lldb", "com.apple.lldb-mcp": "lldb",
         "com.apple.git": "git", "com.apple.git-remote-http": "git", "com.apple.git-http-fetch": "git", "com.apple.git-imap-send": "git",
         "com.apple.git-daemon": "git",
         "com.apple.swift-frontend": "swift", "com.apple.swift-package": "swift",

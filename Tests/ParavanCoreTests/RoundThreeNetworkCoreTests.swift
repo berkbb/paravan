@@ -77,7 +77,12 @@ import Testing
             "com.apple.ldapsearch": "ldapsearch", "com.apple.ldapmodify": "ldapmodify", "com.apple.ldapdelete": "ldapdelete",
             "com.apple.ldapcompare": "ldapcompare", "com.apple.ldapexop": "ldapexop", "com.apple.ldapmodrdn": "ldapmodrdn",
             "com.apple.ldappasswd": "ldappasswd", "com.apple.ldapwhoami": "ldapwhoami",
-            "com.apple.snmpset": "snmpset", "com.apple.snmptrap": "snmptrap",
+            "com.apple.snmpset": "snmpset", "com.apple.snmptrap": "snmptrap", "com.apple.snmpusm": "snmpusm", "com.apple.snmpvacm": "snmpvacm",
+            "com.apple.snmpget": "snmpget", "com.apple.snmpgetnext": "snmpgetnext", "com.apple.snmpwalk": "snmpwalk",
+            "com.apple.snmpbulkget": "snmpbulkget", "com.apple.snmpbulkwalk": "snmpbulkwalk", "com.apple.snmptable": "snmptable",
+            "com.apple.snmpstatus": "snmpstatus", "com.apple.snmpdelta": "snmpdelta", "com.apple.snmpdf": "snmpdf",
+            "com.apple.snmpnetstat": "snmpnetstat", "com.apple.snmptest": "snmptest",
+            "com.apple.lldb": "lldb", "com.apple.lldb-dap": "lldb", "com.apple.lldb-mcp": "lldb",
             "com.apple.git": "git", "com.apple.git-remote-http": "git", "com.apple.git-http-fetch": "git", "com.apple.git-imap-send": "git",
             "com.apple.git-daemon": "git",
             "com.apple.swift-frontend": "swift", "com.apple.swift-package": "swift",
@@ -91,7 +96,10 @@ import Testing
             "tftp", "ssh-keyscan", "xmllint", "xsltproc", "ab", "ipptool", "git", "swift",
             "dig", "host", "nslookup", "delv", "nsupdate",
             "ldapsearch", "ldapmodify", "ldapadd", "ldapdelete", "ldapcompare", "ldapexop", "ldapmodrdn", "ldappasswd", "ldapwhoami",
-            "snmpset", "snmptrap", "snmpinform",
+            "snmpset", "snmptrap", "snmpinform", "snmpusm", "snmpvacm",
+            "snmpget", "snmpgetnext", "snmpwalk", "snmpbulkget", "snmpbulkwalk", "snmptable", "snmpstatus", "snmpdelta", "snmpdf",
+            "snmpnetstat", "snmptest",
+            "lldb",
             "sh", "bash", "zsh", "ksh", "csh", "tcsh", "dash",
             "python", "python3", "perl", "ruby", "php", "tclsh", "expect", "wish", "osascript",
         ])
@@ -103,7 +111,8 @@ import Testing
         for (name, identifier) in [
             ("xmllint", "com.apple.xmllint"), ("xsltproc", "com.apple.xsltproc"), ("ldapsearch", "com.apple.ldapsearch"), ("dig", "com.apple.dig"),
             ("host", "com.apple.host"), ("nslookup", "com.apple.nslookup"), ("tftp", "com.apple.tftp"), ("ssh-keyscan", "com.apple.ssh-keyscan"),
-            ("expect", "com.apple.expect"),
+            ("expect", "com.apple.expect"), ("snmpget", "com.apple.snmpget"), ("snmpwalk", "com.apple.snmpwalk"),
+            ("snmpbulkwalk", "com.apple.snmpbulkwalk"), ("snmpusm", "com.apple.snmpusm"),
         ] {
             #expect(NetworkTools.contains(identity(name, path: "/usr/bin/" + name, signing: identifier, apple: true)), "\(name)")
             // Başka klasöre kopyalanıp adı değiştirilse de imzasından tanınır.
@@ -113,6 +122,7 @@ import Testing
         let shim = "com.apple.dt.xcode_select.tool-shim-public"
         #expect(NetworkTools.name(of: identity("git", path: "/usr/bin/git", signing: shim, apple: true)) == "git")
         #expect(NetworkTools.name(of: identity("swift", path: "/usr/bin/swift", signing: shim, apple: true)) == "swift")
+        #expect(NetworkTools.name(of: identity("lldb", path: "/usr/bin/lldb", signing: shim, apple: true)) == "lldb")
         #expect(!NetworkTools.contains(identity("clang", path: "/usr/bin/clang", signing: shim, apple: true)))
         // Başlattıkları gerçek araçlar geliştirici araçlarında ve Xcode'da (Apple'ın takım kimliğiyle imzalı).
         let tools = "/Library/Developer/CommandLineTools/usr"
@@ -123,6 +133,9 @@ import Testing
             (tools + "/libexec/git-core/git-http-fetch", "com.apple.git-http-fetch", "git"),
             (tools + "/bin/swift-frontend", "com.apple.swift-frontend", "swift"),
             (xcode + "/bin/swift-package", "com.apple.swift-package", "swift"),
+            (tools + "/bin/lldb", "com.apple.lldb", "lldb"),
+            ("/Applications/Xcode.app/Contents/Developer/usr/bin/lldb-dap", "com.apple.lldb-dap", "lldb"),
+            ("/Applications/Xcode.app/Contents/Developer/usr/bin/lldb-mcp", "com.apple.lldb-mcp", "lldb"),
             ("/System/Library/Frameworks/Tk.framework/Versions/8.5/Resources/Wish.app/Contents/MacOS/Wish", "com.tcltk.wish", "wish"),
         ] {
             let process = identity(URL(fileURLWithPath: path).lastPathComponent, path: path, signing: identifier, team: "59GAB85EFG", apple: true)
