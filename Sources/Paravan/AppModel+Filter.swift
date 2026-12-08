@@ -52,12 +52,20 @@ extension AppModel {
         await refreshExtensionStatus()
     }
 
-    /// Ayarlar › Genel: ağ süzgeci anahtarı. Uzantı yüklüyse yapılandırma açılıp kapatılır.
+    /// Kullanıcının değiştirdiği bir koruma: düzenleme kilitliyken korumayı azaltan değişiklik reddedilir (kilit uyarısı
+    /// gösterilir); korumayı artıran ya da aynı bırakan değişikliğe izin verilir.
+    func permitsProtectionChange(lowering: Bool) -> Bool {
+        !lowering || requireEditing()
+    }
+
+    /// Ayarlar › Genel, menü çubuğu, Genel Bakış: ağ süzgeci anahtarı. Uzantı yüklüyse yapılandırma açılıp kapatılır.
+    /// Yalnızca kullanıcı çağırır: kilitliyken süzgeç açılabilir, kapatılamaz.
     func setFilterEnabled(_ enabled: Bool) {
         guard !managed.isManaged(ManagedConfiguration.filterEnabled) else {
             showToast(t(.managedSettingToast), systemImage: "building.2")
             return
         }
+        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: settings.filterEnabled, to: enabled)) else { return }
         settings.filterEnabled = enabled
         log.info(.filter, "Network filter turned \(enabled ? "on" : "off")")
         Task {
@@ -72,6 +80,26 @@ extension AppModel {
         }
     }
 
+    /// Kullanıcının seçtiği çalışma kipi (menüler, kip kadranı, araç çubuğu): kilitliyken daha gevşek kipe geçilmez.
+    func chooseOperationMode(_ mode: OperationMode) {
+        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: settings.operationMode, to: mode)) else { return }
+        setOperationMode(mode)
+    }
+
+    /// Ayarlar › Güvenlik'teki açık / kapalı korumalar: kilitliyken açılabilir, kapatılamaz.
+    func setProtection(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>, _ isOn: Bool) {
+        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: settings[keyPath: keyPath], to: isOn)) else { return }
+        settings[keyPath: keyPath] = isOn
+    }
+
+    /// İmza değişikliğine yanıt: kilitliyken yalnızca daha sıkı bir yanıta geçilebilir.
+    func setSignatureChangeResponse(_ response: SignatureChangeResponse) {
+        guard permitsProtectionChange(lowering: LockPolicy.lowers(from: settings.signatureChangeResponse, to: response)) else { return }
+        settings.signatureChangeResponse = response
+    }
+
+    /// Kipi uygular; kilidi denetlemez. Kullanıcı arayüzü `chooseOperationMode` kullanır; burayı yalnızca iç çağıranlar
+    /// (otomatik profil değişimi) çağırır.
     func setOperationMode(_ mode: OperationMode) {
         guard !managed.isManaged(ManagedConfiguration.operationMode) else {
             showToast(t(.managedSettingToast), systemImage: "building.2")

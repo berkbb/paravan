@@ -33,6 +33,7 @@ final class AlertWindowController {
         let hosting = NSHostingController(rootView: view)
         // Küçültülmüş uyarı genişletilince panel içeriğe göre büyür.
         hosting.sizingOptions = [.preferredContentSize]
+        AlertRealInput.shared.observeMenus()
         let panel = AlertPanel(contentViewController: hosting)
         panel.styleMask = [.titled, .fullSizeContentView, .nonactivatingPanel, .utilityWindow]
         panel.titleVisibility = .hidden
@@ -135,6 +136,74 @@ private final class AlertPanel: NSPanel {
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
+        // Gerçek bir fare / tuş olayı iletilirken (ve onunla açılan açılır menü izlenirken) yapılan seçici değişikliği
+        // gerçek girdiden doğmuştur; olaysız gelen öteki değişiklikler (erişilebilirlik eylemi) böylece ayrılır.
+        let real = AlertRealInput.isReal(type: event.type, sourceStateID: event.cgEvent?.getIntegerValueField(.eventSourceStateID))
+        AlertRealInput.shared.beginDispatch(real: real)
+        defer { AlertRealInput.shared.endDispatch(real: real) }
         super.sendEvent(event)
+    }
+}
+
+/// Uyarı paneline gelen gerçek (donanımdan gelen) fare ve tuş olaylarını izler. Seçici ya da onay kutusu değişikliği
+/// sınıflandırılabilen bir olay olmadan geldiğinde (açılır menü izlemesi ya da erişilebilirlik eylemi) değişikliğin
+/// gerçek bir tıklamadan ya da tuştan doğup doğmadığını söyler.
+final class AlertRealInput {
+    static let shared = AlertRealInput()
+    /// Gerçek girdiyle açılan açılır menü kapandıktan sonra seçimin uygulanması için tanınan süre.
+    static let menuGrace: TimeInterval = 0.5
+
+    private var dispatchDepth = 0
+    /// Gerçek bir olay iletilirken izlenmeye başlayan açılır menüler.
+    private var realMenus: Set<ObjectIdentifier> = []
+    private var realMenuClosedAt: Date?
+    private var observers: [NSObjectProtocol] = []
+
+    /// Olay donanımdan gelen bir fare ya da tuş olayı mı? Kaynağı bilinmeyen olay gerçek sayılmaz.
+    nonisolated static func isReal(type: NSEvent.EventType, sourceStateID: Int64?) -> Bool {
+        let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
+        guard relevant.contains(type), let sourceStateID else { return false }
+        return !SyntheticInput.isSynthetic(sourceStateID: sourceStateID, voiceOverRunning: false)
+    }
+
+    func beginDispatch(real: Bool) {
+        if real { dispatchDepth += 1 }
+    }
+
+    func endDispatch(real: Bool) {
+        if real { dispatchDepth = max(0, dispatchDepth - 1) }
+    }
+
+    func menuBeganTracking(_ menu: ObjectIdentifier) {
+        if dispatchDepth > 0 { realMenus.insert(menu) }
+    }
+
+    func menuEndedTracking(_ menu: ObjectIdentifier, now: Date = Date()) {
+        guard realMenus.remove(menu) != nil, realMenus.isEmpty else { return }
+        realMenuClosedAt = now
+    }
+
+    /// Şu anki değişiklik gerçek bir olayın içinde mi, ya da gerçek bir olayla açılan (az önce kapanan) menüden mi geliyor?
+    func changeStemsFromRealInput(now: Date = Date()) -> Bool {
+        if dispatchDepth > 0 || !realMenus.isEmpty { return true }
+        guard let closed = realMenuClosedAt else { return false }
+        let elapsed = now.timeIntervalSince(closed)
+        return elapsed >= 0 && elapsed < Self.menuGrace
+    }
+
+    /// Açılır menülerin izleme başlangıç ve bitişi dinlenir (bir kez).
+    func observeMenus() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] note in
+            guard let menu = note.object as? NSMenu else { return }
+            let id = ObjectIdentifier(menu)
+            MainActor.assumeIsolated { self?.menuBeganTracking(id) }
+        })
+        observers.append(center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] note in
+            guard let menu = note.object as? NSMenu else { return }
+            let id = ObjectIdentifier(menu)
+            MainActor.assumeIsolated { self?.menuEndedTracking(id) }
+        })
     }
 }

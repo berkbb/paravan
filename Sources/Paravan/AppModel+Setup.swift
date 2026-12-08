@@ -25,7 +25,8 @@ extension AppModel {
     /// Sihirbaz bitti: kip uygulanır, reklam engeli seçime göre eklenir ya da (yeniden çalıştırmada) kaldırılır; sonra
     /// güncelleme izni sorulur.
     func completeSetup(mode: OperationMode, blockAds: Bool) {
-        setOperationMode(mode)
+        // Sihirbaz yeniden açılabildiği için kip burada da kilide uyar: kilitliyken daha gevşek kip seçilemez.
+        chooseOperationMode(mode)
         if let list = Self.setupAdBlocklist {
             let existing = blocklists.first { $0.url == list.url }
             if blockAds, existing == nil {

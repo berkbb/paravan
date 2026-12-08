@@ -62,8 +62,16 @@ struct OverviewView: View {
             }
             HStack(spacing: 12) {
                 Text(settings.t(.settingsOperationMode)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) })
+                // Kilitliyken kadran yalnızca daha sıkı bir kipe geçer; en sıkı kipteyken kapalıdır.
+                ModeDial(mode: settings.operationMode, onChange: { model.chooseOperationMode($0) })
                     .frame(maxWidth: 420)
+                    .disabled(LockPolicy.offered(current: settings.operationMode, canEdit: model.canEdit).count < 2)
+                if !model.canEdit {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(.secondary)
+                        .help(settings.t(.lockRaiseOnlyHint))
+                        .accessibilityLabel(settings.t(.lockRaiseOnlyHint))
+                }
                 Spacer()
                 if let profile = model.activeProfile {
                     Chip(text: profile.name, systemImage: profile.systemImage, tint: Theme.outbound)

@@ -143,10 +143,16 @@ private struct GeneralSettingsView: View {
                             Text(settings.t(.settingsNetworkFilter))
                         }
                         .toggleStyle(.switch)
+                        .disabled(LockPolicy.locksSwitch(settings.filterEnabled, canEdit: model.canEdit))
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(settings.t(.settingsOperationMode))
-                        ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) })
+                        // Kilitliyken kadran yalnızca daha sıkı bir kipe geçer; en sıkı kipteyken kapalıdır.
+                        ModeDial(mode: settings.operationMode, onChange: { model.chooseOperationMode($0) })
+                            .disabled(LockPolicy.offered(current: settings.operationMode, canEdit: model.canEdit).count < 2)
+                        if !model.canEdit {
+                            Label(settings.t(.lockRaiseOnlyHint), systemImage: "lock.fill").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(settings.t(.settingsOperationModeNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Button(settings.t(.setupRestart)) { model.restartSetup() }
@@ -696,19 +702,27 @@ private struct SecuritySettingsView: View {
                     Text(settings.t(.settingsEditingSection))
                 }
                 Section(settings.t(.settingsSecurityOther)) {
+                    // Kilitliyken korumalar açılabilir ya da sıkılaştırılabilir; kapatılamaz ya da gevşetilemez (model de reddeder).
+                    if !model.canEdit {
+                        Label(settings.t(.lockRaiseOnlyHint), systemImage: "lock.fill").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle(settings.t(.securitySimulatedInput), isOn: $settings.securityBlockSimulatedInput)
+                        Toggle(settings.t(.securitySimulatedInput), isOn: protection(\.securityBlockSimulatedInput))
+                            .disabled(LockPolicy.locksSwitch(settings.securityBlockSimulatedInput, canEdit: model.canEdit))
                         Text(settings.t(.securitySimulatedInputNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Toggle(settings.t(.securityAdminGlobal), isOn: $settings.securityAdminForGlobalRules)
+                        Toggle(settings.t(.securityAdminGlobal), isOn: protection(\.securityAdminForGlobalRules))
+                            .disabled(LockPolicy.locksSwitch(settings.securityAdminForGlobalRules, canEdit: model.canEdit))
                         Text(settings.t(.securityAdminGlobalNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Toggle(settings.t(.privacyHideFromOthers), isOn: $settings.privacyHideFromOtherUsers)
+                        Toggle(settings.t(.privacyHideFromOthers), isOn: protection(\.privacyHideFromOtherUsers))
+                            .disabled(LockPolicy.locksSwitch(settings.privacyHideFromOtherUsers, canEdit: model.canEdit))
                             .onChange(of: settings.privacyHideFromOtherUsers) { model.pushConfiguration() }
                         Text(settings.t(.privacyHideFromOthersNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Toggle(settings.t(.securityDenyUnsigned), isOn: $settings.securityDenyUnsigned)
-                            .disabled(model.managed.isManaged(ManagedConfiguration.denyUnsigned))
+                        Toggle(settings.t(.securityDenyUnsigned), isOn: protection(\.securityDenyUnsigned))
+                            .disabled(model.managed.isManaged(ManagedConfiguration.denyUnsigned) || LockPolicy.locksSwitch(settings.securityDenyUnsigned, canEdit: model.canEdit))
                             .onChange(of: settings.securityDenyUnsigned) { model.pushConfiguration() }
                         Text(settings.t(.securityDenyUnsignedNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Toggle(settings.t(.securityAskNetworkTools), isOn: $settings.securityAskNetworkTools)
+                        Toggle(settings.t(.securityAskNetworkTools), isOn: protection(\.securityAskNetworkTools))
+                            .disabled(LockPolicy.locksSwitch(settings.securityAskNetworkTools, canEdit: model.canEdit))
                             .onChange(of: settings.securityAskNetworkTools) {
                                 model.pushConfiguration()
                                 model.refreshShadowOutcomes()
@@ -716,14 +730,15 @@ private struct SecuritySettingsView: View {
                         Text(settings.t(.securityAskNetworkToolsNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle(settings.t(.securityVerifyNames), isOn: $settings.securityVerifyServerNames)
-                            .disabled(model.managed.isManaged(ManagedConfiguration.verifyServerNames))
+                        Toggle(settings.t(.securityVerifyNames), isOn: protection(\.securityVerifyServerNames))
+                            .disabled(model.managed.isManaged(ManagedConfiguration.verifyServerNames) || LockPolicy.locksSwitch(settings.securityVerifyServerNames, canEdit: model.canEdit))
                             .onChange(of: settings.securityVerifyServerNames) { model.pushConfiguration() }
                         Text(settings.t(.securityVerifyNamesNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Picker(settings.t(.securitySignatureResponse), selection: $settings.signatureChangeResponse) {
-                            ForEach(SignatureChangeResponse.allCases) { Text(settings.t($0.titleKey)).tag($0) }
+                        // Kilitliyken yalnızca o anki yanıt ve daha sıkı olanlar sunulur.
+                        Picker(settings.t(.securitySignatureResponse), selection: Binding(get: { settings.signatureChangeResponse }, set: { model.setSignatureChangeResponse($0) })) {
+                            ForEach(LockPolicy.offered(current: settings.signatureChangeResponse, canEdit: model.canEdit)) { Text(settings.t($0.titleKey)).tag($0) }
                         }
                         Text(settings.t(.securitySignatureResponseNote)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -751,12 +766,14 @@ private struct SecuritySettingsView: View {
                                 Button(settings.t(.signatureTrust)) { model.trustSignatureChange(change) }
                                 Button(settings.t(.signatureDenyAction)) { model.denySignatureChange(change) }
                                 Button(settings.t(.signatureDismiss)) { model.dismissSignatureChange(change.id) }
+                                    .disabled(!model.canEdit)
                             }
                             .controlSize(.small)
                         }
                     }
                     if !model.signatureChanges.isEmpty {
                         Button(settings.t(.signatureClearAll)) { model.clearSignatureChanges() }
+                            .disabled(!model.canEdit)
                     }
                 } header: {
                     Text(settings.t(.settingsSignatureSection))
@@ -775,6 +792,11 @@ private struct SecuritySettingsView: View {
             .formStyle(.grouped)
         }
         .disabled(false)
+    }
+
+    /// Açık / kapalı koruma: değişiklik modelden geçer (kilitliyken kapatma reddedilir).
+    private func protection(_ keyPath: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { settings[keyPath: keyPath] }, set: { model.setProtection(keyPath, $0) })
     }
 }
 

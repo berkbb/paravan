@@ -165,6 +165,11 @@ struct AppCommands: Commands {
     let settings: AppSettings
     @Environment(\.openWindow) private var openWindow
 
+    /// Seçimin kural listesinde görünen kuralları (bölüm, arama ya da süzgeç değişince görünmeyenler hedef olmaz).
+    private var visibleSelection: [Rule] {
+        model.selectedRuleIDs.isEmpty ? [] : RuleSelection.visibleItems(model.selectedRuleIDs, in: model.visibleRules)
+    }
+
     var body: some Commands {
         let _ = { AppDelegate.openWindow = { [openWindow] id in openWindow(id: id) } }()
         CommandGroup(replacing: .appInfo) {
@@ -193,8 +198,8 @@ struct AppCommands: Commands {
             Button(settings.t(.menuImportRules)) { model.presentImportPanel() }
             Button(settings.t(.menuRestoreBackup)) { model.presentRestoreChooser = true }
             Button(settings.t(.menuExportRules)) { model.exportRules() }
-            Button(settings.t(.menuExportSelectedRules)) { model.exportRules(model.selectedRules) }
-                .disabled(model.selectedRules.isEmpty)
+            Button(settings.t(.menuExportSelectedRules)) { model.exportRules(visibleSelection) }
+                .disabled(visibleSelection.isEmpty)
             Button(settings.t(.menuExportBackup)) { model.exportBackup() }
         }
 
@@ -204,13 +209,17 @@ struct AppCommands: Commands {
 
         CommandMenu(settings.t(.menuFilter)) {
             let toggle = settings.shortcut(for: .toggleFilter)
+            // Kilitliyken süzgeç açılabilir, kapatılamaz; kip yalnızca daha sıkı bir kipe geçer.
             Toggle(settings.t(.menuFilterEnabled), isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) }))
                 .keyboardShortcut(toggle.keyEquivalent, modifiers: toggle.eventModifiers)
-                .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
-            Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
-                ForEach(OperationMode.allCases, id: \.self) { mode in
+                .disabled((!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled) || LockPolicy.locksSwitch(settings.filterEnabled, canEdit: model.canEdit))
+            Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.chooseOperationMode($0) })) {
+                ForEach(LockPolicy.offered(current: settings.operationMode, canEdit: model.canEdit), id: \.self) { mode in
                     Text(settings.t(mode.titleKey)).tag(mode)
                 }
+            }
+            if !model.canEdit {
+                Text(settings.t(.lockRaiseOnlyHint))
             }
             Divider()
             Menu(settings.t(.sidebarProfiles)) {
@@ -226,12 +235,17 @@ struct AppCommands: Commands {
             Button(settings.t(.menuUpdateBlocklists)) { model.updateAllBlocklists() }
                 .disabled(model.blocklists.isEmpty)
             Divider()
-            Button(settings.t(.menuEditRule)) { if let rule = model.selectedRules.first { model.beginEditing(rule) } }
+            // Komutlar seçimin ekranda görünen bölümüne uygulanır (kural listesi ve denetçiyle aynı hedef).
+            let selection = visibleSelection
+            Button(settings.t(.menuEditRule)) {
+                let rules = visibleSelection
+                if rules.count == 1, let rule = rules.first { model.beginEditing(rule) }
+            }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(model.selectedRules.count != 1)
-            Button(settings.t(.menuDeleteRules)) { model.requestDelete(model.selectedRuleIDs) }
+                .disabled(selection.count != 1)
+            Button(settings.t(.menuDeleteRules)) { model.requestDelete(Set(visibleSelection.map(\.id))) }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(model.selectedRuleIDs.isEmpty)
+                .disabled(selection.isEmpty)
         }
 
         CommandGroup(before: .windowList) {

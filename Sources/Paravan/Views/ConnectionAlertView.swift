@@ -31,6 +31,8 @@ struct ConnectionAlertView: View {
     @State private var inActiveProfile = true
     /// Oluşturulacak kurala yazılacak not (Ayrıntılar açıkken).
     @State private var note = ""
+    /// Reddedilen seçici değişikliğinden sonra seçiciler yeniden oluşturulur: durumun almadığı değeri göstermesinler.
+    @State private var controlsRefresh = 0
 
     var body: some View {
         content
@@ -182,18 +184,35 @@ struct ConnectionAlertView: View {
         AlertInputGate.isArmed(shownAt: shownAt) && model.acceptsAlertInput()
     }
 
-    /// Seçiciler ve onay kutusu: güncel olay bir fare ya da klavye olayıysa düğmelerle aynı denetimden geçer. Açılır menü
-    /// izlenirken güncel olay sınıflandırılamayabilir; o durumda değişiklik kabul edilir (gerçek seçim reddedilmesin).
+    /// Seçiciler ve onay kutusu: güncel olay bir fare ya da klavye olayıysa düğmelerle aynı denetimden geçer. Olay yoksa ya
+    /// da başka türdense (erişilebilirlik eylemi ya da açılır menü izlemesi) değişiklik yalnızca VoiceOver açıkken ya da
+    /// panele gelen gerçek bir tıklama / tuşla açılan menüden geldiyse kabul edilir.
     private func acceptsControlChange() -> Bool {
         let relevant: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .keyDown, .keyUp]
-        guard let app = NSApp, let event = app.currentEvent, relevant.contains(event.type) else { return true }
-        return model.acceptsAlertInput()
+        let classified = NSApp?.currentEvent.map { relevant.contains($0.type) } ?? false
+        let accepted = AlertInputGate.acceptsControlChange(
+            blocksSimulatedInput: settings.securityBlockSimulatedInput, pointerOrKeyEvent: classified,
+            eventAccepted: classified && model.acceptsAlertInput(), voiceOverRunning: NSWorkspace.shared.isVoiceOverEnabled,
+            stemsFromRealInput: AlertRealInput.shared.changeStemsFromRealInput()
+        )
+        // Reddedilen olaysız değişiklik de günlüğe yazılır ve kullanıcıya bildirilir (düğmelerdeki benzetilmiş girdi gibi).
+        if !accepted, !classified { _ = model.acceptsAlertInput() }
+        return accepted
     }
 
     /// Seçiciler de panelin ilk anlarında değişmez (önceki uyarıya yapılan çift tıklama kapsamı değiştirmesin).
     private func gated<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Self.gate(binding, accepts: { AlertInputGate.isArmed(shownAt: shownAt) && acceptsControlChange() }, rejected: { controlsRefresh &+= 1 })
+    }
+
+    /// Kabul edilmeyen değişiklik durumu değiştirmez ve `rejected` çağrılır: AppKit denetimi (ör. bölümlü seçici) kendi
+    /// gösterdiği değeri kendisi değiştirdiğinden yeniden oluşturulur; yoksa durumun almadığı bir değeri gösterirdi.
+    static func gate<Value>(_ binding: Binding<Value>, accepts: @escaping () -> Bool, rejected: @escaping () -> Void) -> Binding<Value> {
         Binding(get: { binding.wrappedValue }, set: { value in
-            guard AlertInputGate.isArmed(shownAt: shownAt), acceptsControlChange() else { return }
+            guard accepts() else {
+                rejected()
+                return
+            }
             binding.wrappedValue = value
         })
     }
@@ -440,6 +459,7 @@ struct ConnectionAlertView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .disabled(once)
+                .id(controlsRefresh)
                 HStack(spacing: 10) {
                     Picker(settings.t(.inspectorLifetime), selection: gated($lifetime)) {
                         ForEach(lifetimes, id: \.self) { Text(model.lifetimeTitle($0)).tag($0) }
@@ -472,6 +492,7 @@ struct ConnectionAlertView: View {
                         .toggleStyle(.checkbox)
                         .font(.callout)
                 }
+                .id(controlsRefresh)
                 if !model.canEdit {
                     // Düzenleme kilitliyken uyarı kalıcı kural oluşturamaz; sunulmayan süreler bu yüzden yoktur.
                     Label(settings.t(.alertLockedLifetimeNote), systemImage: "lock.fill")

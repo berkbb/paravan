@@ -172,12 +172,16 @@ struct ContentView: View {
             .help(settings.t(.menuNewRule))
 
             Menu {
-                Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.setOperationMode($0) })) {
-                    ForEach(OperationMode.allCases, id: \.self) { mode in
+                // Kilitliyken yalnızca o anki kip ve daha sıkı olanlar sunulur.
+                Picker(settings.t(.settingsOperationMode), selection: Binding(get: { settings.operationMode }, set: { model.chooseOperationMode($0) })) {
+                    ForEach(LockPolicy.offered(current: settings.operationMode, canEdit: model.canEdit), id: \.self) { mode in
                         Label(settings.t(mode.titleKey), systemImage: mode.systemImage).tag(mode)
                     }
                 }
                 .pickerStyle(.inline)
+                if !model.canEdit {
+                    Text(settings.t(.lockRaiseOnlyHint))
+                }
             } label: {
                 Label(settings.t(settings.operationMode.titleKey), systemImage: settings.operationMode.systemImage)
                     .foregroundStyle(settings.operationMode.tint)

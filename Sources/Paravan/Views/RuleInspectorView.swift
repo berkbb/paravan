@@ -11,10 +11,11 @@ struct RuleInspectorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if model.selectedRules.count == 1, let rule = model.selectedRules.first {
+                let selected = selectedRules
+                if selected.count == 1, let rule = selected.first {
                     ruleDetails(rule)
-                } else if model.selectedRules.count > 1 {
-                    Label(settings.t(.inspectorMultiple, model.selectedRules.count), systemImage: "square.stack.3d.up")
+                } else if selected.count > 1 {
+                    Label(settings.t(.inspectorMultiple, selected.count), systemImage: "square.stack.3d.up")
                         .font(.headline)
                     multiActions
                 } else {
@@ -25,8 +26,8 @@ struct RuleInspectorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color(nsColor: .controlBackgroundColor))
-        .onChange(of: model.selectedRules.first?.id, initial: true) { _, _ in
-            notes = model.selectedRules.first?.notes ?? ""
+        .onChange(of: selectedRules.first?.id, initial: true) { _, _ in
+            notes = selectedRules.first?.notes ?? ""
         }
     }
 
@@ -137,7 +138,12 @@ struct RuleInspectorView: View {
 
     /// Toplu işlemler seçimin ekranda görünen bölümüne uygulanır (görünmeyen bir kural sessizce değişmesin).
     private var visibleSelection: Set<UUID> {
-        RuleSelection.visible(model.selectedRuleIDs, in: model.visibleRules.map(\.id))
+        Set(selectedRules.map(\.id))
+    }
+
+    /// Seçimin kural listesinde görünen kuralları: ayrıntı, sayı ve toplu işlemler menü komutlarıyla aynı hedefi kullanır.
+    private var selectedRules: [Rule] {
+        model.selectedRuleIDs.isEmpty ? [] : RuleSelection.visibleItems(model.selectedRuleIDs, in: model.visibleRules)
     }
 
     private var multiActions: some View {

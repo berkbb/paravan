@@ -66,10 +66,18 @@ struct StatusMenuView: View {
                 Toggle(isOn: Binding(get: { settings.filterEnabled }, set: { model.setFilterEnabled($0) })) { EmptyView() }
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .disabled(!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled)
+                    .disabled((!model.extensionStatus.isRunning && model.extensionStatus != .installedDisabled) || LockPolicy.locksSwitch(settings.filterEnabled, canEdit: model.canEdit))
                     .accessibilityLabel(settings.t(.menuFilterEnabled))
             }
-            ModeDial(mode: settings.operationMode, onChange: { model.setOperationMode($0) }, short: true)
+            // Kilitliyken kadran yalnızca daha sıkı bir kipe geçer; en sıkı kipteyken kapalıdır.
+            ModeDial(mode: settings.operationMode, onChange: { model.chooseOperationMode($0) }, short: true)
+                .disabled(LockPolicy.offered(current: settings.operationMode, canEdit: model.canEdit).count < 2)
+            if !model.canEdit {
+                Label(settings.t(.lockRaiseOnlyHint), systemImage: "lock.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // Profil seçici: profil varsa doğrudan etkinleştirilir (ya da profilsiz kalınır).
             if !model.profiles.isEmpty {
                 Picker(selection: Binding(get: { model.activeProfileID }, set: { model.activateProfile($0) })) {
