@@ -28,10 +28,11 @@ as LuLu. Paravan contains none of their code, assets, icons or translations eith
 
 - **DNSMonitor** is the reference for the planned own DNS proxy (`NEDNSProxyProvider`; roadmap §4, waits for a signed
   build).
-- **Netiquette** is the closest relative of the monitor's observation mode; the JSON export of connections is modelled
-  on it.
-- **KnockKnock**: its idea of listing what starts by itself is the model for the "startup item" row in the alert and
-  monitor details (launchd jobs only).
+- **Netiquette** is the closest relative of the monitor's observation mode; the JSON export of connections, the TCP
+  state and the `pid:` and local-address search scopes are modelled on it.
+- **KnockKnock**: its idea of listing what starts by itself and who signed it is the model for the "startup item" row
+  in the alert and monitor details (launchd jobs only, with trigger and disabled state), the developer name and the
+  system extension row.
 
 ## Clean-Room Rule
 
@@ -68,25 +69,20 @@ They come from the full comparison at `e6ebfb9`, not from a single upstream comm
 ### Proposed (waiting for the owner's decision)
 
 Candidates from the three comparisons of 2026-12-10. None of them is approved or planned; the owner decides which, if
-any, become work. Each line says whether it can be exercised on an ad-hoc (observation mode) build.
+any, become work. Each line says whether it can be exercised on an ad-hoc (observation mode) build. The candidates
+the owner picked on 2026-12-10 (TCP state, `pid:` and local-address search, startup row refinements, developer name,
+system extension line) are implemented and listed in the review history below.
 
 **Netiquette** (all work on ad-hoc builds)
 
-- **TCP state in the monitor:** Paravan already parses the socket state and discards it; show it in the connection
-  details, add a `state:` search scope and, optionally, a field in the exports (a new optional field with a default).
 - **`paravan-cli` live connection listing:** a command that prints what is connected now (kernel socket list), with CSV
   or JSON output and an option to leave out Apple programs; must follow the CLI's exit codes and privacy rules.
 - **"Hide Apple processes" toggle** in the monitor: one switch that shows only third-party programs.
-- **`pid:` and local-address search scopes** (and an unscoped pid match).
+- **Unscoped pid match:** a bare number in the search also matching the process id (the `pid:` scope is delivered and
+  is deliberately the only way to search by pid).
 
 **KnockKnock** (all work on ad-hoc builds)
 
-- **Startup item row refinements:** name the trigger (at login, on a schedule, when contacted through a socket or a
-  mach service) and honour a job disabled through launchd's override files; neither is in the delivered row.
-- **Developer name in the alert and details:** the signer's name next to the code identifier, shown only for a valid
-  Apple-anchored chain.
-- **System extension line:** "system extension of app X" for processes that live in `/Library/SystemExtensions/`,
-  read from the system extension database (undocumented layout; access without Full Disk Access unverified).
 - **`DYLD_INSERT_LIBRARIES` notice:** a warning when the program's startup job asks for an inserted library.
 - **Notarization line:** whether a Developer ID program is notarized (low value; whether the check stays offline is
   unverified).
@@ -141,6 +137,17 @@ any, become work. Each line says whether it can be exercised on an ad-hoc (obser
   name, system extension line, inserted-library notice, notarization line. **Declined:** reputation lookups and file
   uploads (redlines 6 and 4). **Out of scope:** the other 17 scan categories (they need a subprocess, root or Full Disk
   Access, or do not belong to a connecting program).
+- **2026-12-10** — Second pass on the same day, from the "Proposed" list of the two comparisons above (no new upstream
+  commit; the review positions are unchanged). **Implemented clean-room (Netiquette):** TCP state of a connection in
+  observation mode (inspector row, `state:` search scope, 15th export field `tcp_state`), the local address row and
+  the `pid:` (exact) and `local:` search scopes; the three scopes are searched only when written. **Implemented
+  clean-room (KnockKnock):** the startup item row names the trigger and says "disabled" (launchd's override files,
+  else the plist's `Disabled` key); the developer name (certificate organisation, only for a valid Apple-anchored
+  signature whose certificate carries the team); the system extension row (owning app from
+  `/Library/SystemExtensions/db.plist`, "unknown" when it cannot be read). On the development Mac (macOS 27.2.1) the
+  record file and both override files are world-readable, so no Full Disk Access is needed there; the rows themselves
+  were not exercised on a running app. **Still proposed:** live connection listing in `paravan-cli`, hide Apple
+  processes, unscoped pid match, inserted-library notice, notarization line, and every DNSMonitor item.
 
 ## Developer Workflow
 

@@ -16,11 +16,11 @@ Several rule features were designed after studying the behaviour of [LuLu](https
 
 ## Acknowledgement: Netiquette (GNU General Public License v3.0)
 
-The JSON export of the monitor's connections was designed after studying the behaviour of [Netiquette](https://github.com/objective-see/Netiquette), the free, open-source macOS network monitor by Patrick Wardle (Objective-See), which is licensed under the GNU General Public License v3.0. Paravan contains no Netiquette source code, assets, icons or translations; the export was written from scratch in Swift from the observable behaviour. Paravan itself is released under `GPL-3.0-only`.
+The JSON export of the monitor's connections, the TCP state shown for a connection and the `pid:` and local-address search scopes were designed after studying the behaviour of [Netiquette](https://github.com/objective-see/Netiquette), the free, open-source macOS network monitor by Patrick Wardle (Objective-See), which is licensed under the GNU General Public License v3.0. Paravan contains no Netiquette source code, assets, icons or translations; they were written from scratch in Swift from the observable behaviour. Paravan itself is released under `GPL-3.0-only`.
 
 ## Acknowledgement: KnockKnock (GNU General Public License v3.0)
 
-The "Startup item" row in the connection details was designed after the idea of [KnockKnock](https://github.com/objective-see/KnockKnock), the free, open-source macOS tool by Patrick Wardle (Objective-See) that lists what starts by itself, which is licensed under the GNU General Public License v3.0. Paravan contains no KnockKnock source code, assets, icons or translations; the row was written from scratch in Swift. Paravan itself is released under `GPL-3.0-only`.
+The "Startup item" row in the connection details (with its trigger and disabled state), the developer name and the "System extension" row were designed after the ideas of [KnockKnock](https://github.com/objective-see/KnockKnock), the free, open-source macOS tool by Patrick Wardle (Objective-See) that lists what starts by itself and who signed it, which is licensed under the GNU General Public License v3.0. Paravan contains no KnockKnock source code, assets, icons or translations; the rows were written from scratch in Swift. Paravan itself is released under `GPL-3.0-only`.
 
 Paravan also tracks [DNSMonitor](https://github.com/objective-see/DNSMonitor) (GNU General Public License v3.0) as a read-only study reference for a planned feature; nothing modelled on it has shipped and nothing of it is included.
 
