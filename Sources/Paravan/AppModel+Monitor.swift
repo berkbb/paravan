@@ -638,17 +638,25 @@ extension AppModel {
         log.info(.rules, "Suggestion applied: \(created) rule(s), \(action.rawValue)")
     }
 
-    /// Görünen bağlantıları CSV olarak kaydeder.
+    /// Görünen bağlantıları CSV ya da JSON olarak kaydeder (biçim kaydetme panelinden seçilir; varsayılan CSV).
     func exportConnections() {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.allowedContentTypes = [.commaSeparatedText, .json]
+        panel.showsContentTypes = true
+        panel.currentContentType = .commaSeparatedText
         panel.nameFieldStringValue = t(.exportConnectionsDefaultName) + ".csv"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let csv = Insights.csv(visibleConnections, countryOf: { [weak self] in self?.countryCode(for: $0.remoteAddress) })
+        let format = ConnectionExportFormat.resolve(contentType: panel.currentContentType, url: url)
+        let countryOf: (ConnectionRecord) -> String? = { [weak self] in self?.countryCode(for: $0.remoteAddress) }
         do {
-            try csv.write(to: url, atomically: true, encoding: .utf8)
+            switch format {
+            case .json:
+                try Insights.json(visibleConnections, countryOf: countryOf).write(to: url, options: .atomic)
+            case .csv:
+                try Insights.csv(visibleConnections, countryOf: countryOf).write(to: url, atomically: true, encoding: .utf8)
+            }
             showToast(t(.toastConnectionsExported, visibleConnections.count))
-            log.info(.monitor, "Exported \(visibleConnections.count) connections as CSV")
+            log.info(.monitor, "Exported \(visibleConnections.count) connections as \(format == .json ? "JSON" : "CSV")")
         } catch {
             showError(t(.errorExportFailed), detail: error.localizedDescription)
         }

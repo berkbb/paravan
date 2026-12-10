@@ -1467,6 +1467,10 @@
 "ruleIncludesChildren" = "and the programs it starts";
 "inspectorProcessScope" = "Applies to";
 "inspectorArguments" = "Arguments";
+"inspectorLaunchJob" = "Startup item";
+"launchJobUserAgent" = "%@ — launch agent of this user";
+"launchJobGlobalAgent" = "%@ — launch agent for all users";
+"launchJobDaemon" = "%@ — system launch daemon";
 "warningNetworkTool" = "%@ is a general-purpose tool that ships with macOS: it connects on behalf of whatever started it, not for itself. Check the parent process and the arguments before you allow it.";
 "securityAskNetworkTools" = "Leave general-purpose macOS tools out of blanket allow rules";
 "securityAskNetworkToolsNote" = "Allow rules for “Any Process” and “Any macOS Process” are not applied to curl, ssh, shells and script interpreters that ship with macOS, because any program can run them. Their connections then count as having no rule; rules made for the tool itself and factory rules still apply.";

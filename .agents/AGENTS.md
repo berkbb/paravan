@@ -58,7 +58,7 @@
 | Path | Responsibility |
 | :--- | :--- |
 | `Package.swift` | SwiftPM manifest (`ParavanCore`, `Paravan`, `ParavanExtension`, `ParavanCoreTests`, `ParavanAppTests`). |
-| `Sources/ParavanCore/` | Rule model and engine, rule document and store, connection records and traffic statistics, profiles, blocklists, DNS model, IP helpers, code-signature identification, sampling parsers, XPC contract, command runner, logging, update checker, localization. |
+| `Sources/ParavanCore/` | Rule model and engine, rule document and store, connection records and traffic statistics, profiles, blocklists, DNS model, IP helpers, code-signature identification, sampling parsers, launchd startup-item scanner (`LaunchJobs`), XPC contract, command runner, logging, update checker, localization. |
 | `Sources/Paravan/` | `@MainActor` SwiftUI app: `ParavanApp`, `AppModel` (+ feature extensions), `AppSettings`, `ExtensionManager`, `XPCClient`, `AlertWindowController`, `SystemServices`, `LogStore`, `Views/` (content, sidebar, rules list, inspector, editor, monitor, status menu, alert, settings, about, license, log, welcome, traffic graph). |
 | `Sources/ParavanExtension/` | System extension entry point, `FilterDataProvider`, `ExtensionService`. |
 | `Resources/` | `AppIcon.icns`, `InternetAccessPolicy.plist`, `tr.lproj`, `en.lproj`, `ro.lproj`. |

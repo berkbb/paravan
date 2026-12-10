@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import UniformTypeIdentifiers
 
 /// Paravan'a özgü çözümlemeler: gözlem kipinde "gölge süzme", gözlemden kural önerileri ve bağlantı dışa aktarımı.
 public enum Insights {
@@ -109,6 +110,35 @@ public enum Insights {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Bağlantı kayıtlarını JSON'a yazar: CSV ile aynı 14 alan ve aynı başlık adları, kayıt başına bir nesne.
+    /// Eksik değerler `null` olur (anahtar her zaman vardır). Metin olduğu gibi yazılır: CSV'nin formül
+    /// etkisizleştirmesi (`escape`) burada uygulanmaz, tek kaçış JSON'un kendi kaçışıdır.
+    /// Çıktı belirlidir: girintili, anahtarlar sıralı, eğik çizgi kaçışsız, UTF-8, sonda satır sonu.
+    public static func json(_ records: [ConnectionRecord], countryOf: ((ConnectionRecord) -> String?)? = nil) throws -> Data {
+        let formatter = ISO8601DateFormatter()
+        let objects: [[String: Any]] = records.map { record in
+            [
+                "started": formatter.string(from: record.startedAt),
+                "ended": record.endedAt.map(formatter.string(from:)) ?? NSNull(),
+                "process": record.process.displayName,
+                "path": record.process.path,
+                "pid": Int(record.pid),
+                "direction": record.direction.rawValue,
+                "protocol": record.ipProtocol.shortName,
+                "host": record.remoteHost ?? NSNull(),
+                "address": record.remoteAddress,
+                "port": record.remotePort.map { Int($0) } ?? NSNull(),
+                "country": countryOf?(record) ?? NSNull(),
+                "sent_bytes": record.bytesOut,
+                "received_bytes": record.bytesIn,
+                "outcome": record.outcome.rawValue,
+            ]
+        }
+        var data = try JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        data.append(0x0A)
+        return data
+    }
+
     /// Metin alanını CSV'ye hazırlar. Süreç ve ana makine adları dışarıdan gelir:
     /// - Satır sonu (tek `Character` sayılan CRLF dahil), virgül ya da tırnak içeren alan tırnağa alınır.
     /// - `=`, `+`, `-`, `@`, sekme ya da satır başı ile başlayan alan hesap tablosunda formül sayılır; başına kesme imi
@@ -122,5 +152,19 @@ public enum Insights {
         }
         guard quoted else { return text }
         return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+}
+
+/// Bağlantı dışa aktarmasının dosya biçimi.
+public enum ConnectionExportFormat: Sendable {
+    case csv, json
+
+    /// Kaydetme panelinde seçilen türden belirlenir; tür belirsizse dosya uzantısı (`.json` JSON, gerisi CSV) karar verir.
+    public static func resolve(contentType: UTType?, url: URL) -> ConnectionExportFormat {
+        if let contentType {
+            if contentType.conforms(to: .json) { return .json }
+            if contentType.conforms(to: .commaSeparatedText) { return .csv }
+        }
+        return url.pathExtension.lowercased() == "json" ? .json : .csv
     }
 }

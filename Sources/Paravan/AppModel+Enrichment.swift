@@ -134,6 +134,35 @@ enum LatencyState: Equatable {
     case failed
 }
 
+/// Başlangıç öğesi satırı: metin iş adını ve türünü söyler, ipucu plist'in yoludur.
+struct LaunchJobRow: Identifiable {
+    let id: String
+    let text: String
+    let help: String
+}
+
+/// launchd işleri dizininin yenileme durumu. `folders` nil ise gerçek uygulamada standart klasörler, testlerde (geçici
+/// kural belgesi) hiçbir klasör taranmaz; testler klasörleri, saati ve aralığı burada verir.
+struct LaunchJobWatch {
+    var folders: [LaunchJobs.Folder]?
+    var interval: TimeInterval = 5
+    var now: () -> Date = { Date() }
+    var checkedAt: Date?
+    /// Son taramadaki klasör değişiklik zamanları.
+    var stamps: [Int64?]?
+    var task: Task<Void, Never>?
+}
+
+extension LaunchJob.Kind {
+    var textKey: LKey {
+        switch self {
+        case .userAgent: .launchJobUserAgent
+        case .globalAgent: .launchJobGlobalAgent
+        case .daemon: .launchJobDaemon
+        }
+    }
+}
+
 extension AppModel {
     // MARK: - Üst süreç ve trafik yakalama
 
@@ -147,6 +176,44 @@ extension AppModel {
     /// Yalnızca ekranda gösterilir; günlüğe ya da geçmişe yazılmaz.
     func processArgumentsText(pid: Int32) -> String? {
         ProcessArguments.read(pid: pid).flatMap(ProcessArguments.displayText)
+    }
+
+    // MARK: - Başlangıç öğeleri (launchd işleri)
+
+    /// Programı kendiliğinden başlatmak üzere kurulmuş launchd işleri, en çok üç satır. Yalnızca yola bakar (süreç bitmiş
+    /// olabilir). Görünüm yalnızca sözlükte arar; dizin gerekirse arka planda yenilenir, sonuç gelince görünüm yenilenir.
+    /// Eşleşme yoksa boş: bu, programın kendiliğinden başlamadığını kanıtlamaz.
+    func launchJobRows(for executablePath: String) -> [LaunchJobRow] {
+        refreshLaunchJobsIfDue()
+        return launchJobIndex.jobs(forExecutable: executablePath).prefix(3).map { job in
+            LaunchJobRow(id: job.plistPath, text: t(job.kind.textKey, job.label), help: job.plistDisplayPath)
+        }
+    }
+
+    /// En çok `interval` saniyede bir klasörlerin değişiklik zamanlarına bakar; değiştiyse klasörleri yeniden tarar.
+    /// Tarama ana aktörün dışında yapılır. Başlatılan görevi döndürür (testler bekler).
+    @discardableResult
+    func refreshLaunchJobsIfDue() -> Task<Void, Never>? {
+        guard launchJobWatch.task == nil else { return nil }
+        let now = launchJobWatch.now()
+        if let checked = launchJobWatch.checkedAt, abs(now.timeIntervalSince(checked)) < launchJobWatch.interval { return nil }
+        launchJobWatch.checkedAt = now
+        // Testlerde (geçici kural belgesi) klasör verilmemişse hiçbir klasör okunmaz.
+        let folders = launchJobWatch.folders ?? (store.fileURL == RuleStore.defaultURL ? LaunchJobs.standardFolders() : [])
+        let previous = launchJobWatch.stamps
+        let task = Task.detached(priority: .utility) {
+            let stamps = LaunchJobs.folderStamps(folders)
+            let jobs = stamps == previous ? nil : LaunchJobs.scan(folders)
+            await MainActor.run {
+                if let jobs {
+                    self.launchJobIndex = LaunchJobIndex(jobs)
+                    self.launchJobWatch.stamps = stamps
+                }
+                self.launchJobWatch.task = nil
+            }
+        }
+        launchJobWatch.task = task
+        return task
     }
 
     /// Seçili bağlantının trafiğini 30 saniye yakalar (yönetici parolası sorulur) ve İndirilenler'de gösterir.

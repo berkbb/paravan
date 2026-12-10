@@ -3,5 +3,20 @@
     "branch" : "master",
     "lastReviewedCommit" : "e6ebfb9a26bd7bf64e2eda4eeccbd0d0da871025",
     "lastReviewedDate" : "2026-12-03"
+  },
+  "dnsmonitor" : {
+    "branch" : "main",
+    "lastReviewedCommit" : "87f748cdb404f0756470f8fc9a495fbf0d7f2bfc",
+    "lastReviewedDate" : "2024-08-20"
+  },
+  "netiquette" : {
+    "branch" : "master",
+    "lastReviewedCommit" : "cea0761b0f9121aa1544d6558ea71bd31a06ab11",
+    "lastReviewedDate" : "2024-10-05"
+  },
+  "knockknock" : {
+    "branch" : "main",
+    "lastReviewedCommit" : "914f2c0c2d3f058f40b6d98ed303e8a1a6715eb3",
+    "lastReviewedDate" : "2026-09-15"
   }
 }

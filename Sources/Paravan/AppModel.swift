@@ -237,6 +237,9 @@ final class AppModel {
     var reverseNames: [String: String?] = [:]
     /// Kullanıcının istediği gecikme ölçümleri (adres → durum).
     var latencies: [String: LatencyState] = [:]
+    /// launchd işleri (programın gerçek yolu → onu başlatmak üzere kurulmuş işler) ve yenileme durumu.
+    var launchJobIndex = LaunchJobIndex()
+    @ObservationIgnored var launchJobWatch = LaunchJobWatch()
     /// Gönderilen bildirimlerin geçmişi (en yeni sonda).
     var notificationLog: [LoggedNotification] = []
     @ObservationIgnored var notificationSaveTask: Task<Void, Never>?

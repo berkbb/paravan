@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **JSON export of connections.** The monitor's "export connections" save panel offers CSV (the default) or JSON through the system file-format picker. The JSON is an array with one object per connection and the same 14 fields and key names as the CSV (`started`, `ended`, `process`, `path`, `pid`, `direction`, `protocol`, `host`, `address`, `port`, `country`, `sent_bytes`, `received_bytes`, `outcome`); numbers are numbers, missing values are `null`, dates are ISO 8601. Text is written as it is: the CSV's spreadsheet-formula neutralisation is not applied, because the format is meant for tools. The panel and the format picker were compiled and unit-tested, not exercised by hand.
+- **Startup item row.** The connection alert details and the monitor's connection inspector show "Startup item: <label>" with the kind (launch agent of this user, launch agent for all users, system launch daemon) when a property list in `~/Library/LaunchAgents`, `/Library/LaunchAgents` or `/Library/LaunchDaemons` is set up to start exactly that program. At most three rows are shown, the tooltip is the plist path, and nothing is shown without a match. It is information only: it has no effect on rules, suggestions, notifications or exports. The two new rows were compiled and unit-tested, not exercised by hand.
+  - Limits: Paravan does not know whether launchd has the job enabled or loaded. Jobs whose program is in a system folder (`/bin/`, `/sbin/`, `/usr/bin/`, `/usr/sbin/`, `/usr/libexec/`, `/System/`) are ignored, so wrapper jobs (`/bin/sh -c …`) are not recognised. Apple's own jobs, app-embedded agents and login items are not read. An in-place edit of an existing plist is noticed only when the folder itself changes (files added, removed or replaced). The index is refreshed at most every 5 seconds and only on demand.
+  - The property lists are untrusted input from folders any program of the user can write; see `THREAT_MODEL.md` §3, §4 and §5.
+
+### Changed
+
+- **Three more tracked study references (developer-facing).** DNSMonitor, Netiquette and KnockKnock (all GPL-3.0, same author as LuLu) are tracked with the same `Scripts/sync_upstream.sh` and ledger as LuLu (`docs/upstream-references.md`, `docs/upstream-ledger.json`, `.agents/skills/upstream_sync_skill.md`). The full comparison at each tracking-start commit is recorded there; only the JSON export and the startup item row are approved, every other candidate waits for the owner's decision. Paravan contains none of their code, assets, icons or translations.
+
+### Acknowledgements
+
+- The JSON export of connections is modelled on the behaviour of Netiquette and the startup item row on the idea of KnockKnock of listing what starts by itself (both GPL-3.0, by Objective-See). The code was written without reading their source; see `THIRD_PARTY_NOTICES.md`.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

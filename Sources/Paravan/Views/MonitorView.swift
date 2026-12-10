@@ -520,6 +520,7 @@ struct MonitorSummaryView: View {
                 processHistory(record.process)
                 if record.isOpen, let parent = model.parentProcessText(pid: record.pid) { row(settings.t(.inspectorParent), parent) }
                 if record.isOpen, let arguments = model.processArgumentsText(pid: record.pid) { row(settings.t(.inspectorArguments), arguments) }
+                ForEach(model.launchJobRows(for: record.process.path)) { job in row(settings.t(.inspectorLaunchJob), job.text).help(job.help) }
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
                 if let problem = model.signatureProblem(of: record.process) {

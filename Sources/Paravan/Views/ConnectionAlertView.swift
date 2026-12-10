@@ -602,6 +602,7 @@ struct ConnectionAlertView: View {
                 row(settings.t(.inspectorPID), String(flow.pid))
                 if let parent = model.parentProcessText(pid: flow.pid) { row(settings.t(.inspectorParent), parent) }
                 if let arguments = model.processArgumentsText(pid: flow.pid) { row(settings.t(.inspectorArguments), arguments) }
+                ForEach(model.launchJobRows(for: flow.process.path)) { job in row(settings.t(.inspectorLaunchJob), job.text).help(job.help) }
                 if let host = flow.remoteHost { row(settings.t(.inspectorHostname), host) }
                 row(settings.t(.inspectorAddress), flow.remoteAddress)
                 if let kind = model.addressKindText(for: flow.remoteAddress) { row(settings.t(.inspectorAddressKind), kind) }

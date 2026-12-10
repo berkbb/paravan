@@ -15,6 +15,9 @@ Resources/GeoIP/*.csv
 /skills/
 # İnceleme için indirilen upstream referans kopyası (Scripts/sync_upstream.sh); derlemeye girmez.
 /lulu-master/
+/dnsmonitor-master/
+/netiquette-master/
+/knockknock-master/
 # Derleyicinin kök dizine bıraktığı ara çıktılar (editörün dil sunucusu ya da elle swiftc çalıştırması).
 /*.d
 /*.dia

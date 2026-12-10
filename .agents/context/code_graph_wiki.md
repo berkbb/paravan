@@ -15,6 +15,8 @@
 | `ConnectionRecord`, `TrafficHistory`, `TrafficSummary`, `ConnectionLog`, `TimeRange` | ParavanCore/Connection.swift | `FlowDescriptor` | `AppModel+Monitor`, `MonitorView`, `StatusMenuView`, `ExtensionService` |
 | `FilterConfiguration`, `FlowDecision`, `FilterEvent`, `ProviderXPC`, `AppXPC`, `ParavanIPC` | ParavanCore/ExtensionIPC.swift | `Rule`, `ConnectionRecord` | `XPCClient`, `ExtensionService`, `AppModel+Filter` |
 | `CodeSignature` | ParavanCore/CodeSignature.swift | Security | `FilterDataProvider`, `AppModel+Monitor`, `AppModel+Rules`, `AppInfo.teamIdentifier`, `ExtensionManager` |
+| `Insights` (`csv`, `json`), `ConnectionExportFormat` | ParavanCore/Insights.swift | `ConnectionRecord`, `UTType` | `AppModel.exportConnections` (AppModel+Monitor) |
+| `LaunchJob`, `LaunchJobs` (scanner), `LaunchJobIndex` | ParavanCore/LaunchJobs.swift | `CodeSignature.sanitizedText` | `AppModel.launchJobRows(for:)`, `refreshLaunchJobsIfDue()`, `LaunchJobWatch`, `LaunchJobRow` (AppModel+Enrichment), `ConnectionAlertView`, `MonitorView` |
 | `SamplingParsers`, `SamplingState` | ParavanCore/SamplingMonitor.swift | `IPAddress`, `ConnectionRecord` | `AppModel+Monitor` |
 | `AppModel` | Paravan/AppModel.swift (+ extensions) | everything above, `ExtensionManager`, `XPCClient`, `AlertWindowController`, `AppSettings` | all views, `AppDelegate`, `FinderServices` |
 | `AppSettings` | Paravan/AppSettings.swift | `StringTable`, `LKey`, `DNSEncryption`, `RuleTemplate` | all views, `AppModel` |
@@ -25,6 +27,8 @@
 
 - Changing `Rule`'s stored properties → update `Rule.init(from:)` defaults, `RuleDocumentTests.decodesMinimalLegacyRule`, `ruleSummary`, the editor and the inspector.
 - Changing `LKey` → update all three `Localizable.strings`; run `LocalizationTests`.
+- Changing `LaunchJobs` limits (entry, size or length caps, system prefixes) → update `LaunchJobsTests`, `LaunchJobRowsTests` and the launchd section of `THREAT_MODEL.md`; the `launchJob*` `LKey`s need all three tables.
+- Changing the exported fields of `Insights.csv` or `Insights.json` → keep both key sets identical and update `ConnectionJSONExportTests` and the export bullet in `README.md`.
 - Changing `FilterEvent` or `FilterConfiguration` → both app (`AppModel+Filter.handle`) and extension (`ExtensionService`) must change together; they ship in the same bundle, so no version negotiation exists.
 - Changing `RuleEngine.specificity` → update `rules/math_rules.md` and `RuleEngineTests`.
 - Changing `UpdateSignature.message` or `messagePrefix` → change `releaseMessage` in `Scripts/update_signing.swift` identically; `Scripts/package.sh` and `Scripts/release.sh` must keep producing both `.dmg.sig` (DMG bytes, for versions up to 1.1.5) and `.dmg.relsig` (version-bound); run `AppUpdateDownloadTests`.

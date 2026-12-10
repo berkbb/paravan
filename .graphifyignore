@@ -17,6 +17,9 @@ graphify-out/
 
 # Upstream study reference downloaded by Scripts/sync_upstream.sh (not part of the project)
 lulu-master/
+dnsmonitor-master/
+netiquette-master/
+knockknock-master/
 
 # Secrets, credentials, and private data
 .secrets/

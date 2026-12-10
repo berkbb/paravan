@@ -81,6 +81,14 @@ Found by the multi-agent security review of 2026-12-08. Every item changes code 
 
 **Own DNS proxy extension**
 - [ ] **Own DNS proxy (`NEDNSProxyProvider`):** secondary resolver, a DNS dashboard with per-process queries, and DNS over QUIC. Needs a second system extension with the `dns-proxy` entitlement and its provisioning profile; it cannot be exercised on ad-hoc builds.
+  - Design notes from the DNSMonitor comparison (2026-12-10; proposals, not approved scope):
+    - The proxy's own upstream connections must honour the user's encrypted DNS choice (and its exceptions); otherwise switching the proxy on silently downgrades DoH / DoT to plain DNS.
+    - One switch for blocklists at DNS level and at connection level, and the alert says which layer blocked.
+    - Answer a blocked query with NXDOMAIN instead of closing the flow, so the program fails at once.
+    - A visible "proxy not answering" state and a way to switch the configuration off from the app, so an enabled but dead proxy never leaves the Mac without name resolution.
+    - Query names are a new sensitive category for the history, IPFIX export and the privacy text.
+    - The content filter must not prompt for the proxy's own connections.
+    - Apps with their own DoH / DoT bypass the proxy; that gap must be shown, not hidden.
 
 **Housekeeping after signing (noted 2026-11-11)**
 - [ ] "Move to Applications and Reopen" button next to the `filterUnavailableLocation` message (from the upstream comparison, 2026-12-08). The message appears only on signed builds started outside `/Applications`, so ad-hoc builds never show it.

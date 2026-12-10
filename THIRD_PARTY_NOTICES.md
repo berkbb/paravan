@@ -14,6 +14,16 @@ Paravan bundles no third-party code (one third-party data file is listed below).
 
 Several rule features were designed after studying the behaviour of [LuLu](https://github.com/objective-see/LuLu), the free, open-source macOS firewall by Patrick Wardle (Objective-See), which is licensed under the GNU General Public License v3.0: wildcard destinations, start–end address ranges, process arguments in the connection details, rules that also cover the programs a program starts, folder rules, and the separate treatment of general-purpose macOS tools such as `curl` and `ssh`. Paravan contains no LuLu source code, assets, icons or translations; these features were written from scratch in Swift from the observable behaviour. Paravan itself is released under `GPL-3.0-only`.
 
+## Acknowledgement: Netiquette (GNU General Public License v3.0)
+
+The JSON export of the monitor's connections was designed after studying the behaviour of [Netiquette](https://github.com/objective-see/Netiquette), the free, open-source macOS network monitor by Patrick Wardle (Objective-See), which is licensed under the GNU General Public License v3.0. Paravan contains no Netiquette source code, assets, icons or translations; the export was written from scratch in Swift from the observable behaviour. Paravan itself is released under `GPL-3.0-only`.
+
+## Acknowledgement: KnockKnock (GNU General Public License v3.0)
+
+The "Startup item" row in the connection details was designed after the idea of [KnockKnock](https://github.com/objective-see/KnockKnock), the free, open-source macOS tool by Patrick Wardle (Objective-See) that lists what starts by itself, which is licensed under the GNU General Public License v3.0. Paravan contains no KnockKnock source code, assets, icons or translations; the row was written from scratch in Swift. Paravan itself is released under `GPL-3.0-only`.
+
+Paravan also tracks [DNSMonitor](https://github.com/objective-see/DNSMonitor) (GNU General Public License v3.0) as a read-only study reference for a planned feature; nothing modelled on it has shipped and nothing of it is included.
+
 ## Service categories (Sniffnet, MIT License)
 
 `Resources/ServiceCategories.tsv` maps service names to categories (web, email, chat, media, files …). It is taken from `resources/services/categories.txt` of [Sniffnet](https://github.com/GyulyVGC/sniffnet) (dual-licensed MIT / Apache-2.0; used here under the MIT License), with the entries of the category "other" omitted. No Sniffnet code is used.

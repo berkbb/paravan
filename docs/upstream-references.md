@@ -4,21 +4,34 @@ Paravan is a native Swift + SwiftUI application firewall built only on Apple fra
 source, asset, icon, translation or brand mark of any other project (`THIRD_PARTY_NOTICES.md` lists the one bundled
 data file).
 
-For the owner's periodic comparison, one open-source project is tracked as a read-only study reference. Its local copy
-lives in a git-ignored folder, is downloaded on demand by `Scripts/sync_upstream.sh` and is never read by the build.
-This file and the ledger are the record.
+For the owner's periodic comparison, four open-source projects of one author are tracked as read-only study references.
+Each local copy lives in a git-ignored folder, is downloaded on demand by `Scripts/sync_upstream.sh` and is never read
+by the build. This file and the ledger are the record.
 
 ## Tracked Upstream
 
 | Project | Repository URL | Local copy | Default branch | License | Review position |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **LuLu** | https://github.com/objective-see/LuLu.git | `lulu-master/` | `master` | GPL-3.0 | see `upstream-ledger.json` (`lulu`) |
+| **DNSMonitor** | https://github.com/objective-see/DNSMonitor.git | `dnsmonitor-master/` | `main` | GPL-3.0 | see `upstream-ledger.json` (`dnsmonitor`) |
+| **Netiquette** | https://github.com/objective-see/Netiquette.git | `netiquette-master/` | `master` | GPL-3.0 | see `upstream-ledger.json` (`netiquette`) |
+| **KnockKnock** | https://github.com/objective-see/KnockKnock.git | `knockknock-master/` | `main` | GPL-3.0 | see `upstream-ledger.json` (`knockknock`) |
 
 LuLu was added on 2026-12-07 at the owner's request as a source of ideas. Paravan contains none of its code, assets,
 icons or translations; the features modelled on its behaviour are listed in the review history below and
 acknowledged in `THIRD_PARTY_NOTICES.md` and `README.md` (owner's decision, 2026-12-08). It is a separate project from the commercial firewall analysed in
 [`reference-architecture-analysis.md`](reference-architecture-analysis.md), which stays unnamed
 (`user_rejected_spec.md` redline 5) and is not tracked here.
+
+DNSMonitor, Netiquette and KnockKnock were added on 2026-12-10 at the owner's request, with the same script and ledger
+as LuLu. Paravan contains none of their code, assets, icons or translations either.
+
+- **DNSMonitor** is the reference for the planned own DNS proxy (`NEDNSProxyProvider`; roadmap §4, waits for a signed
+  build).
+- **Netiquette** is the closest relative of the monitor's observation mode; the JSON export of connections is modelled
+  on it.
+- **KnockKnock**: its idea of listing what starts by itself is the model for the "startup item" row in the alert and
+  monitor details (launchd jobs only).
 
 ## Clean-Room Rule
 
@@ -28,13 +41,13 @@ fresh in Swift from its observable behaviour, with tests and `en` / `tr` / `ro` 
 
 ## Review Ledger
 
-The review position, the last upstream commit whose changes were checked for Paravan, is stored in
-[`upstream-ledger.json`](upstream-ledger.json). `./Scripts/sync_upstream.sh --check` lists every commit after it and
-changes no tracked file; `--mark-reviewed <sha>` moves it once a review is finished (the sha is the "Full tip" that
+The review position, the last upstream commit whose changes were checked for Paravan (one entry per tracked project), is stored in
+[`upstream-ledger.json`](upstream-ledger.json). `./Scripts/sync_upstream.sh --check` lists every commit after it for
+every project (`--project <key>` for one) and changes no tracked file; `--mark-reviewed <sha>` moves it once a review is finished (the sha is the "Full tip" that
 `--check` printed; the script refuses a commit that does not follow the previous one or is not on the upstream
 branch). The local copy's own position is separate, so pulling never hides changes that were not reviewed. `--clean`
 deletes the local copy; the next `--check` downloads it again as a partial clone (`--filter=blob:none`, complete
-commit history, about 45 MB with the current files). A missing or unreadable ledger stops the script.
+commit history, about 45 MB for LuLu with its current files). A missing or unreadable ledger stops the script.
 Agents follow [`.agents/skills/upstream_sync_skill.md`](../.agents/skills/upstream_sync_skill.md).
 
 ### Pending (approved, not yet implemented)
@@ -52,6 +65,42 @@ They come from the full comparison at `e6ebfb9`, not from a single upstream comm
 - **Self-defence:** refusing termination by other programs (needs the Endpoint Security entitlement).
 - **Move to Applications and reopen:** a button next to the location message, which only signed builds show.
 
+### Proposed (waiting for the owner's decision)
+
+Candidates from the three comparisons of 2026-12-10. None of them is approved or planned; the owner decides which, if
+any, become work. Each line says whether it can be exercised on an ad-hoc (observation mode) build.
+
+**Netiquette** (all work on ad-hoc builds)
+
+- **TCP state in the monitor:** Paravan already parses the socket state and discards it; show it in the connection
+  details, add a `state:` search scope and, optionally, a field in the exports (a new optional field with a default).
+- **`paravan-cli` live connection listing:** a command that prints what is connected now (kernel socket list), with CSV
+  or JSON output and an option to leave out Apple programs; must follow the CLI's exit codes and privacy rules.
+- **"Hide Apple processes" toggle** in the monitor: one switch that shows only third-party programs.
+- **`pid:` and local-address search scopes** (and an unscoped pid match).
+
+**KnockKnock** (all work on ad-hoc builds)
+
+- **Startup item row refinements:** name the trigger (at login, on a schedule, when contacted through a socket or a
+  mach service) and honour a job disabled through launchd's override files; neither is in the delivered row.
+- **Developer name in the alert and details:** the signer's name next to the code identifier, shown only for a valid
+  Apple-anchored chain.
+- **System extension line:** "system extension of app X" for processes that live in `/Library/SystemExtensions/`,
+  read from the system extension database (undocumented layout; access without Full Disk Access unverified).
+- **`DYLD_INSERT_LIBRARIES` notice:** a warning when the program's startup job asks for an inserted library.
+- **Notarization line:** whether a Developer ID program is notarized (low value; whether the check stays offline is
+  unverified).
+
+**DNSMonitor** (all need the signed build, the second system extension and the `dns-proxy` entitlement; design notes in
+`.agents/context/roadmap.md` §4)
+
+- **DNS cache as a name source:** the names a program asked for, with record lifetime and per-process attribution.
+- **NXDOMAIN answer for a blocked query** instead of closing the flow, so the program fails at once.
+- **DNS-level blocking driven by the existing blocklists,** with one switch for both layers.
+- **Blocking a reply by answer address:** catches names that resolve to a listed address.
+- **Explicit stop and health state of the proxy:** a visible "not answering" state and a way to switch it off from the
+  app.
+
 ### Review history
 
 - **2026-12-07** — Tracking started for LuLu at `e6ebfb9` (2026-12-03, version 4.6.0, 659 commits on `master`). This
@@ -67,12 +116,38 @@ They come from the full comparison at `e6ebfb9`, not from a single upstream comm
   private API, Touch Bar, installer and donation screens. **Already in Paravan:** profiles, block and allow lists,
   silent modes, per-user rules, hiding the menu bar icon, alert defaults, identity-mismatch scope, pre-release
   updates, reverse DNS.
+- **2026-12-10** — Tracking started for DNSMonitor at `87f748c` (2024-08-20, version 1.3.0, 38 commits on `main`).
+  This commit is the tracking start, not a review: nothing before it was studied for Paravan, and `--check` lists what
+  lands after it.
+- **2026-12-10** — Tracking started for Netiquette at `cea0761` (2024-10-05, version 2.3.0, 59 commits on `master`).
+  This commit is the tracking start, not a review: nothing before it was studied for Paravan, and `--check` lists what
+  lands after it.
+- **2026-12-10** — Tracking started for KnockKnock at `914f2c0` (2026-09-15, version 4.1.0, 143 commits on `main`).
+  This commit is the tracking start, not a review: nothing before it was studied for Paravan, and `--check` lists what
+  lands after it.
+- **2026-12-10** — Full comparison of DNSMonitor at `87f748c` with Paravan. **Already in Paravan:** blocklists (at
+  connection level), debug log, the "move to Applications" message. **Already planned:** the own DNS proxy (roadmap §4). **Proposed:** DNS
+  cache, NXDOMAIN answer, DNS-level and answer-address blocking, proxy health state (list above). **Not applicable:** the
+  command-line switches, log scraping through a private class, the signal-driven dump.
+- **2026-12-10** — Full comparison of Netiquette at `cea0761` with Paravan. **Implemented clean-room:** JSON export of
+  the visible connections (same 14 fields as the CSV, numbers as numbers, `null` for missing values). **Already in
+  Paravan:** process tree, sorting, search, expand and collapse, listening sockets, CSV export, reverse DNS, observation
+  without the extension. **Proposed:** TCP state, live connection listing in `paravan-cli`, hide Apple processes, `pid:`
+  and local-address search. **Declined:** the private statistics framework it reads from (private API, as on
+  2026-12-08). **Not applicable:** update check, support and about windows.
+- **2026-12-10** — Full comparison of KnockKnock at `914f2c0` with Paravan. **Implemented clean-room:** the startup
+  item row (launchd jobs in the three launch folders; information only). **Already in Paravan:** signature states,
+  file hash, start at login, signed update check, trilingual tables. **Proposed:** startup row refinements, developer
+  name, system extension line, inserted-library notice, notarization line. **Declined:** reputation lookups and file
+  uploads (redlines 6 and 4). **Out of scope:** the other 17 scan categories (they need a subprocess, root or Full Disk
+  Access, or do not belong to a connecting program).
 
 ## Developer Workflow
 
 ```bash
-./Scripts/sync_upstream.sh --check                  # what is new since the last review; no tracked file changes
-./Scripts/sync_upstream.sh --pull                   # update the local copy and write docs/upstream-sync-report.md
-./Scripts/sync_upstream.sh --mark-reviewed <sha>    # record a finished review
-./Scripts/sync_upstream.sh --clean                  # delete the local copy
+./Scripts/sync_upstream.sh --check                                # every project: what is new since the last review
+./Scripts/sync_upstream.sh --project knockknock --check           # one project (lulu | dnsmonitor | netiquette | knockknock)
+./Scripts/sync_upstream.sh --project knockknock --pull            # update its local copy and write its report
+./Scripts/sync_upstream.sh --project knockknock --mark-reviewed <sha>   # record a finished review
+./Scripts/sync_upstream.sh --project knockknock --clean           # delete its local copy
 ```

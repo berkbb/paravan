@@ -7,7 +7,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The tracked projects, in the order the ledger lists them. select_project fills the UP_ values of the chosen one.
-PROJECT_KEYS="lulu"
+PROJECT_KEYS="lulu dnsmonitor netiquette knockknock"
 UP_KEY="lulu"
 PROJECT_GIVEN=0
 UP_DIR=""
@@ -30,13 +30,16 @@ usage() {
   cat <<'USAGE'
 Usage: ./Scripts/sync_upstream.sh [--project <key>] <command>
 
-  --project <key>          The tracked project: lulu (default; local copy lulu-master/).
+  --project <key>          The tracked project: lulu (default; local copy lulu-master/), dnsmonitor
+                           (dnsmonitor-master/), netiquette (netiquette-master/) or knockknock
+                           (knockknock-master/).
   --check                  Fetch and list every upstream commit after the last reviewed commit recorded in
                            docs/upstream-ledger.json, without changing any tracked file. A missing local copy is
                            downloaded first. Without --project it checks every tracked project, one after the
                            other; with --project only that one.
   --pull                   Same list, then update the local copy to the upstream branch and refresh the
-                           project's report (docs/upstream-sync-report.md).
+                           project's report (docs/upstream-sync-report.md; for
+                           the other projects docs/upstream-sync-report-<key>.md).
   --pull <tag|sha>         Same at a tag or commit.
   --mark-reviewed <sha>    Record that the upstream is reviewed up to <sha> (use the "Full tip" printed by
                            --check). The commit must follow the previous one and be on the upstream branch.
@@ -62,6 +65,27 @@ select_project() {
       UP_BRANCH="master"
       UP_LABEL="LuLu"
       REPORT_FILE="$ROOT_DIR/docs/upstream-sync-report.md"
+      ;;
+    dnsmonitor)
+      UP_DIR="$ROOT_DIR/dnsmonitor-master"
+      UP_URL="https://github.com/objective-see/DNSMonitor.git"
+      UP_BRANCH="main"
+      UP_LABEL="DNSMonitor"
+      REPORT_FILE="$ROOT_DIR/docs/upstream-sync-report-dnsmonitor.md"
+      ;;
+    netiquette)
+      UP_DIR="$ROOT_DIR/netiquette-master"
+      UP_URL="https://github.com/objective-see/Netiquette.git"
+      UP_BRANCH="master"
+      UP_LABEL="Netiquette"
+      REPORT_FILE="$ROOT_DIR/docs/upstream-sync-report-netiquette.md"
+      ;;
+    knockknock)
+      UP_DIR="$ROOT_DIR/knockknock-master"
+      UP_URL="https://github.com/objective-see/KnockKnock.git"
+      UP_BRANCH="main"
+      UP_LABEL="KnockKnock"
+      REPORT_FILE="$ROOT_DIR/docs/upstream-sync-report-knockknock.md"
       ;;
     *)
       die "unknown project: $UP_KEY (known: $PROJECT_KEYS)."

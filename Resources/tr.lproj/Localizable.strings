@@ -1467,6 +1467,10 @@
 "ruleIncludesChildren" = "ve başlattığı programlar";
 "inspectorProcessScope" = "Kapsam";
 "inspectorArguments" = "Argümanlar";
+"inspectorLaunchJob" = "Başlangıç öğesi";
+"launchJobUserAgent" = "%@ — bu kullanıcının başlatma aracısı";
+"launchJobGlobalAgent" = "%@ — tüm kullanıcılar için başlatma aracısı";
+"launchJobDaemon" = "%@ — sistem başlatma hizmeti";
 "warningNetworkTool" = "%@ macOS ile gelen genel amaçlı bir araçtır: kendi adına değil, onu başlatan adına bağlanır. İzin vermeden önce üst sürece ve argümanlara bakın.";
 "securityAskNetworkTools" = "Genel amaçlı macOS araçlarını toplu izin kurallarının dışında tut";
 "securityAskNetworkToolsNote" = "“Herhangi Bir Süreç” ve “Herhangi Bir macOS Süreci” izin kuralları macOS ile gelen curl, ssh, kabuklar ve betik yorumlayıcılarına uygulanmaz, çünkü bunları her program çalıştırabilir. Bağlantıları kuralsız sayılır; aracın kendisi için yazılmış kurallar ve fabrika kuralları geçerli kalır.";
