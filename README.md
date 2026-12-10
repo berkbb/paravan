@@ -1,8 +1,12 @@
 # Paravan
 
+![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white) ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white) ![Apple Silicon](https://img.shields.io/badge/arch-arm64-blue) [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
+
 Paravan (Romanian *paravan* = screen, shield) is a native network monitor and application firewall for macOS 26 (Tahoe) and later, written in **Swift 6.2** with **SwiftUI (Liquid Glass)** for Apple Silicon (`arm64`). It shows which process connects where, asks you about new connections, and applies your rules through a NetworkExtension content filter.
 
-<p align="center"><img src="docs/screenshots/overview.png" width="900" alt="Paravan overview: observation mode, live traffic, top processes and network profile"></p>
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="850" alt="Paravan overview: observation mode, live traffic, top processes and network profile">
+</p>
 
 ---
 
