@@ -497,6 +497,7 @@ struct MonitorSummaryView: View {
                 if let organization = model.organization(for: record.remoteAddress) { row(settings.t(.inspectorOrganization), organization.label) }
                 if record.remoteHost == nil, let name = model.reverseName(for: record.remoteAddress) { row(settings.t(.inspectorReverseDNS), name) }
                 if let port = record.remotePort { filterRow(settings.t(.columnPort), String(port), query: "port:" + String(port)) } else { row(settings.t(.columnPort), "–") }
+                if let local = record.localAddress, let endpoint = record.localEndpoint { filterRow(settings.t(.inspectorLocalAddress), endpoint, query: "local:" + local) }
                 if let service = model.serviceName(for: record) { row(settings.t(.inspectorService), service) }
                 if let category = model.serviceCategory(for: record) { row(settings.t(.inspectorCategory), model.categoryTitle(category)) }
                 if let interface = model.interfaceTitle(for: record.remoteAddress) { row(settings.t(.inspectorInterface), interface) }
@@ -509,6 +510,7 @@ struct MonitorSummaryView: View {
                         .help(settings.t(.captureHelp))
                 }
                 filterRow(settings.t(.columnProtocol), record.ipProtocol.shortName, query: "proto:" + record.ipProtocol.shortName)
+                if let state = record.tcpState { filterRow(settings.t(.inspectorTCPState), state, query: "state:" + state) }
                 row(settings.t(.columnSent), settings.bytes(record.bytesOut))
                 row(settings.t(.columnReceived), settings.bytes(record.bytesIn))
                 if record.packetsIn > 0 || record.packetsOut > 0 {
@@ -521,6 +523,7 @@ struct MonitorSummaryView: View {
                 if record.isOpen, let parent = model.parentProcessText(pid: record.pid) { row(settings.t(.inspectorParent), parent) }
                 if record.isOpen, let arguments = model.processArgumentsText(pid: record.pid) { row(settings.t(.inspectorArguments), arguments) }
                 ForEach(model.launchJobRows(for: record.process.path)) { job in row(settings.t(.inspectorLaunchJob), job.text).help(job.help) }
+                if let owner = model.systemExtensionRow(for: record.process) { row(settings.t(.inspectorSystemExtension), owner.text).help(owner.help) }
                 if let via = record.via { row(settings.t(.inspectorVia), model.processName(via)) }
                 if let user = record.user { row(settings.t(.inspectorUser), user) }
                 if let problem = model.signatureProblem(of: record.process) {
@@ -547,6 +550,7 @@ struct MonitorSummaryView: View {
                 if let bundle = record.process.bundleIdentifier { row(settings.t(.inspectorBundleID), bundle) }
                 if let codeID = record.process.codeID { row(settings.t(.inspectorCodeID), codeID) }
                 if let team = record.process.teamIdentifier { row(settings.t(.inspectorTeam), team) }
+                if let developer = model.developerName(for: record.process) { row(settings.t(.inspectorDeveloper), developer) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

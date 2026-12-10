@@ -177,6 +177,10 @@
 "inspectorBundleID" = "Paket kimliği";
 "inspectorCodeID" = "Kod kimliği";
 "inspectorTeam" = "Takım";
+"inspectorDeveloper" = "Geliştirici";
+"inspectorSystemExtension" = "Sistem uzantısı";
+"systemExtensionAppUnknown" = "Ait olduğu uygulama bilinmiyor";
+"systemExtensionOfApp" = "%@ uygulamasının uzantısı";
 "inspectorPathOnlyWarning" = "Bu sürecin geçerli bir kod imzası yok; kural yalnızca yola göre eşleşir. Aynı yoldaki değiştirilmiş bir program da eşleşir.";
 "inspectorNotes" = "Notlar";
 "inspectorHostname" = "Ana makine adı";
@@ -1101,6 +1105,9 @@
 "settingsFlowPort" = "Akış toplayıcı bağlantı noktası (UDP)";
 "packetRate" = "%.0f paket/sn";
 "inspectorPackets" = "Paketler";
+"inspectorTCPState" = "TCP durumu";
+"inspectorLocalAddress" = "Yerel adres";
+"searchScopeLocal" = "Yerel adres ya da bağlantı noktası";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Gönderilen payı %1$@: %2$@ gönderildi, %3$@ alındı";
 "widgetRatio" = "Gönderilen / Alınan / 24 sa";
@@ -1471,6 +1478,13 @@
 "launchJobUserAgent" = "%@ — bu kullanıcının başlatma aracısı";
 "launchJobGlobalAgent" = "%@ — tüm kullanıcılar için başlatma aracısı";
 "launchJobDaemon" = "%@ — sistem başlatma hizmeti";
+"launchJobDetailFormat" = "%1$@ · %2$@";
+"launchTriggerKeepAlive" = "sürekli çalışır";
+"launchTriggerAtLogin" = "oturum açılışında başlar";
+"launchTriggerAtBoot" = "sistem açılışında başlar";
+"launchTriggerScheduled" = "zamanlanmış çalışır";
+"launchTriggerOnDemand" = "gerektiğinde başlar";
+"launchJobDisabled" = "devre dışı bırakılmış";
 "warningNetworkTool" = "%@ macOS ile gelen genel amaçlı bir araçtır: kendi adına değil, onu başlatan adına bağlanır. İzin vermeden önce üst sürece ve argümanlara bakın.";
 "securityAskNetworkTools" = "Genel amaçlı macOS araçlarını toplu izin kurallarının dışında tut";
 "securityAskNetworkToolsNote" = "“Herhangi Bir Süreç” ve “Herhangi Bir macOS Süreci” izin kuralları macOS ile gelen curl, ssh, kabuklar ve betik yorumlayıcılarına uygulanmaz, çünkü bunları her program çalıştırabilir. Bağlantıları kuralsız sayılır; aracın kendisi için yazılmış kurallar ve fabrika kuralları geçerli kalır.";

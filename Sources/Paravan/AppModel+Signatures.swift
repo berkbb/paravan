@@ -296,6 +296,19 @@ extension AppModel {
         return process.signingIdentifier == nil && !process.path.isEmpty ? .unsigned : nil
     }
 
+    /// Sürecin geliştiricisinin adı (yaprak sertifikadaki kuruluş); yalnızca gösterilir. Süreç takımlı, Apple dışı ve
+    /// imza sorunsuz olmalı (geliştirme sertifikası bilgi sayılır; iptal edilmiş imzada gösterilmez); diskteki programın
+    /// imzası da aynı takımı taşımalı. İmza arka planda okunur: sonuç gelene dek nil döner, gelince görünüm yenilenir.
+    func developerName(for process: ProcessIdentity) -> String? {
+        guard let team = process.teamIdentifier, !process.path.isEmpty, !process.isAppleSystem, process.signingIdentifier != nil else { return nil }
+        switch signatureProblem(of: process) {
+        case nil, .developerBuild: break
+        default: return nil
+        }
+        guard case .some(.some(let developer)) = SignatureLookups.shared.developer(path: process.path), developer.team == team else { return nil }
+        return developer.name
+    }
+
     /// Kütüphane yüzünden geçersiz imzada sorumlu kütüphaneler (çalışan süreçten okunur; yoksa nil). Kütüphanelerin
     /// imzası arka planda doğrulanır: sonuç gelene dek nil döner, gelince görünüm yeniden çizilir.
     func invalidatingLibraries(pid: Int32, process: ProcessIdentity) -> String? {

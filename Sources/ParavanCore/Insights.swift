@@ -95,7 +95,7 @@ public enum Insights {
     /// Bağlantı kayıtlarını CSV'ye yazar (RFC 4180: tırnak içinde, tırnaklar çiftlenir).
     public static func csv(_ records: [ConnectionRecord], countryOf: ((ConnectionRecord) -> String?)? = nil) -> String {
         let formatter = ISO8601DateFormatter()
-        var lines = ["started,ended,process,path,pid,direction,protocol,host,address,port,country,sent_bytes,received_bytes,outcome"]
+        var lines = ["started,ended,process,path,pid,direction,protocol,host,address,port,country,sent_bytes,received_bytes,outcome,tcp_state"]
         for record in records {
             // Sayı sütunları (pid, kapı, baytlar) olduğu gibi yazılır; metin sütunları `escape` ile etkisizleştirilir.
             let fields: [String] = [
@@ -103,14 +103,14 @@ public enum Insights {
                 escape(record.process.displayName), escape(record.process.path), String(record.pid), escape(record.direction.rawValue),
                 escape(record.ipProtocol.shortName), escape(record.remoteHost ?? ""), escape(record.remoteAddress),
                 record.remotePort.map(String.init) ?? "", escape(countryOf?(record) ?? ""), String(record.bytesOut), String(record.bytesIn),
-                escape(record.outcome.rawValue),
+                escape(record.outcome.rawValue), escape(record.tcpState ?? ""),
             ]
             lines.append(fields.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// Bağlantı kayıtlarını JSON'a yazar: CSV ile aynı 14 alan ve aynı başlık adları, kayıt başına bir nesne.
+    /// Bağlantı kayıtlarını JSON'a yazar: CSV ile aynı 15 alan ve aynı başlık adları, kayıt başına bir nesne.
     /// Eksik değerler `null` olur (anahtar her zaman vardır). Metin olduğu gibi yazılır: CSV'nin formül
     /// etkisizleştirmesi (`escape`) burada uygulanmaz, tek kaçış JSON'un kendi kaçışıdır.
     /// Çıktı belirlidir: girintili, anahtarlar sıralı, eğik çizgi kaçışsız, UTF-8, sonda satır sonu.
@@ -132,6 +132,7 @@ public enum Insights {
                 "sent_bytes": record.bytesOut,
                 "received_bytes": record.bytesIn,
                 "outcome": record.outcome.rawValue,
+                "tcp_state": record.tcpState ?? NSNull(),
             ]
         }
         var data = try JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])

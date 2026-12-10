@@ -45,7 +45,7 @@ import Testing
         #expect(lines.count == 2)
         #expect(lines[0].hasPrefix("started,ended,process"))
         #expect(lines[1].contains("\"Tool, \"\"quoted\"\"\""))
-        #expect(lines[1].hasSuffix(",CH,0,12,denied"))
+        #expect(lines[1].hasSuffix(",CH,0,12,denied,"))
     }
 
     @Test func connectionRecordDecodesWithoutShadowField() throws {

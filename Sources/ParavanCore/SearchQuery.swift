@@ -2,7 +2,7 @@
 import Foundation
 
 /// Arama metni: boşlukla ayrılmış terimler (hepsi uymalı), "tırnaklı ifadeler" ve `kapsam:değer` önekleri
-/// (app, host, ip, port, country, path, bundle, notes). Noktalı bir terim alan adı etiketleriyle eşleşir
+/// (app, host, ip, port, country, path, bundle, notes, state, pid, local …). Noktalı bir terim alan adı etiketleriyle eşleşir
 /// ("bar.com" → foo.bar.com evet, foobar.com hayır); IP adresi içeren aralıklarla da eşleşebilir.
 public struct SearchQuery: Equatable, Sendable {
     public struct Term: Equatable, Sendable {
@@ -10,7 +10,13 @@ public struct SearchQuery: Equatable, Sendable {
         public var value: String
     }
 
-    public static let scopes: Set<String> = ["app", "host", "ip", "port", "country", "path", "bundle", "notes", "via", "user", "service", "org", "iface", "category", "proto"]
+    public static let scopes: Set<String> = ["app", "host", "ip", "port", "country", "path", "bundle", "notes", "via", "user", "service", "org", "iface", "category", "proto", "state", "pid", "local"]
+
+    /// Değeri tam eşleşen kapsamlar: `pid:12`, 123 numaralı süreçle eşleşmez.
+    public static let exactScopes: Set<String> = ["pid"]
+
+    /// Yalnızca kapsamlı terimle aranan alanlar: kapsamsız "192.168" ya da "443" her kaydın yerel ucuyla eşleşmesin.
+    public static let scopedOnlyFields: Set<String> = ["state", "pid", "local"]
 
     public let terms: [Term]
 
@@ -65,7 +71,8 @@ public struct SearchQuery: Equatable, Sendable {
     /// Alanlara göre eşleşme: her terim, kapsamındaki (kapsamsızsa herhangi bir) alanda bulunmalı.
     public func matches(_ fields: [String: [String]]) -> Bool {
         terms.allSatisfy { term in
-            let values = term.scope.map { fields[$0] ?? [] } ?? fields.values.flatMap { $0 }
+            let values = term.scope.map { fields[$0] ?? [] } ?? fields.flatMap { Self.scopedOnlyFields.contains($0.key) ? [] : $0.value }
+            if let scope = term.scope, Self.exactScopes.contains(scope) { return values.contains { $0.lowercased() == term.value } }
             return values.contains { Self.value($0.lowercased(), matches: term.value) }
         }
     }

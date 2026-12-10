@@ -35,6 +35,11 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     /// Paket sayıları (gözlem kipinde sürecin paketleri açık bağlantılarına bölünür; süzgeç kipinde 0).
     public var packetsIn: Int64 = 0
     public var packetsOut: Int64 = 0
+    /// TCP durumu (`ESTABLISHED`, `CLOSE_WAIT` …; çevrilmez). Yalnızca gözlem kipinde yuva listesinden gelir; UDP'de ve
+    /// bilinmediğinde nil. Bağlantı açıkken yuvayı izler, kapanınca son durumu kalır.
+    public var tcpState: String? = nil
+    /// Yerel adres (gözlem kipinde yuva listesinden); bilinmediğinde nil.
+    public var localAddress: String? = nil
 
     public init(flow: FlowDescriptor, outcome: Outcome, ruleID: UUID? = nil) {
         via = flow.via
@@ -61,6 +66,7 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, process, pid, direction, ipProtocol, remoteHost, remoteAddress, remotePort, localPort, startedAt, endedAt
         case bytesIn, bytesOut, outcome, ruleID, decidedByRule, shadowOutcome, via, user, packetsIn, packetsOut
+        case tcpState, localAddress
     }
 
     public init(from decoder: any Decoder) throws {
@@ -87,6 +93,9 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
         user = try container.decodeIfPresent(String.self, forKey: .user)
         packetsIn = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .packetsIn) ?? 0)
         packetsOut = Counter.stored(try container.decodeIfPresent(Int64.self, forKey: .packetsOut) ?? 0)
+        // Bu iki alandan önce yazılmış geçmiş dosyaları ve XPC yükleri anahtarsızdır: nil kalır.
+        tcpState = try container.decodeIfPresent(String.self, forKey: .tcpState)
+        localAddress = try container.decodeIfPresent(String.self, forKey: .localAddress)
     }
 
     public var isOpen: Bool { endedAt == nil && outcome == .allowed }
@@ -94,6 +103,12 @@ public struct ConnectionRecord: Codable, Identifiable, Hashable, Sendable {
     /// Alan adı özetleri için kayıtlı alan ("cdn.apple.com" → "apple.com"); ad yoksa adres.
     public var domain: String { remoteHost.map(DomainName.registrableDomain) ?? remoteAddress }
     public var totalBytes: Int64 { Counter.sum(bytesIn, bytesOut) }
+    /// Yerel uç: "adres:kapı" (IPv6 köşeli ayraçlı); adres bilinmiyorsa nil, kapı bilinmiyorsa yalnızca adres.
+    public var localEndpoint: String? {
+        guard let localAddress else { return nil }
+        guard let localPort else { return localAddress }
+        return localAddress.contains(":") ? "[" + localAddress + "]:" + String(localPort) : localAddress + ":" + String(localPort)
+    }
 }
 
 /// Bayt ve paket sayaçlarının aritmetiği. Sayaçlar dışarıdan gelir (sistem araçlarının çıktısı, akış kayıtları, eski

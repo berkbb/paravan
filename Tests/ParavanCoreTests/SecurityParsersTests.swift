@@ -117,7 +117,7 @@ import Testing
         let csv = Insights.csv([record], countryOf: { _ in nil })
         #expect(csv.contains("\"'=cmd|' /C calc'!A0\""))
         // Sayı sütunları olduğu gibi kalır.
-        #expect(csv.contains(",100,outgoing,") && csv.contains(",7,0,allowed"))
+        #expect(csv.contains(",100,outgoing,") && csv.contains(",7,0,allowed,"))
     }
 
     // MARK: - IPFIX

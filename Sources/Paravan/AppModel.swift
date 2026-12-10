@@ -74,6 +74,9 @@ final class AppModel {
     @ObservationIgnored var signatureQueue: [SignatureTracker.Change] = []
     /// İptal denetimi yapılmış yollar (yol + takım) ve iptal edildiği görülen yürütülebilir dosyalar.
     @ObservationIgnored var revocationChecked: Set<String> = []
+    /// Sistem uzantıları kayıt dosyasındaki kayıtlar (uzantı → onu kuran uygulama) ve yenileme durumu.
+    var systemExtensionEntries: [SystemExtensions.Entry] = []
+    @ObservationIgnored var systemExtensionWatch = SystemExtensionWatch()
     var revokedPaths: Set<String> = []
     @ObservationIgnored var lockMarker = EditingLockMarker()
     /// Açılışta dışarıdan yapılan değişiklikler geri alındı (kullanıcıya bildirilir).

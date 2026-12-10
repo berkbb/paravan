@@ -134,21 +134,24 @@ enum LatencyState: Equatable {
     case failed
 }
 
-/// Başlangıç öğesi satırı: metin iş adını ve türünü söyler, ipucu plist'in yoludur.
+/// Başlangıç öğesi satırı: metin iş adını, türünü, (biliniyorsa) ne zaman başladığını ve devre dışı bırakılmışsa bunu
+/// söyler; ipucu plist'in yoludur.
 struct LaunchJobRow: Identifiable {
     let id: String
     let text: String
     let help: String
 }
 
-/// launchd işleri dizininin yenileme durumu. `folders` nil ise gerçek uygulamada standart klasörler, testlerde (geçici
-/// kural belgesi) hiçbir klasör taranmaz; testler klasörleri, saati ve aralığı burada verir.
+/// launchd işleri dizininin yenileme durumu. `folders` ve `overrideFiles` nil ise gerçek uygulamada standart klasörler
+/// ve launchd'nin kayıt dosyaları, testlerde (geçici kural belgesi) hiçbiri okunmaz; testler klasörleri, kayıt
+/// dosyalarını, saati ve aralığı burada verir.
 struct LaunchJobWatch {
     var folders: [LaunchJobs.Folder]?
+    var overrideFiles: LaunchJobs.OverrideFiles?
     var interval: TimeInterval = 5
     var now: () -> Date = { Date() }
     var checkedAt: Date?
-    /// Son taramadaki klasör değişiklik zamanları.
+    /// Son taramadaki klasörlerin ve kayıt dosyalarının değişiklik zamanları.
     var stamps: [Int64?]?
     var task: Task<Void, Never>?
 }
@@ -159,6 +162,18 @@ extension LaunchJob.Kind {
         case .userAgent: .launchJobUserAgent
         case .globalAgent: .launchJobGlobalAgent
         case .daemon: .launchJobDaemon
+        }
+    }
+}
+
+extension LaunchJob.Trigger {
+    /// Açılışta başlama aracıda oturum açılışı, hizmette sistem açılışıdır.
+    func textKey(for kind: LaunchJob.Kind) -> LKey {
+        switch self {
+        case .keepAlive: .launchTriggerKeepAlive
+        case .atStart: kind == .daemon ? .launchTriggerAtBoot : .launchTriggerAtLogin
+        case .scheduled: .launchTriggerScheduled
+        case .onDemand: .launchTriggerOnDemand
         }
     }
 }
@@ -182,28 +197,34 @@ extension AppModel {
 
     /// Programı kendiliğinden başlatmak üzere kurulmuş launchd işleri, en çok üç satır. Yalnızca yola bakar (süreç bitmiş
     /// olabilir). Görünüm yalnızca sözlükte arar; dizin gerekirse arka planda yenilenir, sonuç gelince görünüm yenilenir.
-    /// Eşleşme yoksa boş: bu, programın kendiliğinden başlamadığını kanıtlamaz.
+    /// Eşleşme yoksa boş: bu, programın kendiliğinden başlamadığını kanıtlamaz. "Devre dışı" yalnızca launchd'nin kaydı
+    /// ya da plist'in `Disabled` anahtarı öyle diyorsa yazılır; işin yüklü ya da çalışıyor olduğu hiç söylenmez.
     func launchJobRows(for executablePath: String) -> [LaunchJobRow] {
         refreshLaunchJobsIfDue()
         return launchJobIndex.jobs(forExecutable: executablePath).prefix(3).map { job in
-            LaunchJobRow(id: job.plistPath, text: t(job.kind.textKey, job.label), help: job.plistDisplayPath)
+            var text = t(job.kind.textKey, job.label)
+            if let trigger = job.trigger { text = t(.launchJobDetailFormat, text, t(trigger.textKey(for: job.kind))) }
+            if job.isDisabled { text = t(.launchJobDetailFormat, text, t(.launchJobDisabled)) }
+            return LaunchJobRow(id: job.plistPath, text: text, help: job.plistDisplayPath)
         }
     }
 
-    /// En çok `interval` saniyede bir klasörlerin değişiklik zamanlarına bakar; değiştiyse klasörleri yeniden tarar.
-    /// Tarama ana aktörün dışında yapılır. Başlatılan görevi döndürür (testler bekler).
+    /// En çok `interval` saniyede bir klasörlerin ve kayıt dosyalarının değişiklik zamanlarına bakar; değiştiyse
+    /// klasörleri yeniden tarar. Tarama ana aktörün dışında yapılır. Başlatılan görevi döndürür (testler bekler).
     @discardableResult
     func refreshLaunchJobsIfDue() -> Task<Void, Never>? {
         guard launchJobWatch.task == nil else { return nil }
         let now = launchJobWatch.now()
         if let checked = launchJobWatch.checkedAt, abs(now.timeIntervalSince(checked)) < launchJobWatch.interval { return nil }
         launchJobWatch.checkedAt = now
-        // Testlerde (geçici kural belgesi) klasör verilmemişse hiçbir klasör okunmaz.
-        let folders = launchJobWatch.folders ?? (store.fileURL == RuleStore.defaultURL ? LaunchJobs.standardFolders() : [])
+        // Testlerde (geçici kural belgesi) klasör ya da kayıt dosyası verilmemişse hiçbiri okunmaz.
+        let isRealStore = store.fileURL == RuleStore.defaultURL
+        let folders = launchJobWatch.folders ?? (isRealStore ? LaunchJobs.standardFolders() : [])
+        let overrideFiles = launchJobWatch.overrideFiles ?? (isRealStore ? LaunchJobs.OverrideFiles.standard() : nil)
         let previous = launchJobWatch.stamps
         let task = Task.detached(priority: .utility) {
-            let stamps = LaunchJobs.folderStamps(folders)
-            let jobs = stamps == previous ? nil : LaunchJobs.scan(folders)
+            let stamps = LaunchJobs.stamps(folders, overrideFiles: overrideFiles)
+            let jobs = stamps == previous ? nil : LaunchJobs.scan(folders, overrideFiles: overrideFiles)
             await MainActor.run {
                 if let jobs {
                     self.launchJobIndex = LaunchJobIndex(jobs)

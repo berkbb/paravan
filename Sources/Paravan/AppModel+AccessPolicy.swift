@@ -74,6 +74,7 @@ final class SignatureLookups {
     private(set) var policies: [String: Stamped<InternetAccessPolicy?>] = [:]
     private(set) var identities: [String: Stamped<ProcessIdentity>] = [:]
     private(set) var libraries: [String: [String]] = [:]
+    private(set) var developers: [String: Stamped<Developer?>] = [:]
     @ObservationIgnored private var running: [String: Task<Void, Never>] = [:]
 
     nonisolated static let queue = DispatchQueue(label: "paravan.signature-lookups", qos: .utility)
@@ -94,6 +95,26 @@ final class SignatureLookups {
         start("identity|" + path) {
             Self.stamped(path: path) { CodeSignature.identity(from: CodeSignature.info(path: path, validation: .basic), fallbackPath: path) }
         } apply: { [weak self] in self?.identities[path] = $0 }
+        return nil
+    }
+
+    /// Diskteki programın geliştiricisi ve imzanın takımı (takımı çağıran sürecinkiyle karşılaştırır).
+    struct Developer: Sendable, Equatable {
+        var name: String
+        var team: String
+    }
+
+    /// Diskteki programın geliştirici adı (temel doğrulamayla, `CodeSignature.Info.developerName`): hazırsa
+    /// `.some(geliştirici ya da nil)`, aranıyorsa nil.
+    func developer(path: String) -> Developer?? {
+        if let entry = developers[path], entry.isCurrent { return .some(entry.value) }
+        start("developer|" + path) {
+            Self.stamped(path: path) {
+                let info = CodeSignature.info(path: path, validation: .basic, includeDeveloper: true)
+                guard let info, info.isValid, let name = info.developerName, let team = info.teamIdentifier else { return nil }
+                return Developer(name: name, team: team)
+            }
+        } apply: { [weak self] in self?.developers[path] = $0 }
         return nil
     }
 

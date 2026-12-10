@@ -119,6 +119,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case formatAdblock, formatAutomatic, formatDomains, formatHosts, formatRules
     case graphAccessibility, graphAgo, graphColored, graphMonochrome, graphNow, graphReceived, graphSent
     case inspectorAction, inspectorAddress, inspectorBundleID, inspectorCodeID, inspectorConnectionSection, inspectorCreated
+    case inspectorDeveloper, inspectorSystemExtension, systemExtensionAppUnknown, systemExtensionOfApp
     case inspectorDirection, inspectorEnded, inspectorExpires, inspectorHostname, inspectorInformation, inspectorLastUsed
     case inspectorLifetime, inspectorMatchingRules, inspectorMultiple, inspectorNeverUsed, inspectorNoMatchingRules
     case inspectorNotes, inspectorOrigin, inspectorPID, inspectorPath, inspectorPathOnlyWarning, inspectorPorts
@@ -286,6 +287,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case customGeoTitle, customGeoChoose, customGeoNote, customGeoRemove, customGeoAdded, customGeoInvalid
     case ringAccessibility, widgetRatio
     case packetRate, inspectorPackets, packetsSentReceived
+    case inspectorTCPState, inspectorLocalAddress, searchScopeLocal
     case monitorViewFlows, flowsEnable, flowsClear, flowsOff, flowsListening, flowsFailed, flowsExporters, flowsHint, flowsPackets, flowsEmpty, settingsFlowPort
     case webhookSection, webhookOption, webhookNote, webhookURL, webhookInvalid, webhookTest, webhookTestTitle, webhookTestBody, notificationHistorySection, notificationHistoryEmpty, notificationHistoryClear
     case inspectorLatency, latencyMeasure, latencyMilliseconds, latencyFailed, latencyHelp
@@ -321,5 +323,6 @@ public enum LKey: String, CaseIterable, Sendable {
     case securitySignatureResponse, securitySignatureResponseNote, signatureResponseAsk, signatureResponseDeny, signatureResponseReport, signatureAlertTitle, signatureAlertMessage, signatureTrust, signatureDenyAction, signatureLater, toastSignatureTrusted, toastSignatureDenied, notifySignatureOption, notifySignatureOptionNote, notifySignatureTitle, notifySignatureBody, signatureUnsigned, signatureRuleNote, toastSignatureChanged, settingsSignatureSection, signatureChangesEmpty, signatureChangeDetail, signatureDismiss, signatureClearAll, tileSignatureChanges, monitorViewListening, listeningIntro, listeningEmptyTitle, listeningEmptyMessage, listeningAllInterfaces, listeningLoopback, listeningAllowIncoming, listeningDenyIncoming, listeningCount, listeningRefresh, listeningPIDs, inspectorLocalPorts, ruleLocalPort, editorLocalPortNote, editorOnMatchSection, ruleNotifyOnMatch, rulePlaySoundOnMatch, editorOnMatchNote, notifyRuleOption, notifyRuleOptionNote, notifyRuleAllowedTitle, notifyRuleDeniedTitle, notifyRuleObservedTitle, notifyRuleBody, inspectorOnMatch, onMatchNotification, onMatchSound, monitorHideProcess, monitorShowHidden, monitorHiddenCount, toastProcessHidden, settingsHiddenSection, settingsHiddenNote, settingsHiddenEmpty, buttonUnhide, scopeRedundant, scopeRedundantDescription, redundantCoveredBy, redundantPriority, redundantDeleteCovered, redundantRemovePriorities, toastPrioritiesRemoved, settingsHistorySection, settingsHistoryPersist, settingsHistoryNote, settingsHistoryDays, historyDaysFormat, settingsHistoryClear, toastHistoryCleared, settingsAlertMinimized, settingsAlertMinimizedNote, alertExpand, alertReviewOthers, alertCancelAll, alertCancelAllHelp, alertQueueTitle, alertAllowOnce, alertDenyOnce, alertShowAlert
     case remotePattern, remoteKindPattern, editorPatternNote, validationPatternInvalid, identityLevelFolder, editorChooseFolder, editorFolderNote, ruleFolderScope, editorIncludesChildren, editorIncludesChildrenNote, ruleIncludesChildren, inspectorProcessScope, inspectorArguments, warningNetworkTool, securityAskNetworkTools, securityAskNetworkToolsNote
     case inspectorLaunchJob, launchJobUserAgent, launchJobGlobalAgent, launchJobDaemon
+    case launchJobDetailFormat, launchTriggerKeepAlive, launchTriggerAtLogin, launchTriggerAtBoot, launchTriggerScheduled, launchTriggerOnDemand, launchJobDisabled
     case lifetimeCustom, editorCustomMinutes, validationDurationInvalid
 }

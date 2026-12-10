@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @Suite struct ConnectionJSONExportTests {
     private static let keys: Set<String> = [
         "started", "ended", "process", "path", "pid", "direction", "protocol", "host", "address", "port", "country",
-        "sent_bytes", "received_bytes", "outcome",
+        "sent_bytes", "received_bytes", "outcome", "tcp_state",
     ]
 
     private func parse(_ data: Data) throws -> [[String: Any]] {
@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
         return try #require(object as? [[String: Any]])
     }
 
-    @Test func outputHasTheFourteenKeysWithTypedValues() throws {
+    @Test func outputHasTheFifteenKeysWithTypedValues() throws {
         var record = ConnectionRecord(flow: flow(identity("Safari"), host: "www.apple.com", address: "17.253.144.10", port: 443), outcome: .allowed)
         record.bytesIn = 12
         record.bytesOut = 34
@@ -41,7 +41,7 @@ import UniformTypeIdentifiers
         let objects = try parse(Insights.json([record]))
         let object = try #require(objects.first)
         #expect(Set(object.keys) == Self.keys)
-        for key in ["ended", "host", "port", "country"] {
+        for key in ["ended", "host", "port", "country", "tcp_state"] {
             #expect(object[key] is NSNull)
         }
     }

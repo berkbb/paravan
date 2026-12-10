@@ -177,6 +177,10 @@
 "inspectorBundleID" = "Bundle ID";
 "inspectorCodeID" = "Code ID";
 "inspectorTeam" = "Team";
+"inspectorDeveloper" = "Developer";
+"inspectorSystemExtension" = "System extension";
+"systemExtensionAppUnknown" = "Owning app unknown";
+"systemExtensionOfApp" = "Extension of %@";
 "inspectorPathOnlyWarning" = "This process has no valid code signature, so the rule matches by path only. A modified program at the same path would also match.";
 "inspectorNotes" = "Notes";
 "inspectorHostname" = "Hostname";
@@ -1101,6 +1105,9 @@
 "settingsFlowPort" = "Flow collector port (UDP)";
 "packetRate" = "%.0f pkt/s";
 "inspectorPackets" = "Packets";
+"inspectorTCPState" = "TCP state";
+"inspectorLocalAddress" = "Local address";
+"searchScopeLocal" = "Local address or port";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Sent share %1$@: %2$@ sent, %3$@ received";
 "widgetRatio" = "Sent / Received / 24h";
@@ -1471,6 +1478,13 @@
 "launchJobUserAgent" = "%@ — launch agent of this user";
 "launchJobGlobalAgent" = "%@ — launch agent for all users";
 "launchJobDaemon" = "%@ — system launch daemon";
+"launchJobDetailFormat" = "%1$@ · %2$@";
+"launchTriggerKeepAlive" = "kept running";
+"launchTriggerAtLogin" = "starts at login";
+"launchTriggerAtBoot" = "starts at system startup";
+"launchTriggerScheduled" = "runs on a schedule";
+"launchTriggerOnDemand" = "starts on demand";
+"launchJobDisabled" = "disabled";
 "warningNetworkTool" = "%@ is a general-purpose tool that ships with macOS: it connects on behalf of whatever started it, not for itself. Check the parent process and the arguments before you allow it.";
 "securityAskNetworkTools" = "Leave general-purpose macOS tools out of blanket allow rules";
 "securityAskNetworkToolsNote" = "Allow rules for “Any Process” and “Any macOS Process” are not applied to curl, ssh, shells and script interpreters that ship with macOS, because any program can run them. Their connections then count as having no rule; rules made for the tool itself and factory rules still apply.";

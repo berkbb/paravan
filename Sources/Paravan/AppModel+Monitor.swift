@@ -103,6 +103,7 @@ extension AppModel {
         }
         let now = Date()
         for id in update.closedIDs { connections.update(id: id) { $0.endedAt = now } }
+        for (id, state) in update.tcpStates { connections.update(id: id) { $0.tcpState = state } }
         // Çekirdek sayaçları: bağlantı başına doğru farklar.
         for (id, delta) in update.connectionBytes {
             connections.update(id: id) {
@@ -288,6 +289,9 @@ extension AppModel {
                 "proto": [record.ipProtocol.shortName],
                 "org": [organization(for: record.remoteAddress).map { $0.label } ?? ""],
                 "iface": [routeTable.interface(for: record.remoteAddress) ?? "", interfaceTitle(for: record.remoteAddress) ?? ""],
+                "state": [record.tcpState ?? ""],
+                "pid": [String(record.pid)],
+                "local": [record.localAddress ?? "", record.localPort.map(String.init) ?? ""],
             ])
         }
     }

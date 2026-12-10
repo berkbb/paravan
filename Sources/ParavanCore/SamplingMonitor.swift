@@ -54,6 +54,13 @@ public enum SamplingParsers {
         return sockets
     }
 
+    /// Kayda yazılabilecek TCP durumu: yalnızca bilinen durum adları (`KernelSocketList.tcpStateNames`) kabul edilir;
+    /// `lsof` çıktısındaki başka her metin nil olur.
+    public static func knownTCPState(_ text: String?) -> String? {
+        guard let text, KernelSocketList.tcpStateNames.contains(text) else { return nil }
+        return text
+    }
+
     /// "192.168.1.5:52345->17.253.144.10:443 (ESTABLISHED)" / "*:5353" / "[fe80::1]:546->[fe80::2]:547".
     static func socket(pid: Int32, command: String, proto: IPProtocol, name: String) -> OpenSocket? {
         var text = name
@@ -200,6 +207,8 @@ public struct SamplingState: Sendable {
     public private(set) var socketIDs: [SamplingParsers.OpenSocket: UUID] = [:]
     /// Çekirdek yuva sayaçlarının son değerleri (bağlantı başına fark için).
     public private(set) var previousSocketCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:]
+    /// Açık kayıtların son görülen TCP durumu (durum değişince kayda yazılır).
+    public private(set) var socketStates: [UUID: String] = [:]
 
     public init() {}
 
@@ -212,6 +221,8 @@ public struct SamplingState: Sendable {
         public var processPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
         /// Bağlantı başına bayt ve paket farkları (çekirdek yuva sayaçlarından; `lsof`/`nettop` yolunda boş).
         public var connectionBytes: [UUID: (bytesIn: Int64, bytesOut: Int64, packetsIn: Int64, packetsOut: Int64)] = [:]
+        /// Önceki örnekte var olan kayıtların değişen TCP durumları (yeni kayıtlar durumu `records` içinde taşır).
+        public var tcpStates: [UUID: String] = [:]
     }
 
     /// Yalnızca süreç bayt sayaçlarını uygular (soketlere dokunmaz). `deltas` true ise değerler fark, false ise toplamdır.
@@ -263,6 +274,8 @@ public struct SamplingState: Sendable {
         var countedProcessBytes: [Int32: (bytesIn: Int64, bytesOut: Int64)] = [:]
         var countedProcessPackets: [Int32: (packetsIn: Int64, packetsOut: Int64)] = [:]
         var nextCounters: [SamplingParsers.OpenSocket: KernelSocketList.Counters] = [:]
+        var nextStates: [UUID: String] = [:]
+        var changedStates: [UUID: String] = [:]
         var totalIn: Int64 = 0, totalOut: Int64 = 0, totalPacketsIn: Int64 = 0, totalPacketsOut: Int64 = 0
         // Aynı sürecin dinlediği bir bağlantı noktasına gelen bağlı yuva gelen bağlantıdır (sunucu tarafı).
         let listening = Set(sockets.filter { $0.state == "LISTEN" }.compactMap { socket in socket.localPort.map { ListenKey(pid: socket.pid, port: $0) } })
@@ -276,6 +289,14 @@ public struct SamplingState: Sendable {
             let id = socketIDs[key] ?? UUID()
             nextSocketIDs[key] = id
             liveIDs.insert(id)
+            // TCP durumu yuvayı izler; bu örnekte okunamadıysa son bilinen durum korunur.
+            let state = socket.ipProtocol == .tcp ? SamplingParsers.knownTCPState(socket.state) : nil
+            if let state {
+                if socketIDs[key] != nil, socketStates[id] != state { changedStates[id] = state }
+                nextStates[id] = state
+            } else if let last = socketStates[id] {
+                nextStates[id] = last
+            }
             if let counters = socketCounters[key] {
                 nextCounters[key] = counters
                 // İlk gözlem taban çizgisidir; sayaç gerilediyse (yuva yeniden kullanıldı) fark sayılmaz.
@@ -314,21 +335,27 @@ public struct SamplingState: Sendable {
                 )
                 var record = ConnectionRecord(flow: flow, outcome: .allowed)
                 record.decidedByRule = true // Gözlem kipi: karar işletim sistemine ait; "onaylanmamış" sayılmaz.
+                record.tcpState = state
+                record.localAddress = socket.localAddress.isEmpty || socket.localAddress == "*" ? nil : socket.localAddress
                 records.append(record)
             }
         }
         let closed = socketIDs.filter { nextSocketIDs[$0.key] == nil }.map(\.value)
         socketIDs = nextSocketIDs
         previousSocketCounters = nextCounters
+        socketStates = nextStates
         guard socketCounters.isEmpty else {
             return Update(
                 records: records, closedIDs: closed,
                 sample: TrafficSample(date: now, bytesIn: totalIn, bytesOut: totalOut, packetsIn: totalPacketsIn, packetsOut: totalPacketsOut),
-                processBytes: countedProcessBytes, processPackets: countedProcessPackets, connectionBytes: connectionBytes
+                processBytes: countedProcessBytes, processPackets: countedProcessPackets, connectionBytes: connectionBytes, tcpStates: changedStates
             )
         }
         let bytesUpdate = applyBytes(bytes, deltas: false, now: now)
-        return Update(records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes, processPackets: bytesUpdate.processPackets)
+        return Update(
+            records: records, closedIDs: closed, sample: bytesUpdate.sample, processBytes: bytesUpdate.processBytes,
+            processPackets: bytesUpdate.processPackets, tcpStates: changedStates
+        )
     }
 }
 

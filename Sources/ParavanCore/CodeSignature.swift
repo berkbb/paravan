@@ -18,6 +18,9 @@ public enum CodeSignature {
         public var problem: SignatureProblem? = nil
         /// Kodun ana yürütülebilir dosyası (pakette `path` paketi gösterir; imzasız kodda da bilinir).
         public var mainExecutable: String? = nil
+        /// Geliştiricinin adı (yaprak sertifikadaki kuruluş); yalnızca `developerName(organization:…)` koşullarında.
+        /// Yalnızca gösterilir: kimliğe, kurallara, imza sorunlarına ve kayıtlara girmez.
+        public var developerName: String? = nil
 
         /// Takımsız, Apple dışı, geçerli imza: ad-hoc (ya da kendinden imzalı) program.
         public var isAdHoc: Bool { isValid && teamIdentifier == nil && !isApplePlatform }
@@ -53,12 +56,13 @@ public enum CodeSignature {
         case basic
     }
 
-    public static func info(path: String, validation: Validation = .full) -> Info? {
+    /// `includeDeveloper`: geliştirici adı da okunur (yalnızca gösterim için; süzgecin sıcak yolunda okunmaz).
+    public static func info(path: String, validation: Validation = .full, includeDeveloper: Bool = false) -> Info? {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess, let staticCode else {
             return nil
         }
-        return info(staticCode: staticCode, dynamic: nil, validation: validation)
+        return info(staticCode: staticCode, dynamic: nil, validation: validation, includeDeveloper: includeDeveloper)
     }
 
     /// İmzalayan sertifika ya da onay iptal edilmiş mi? Ağ üzerinden (OCSP) denetlenir: yavaştır, arka planda ve
@@ -104,7 +108,7 @@ public enum CodeSignature {
         return SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess ? requirement : nil
     }()
 
-    static func info(staticCode: SecStaticCode, dynamic: SecCode?, validation: Validation = .full) -> Info? {
+    static func info(staticCode: SecStaticCode, dynamic: SecCode?, validation: Validation = .full, includeDeveloper: Bool = false) -> Info? {
         var pathRef: CFURL?
         guard SecCodeCopyPath(staticCode, [], &pathRef) == errSecSuccess, let url = pathRef as URL? else { return nil }
         let staticFlags: SecCSFlags = validation == .full ? [] : Self.basicValidateOnly
@@ -147,10 +151,56 @@ public enum CodeSignature {
             signed: !(identifier ?? "").isEmpty, staticValid: staticValid, dynamicValid: dynamic == nil ? nil : valid, leafCertificate: leaf,
             hasCertificates: !certificates.isEmpty, appleAnchored: anchored
         )
+        // Geliştirici adı: sertifikanın konu alanları yalnızca takımı olan (Apple'a dayanan geçerli) imzada okunur.
+        let developer = !includeDeveloper || team == nil || isPlatform ? nil : certificates.first.flatMap { leafCertificate in
+            let subject = Self.subjectNames(of: leafCertificate)
+            return Self.developerName(
+                organization: subject.organization, organizationalUnit: subject.unit, team: team, valid: valid, appleAnchored: anchored,
+                isApplePlatform: isPlatform
+            )
+        }
         return Info(
             path: url.path, identifier: identifier, teamIdentifier: team, isApplePlatform: isPlatform, isValid: valid, codeHash: unique, problem: problem,
-            mainExecutable: mainExecutable
+            mainExecutable: mainExecutable, developerName: developer
         )
+    }
+
+    /// Geliştirici adının en çok uzunluğu (karakter).
+    static let maxDeveloperNameLength = 128
+
+    /// Yaprak sertifikanın kuruluşu (`O`) geliştiricinin adı olarak yalnızca şu durumda gösterilir: imza geçerli, zincir
+    /// Apple'a dayanıyor, imzanın takımı var ve sertifikanın kuruluş birimi (`OU`) bu takım. Developer ID ve geliştirme
+    /// sertifikalarında böyledir. Mac App Store programları Apple'ın sertifikasıyla imzalanır (birim takım değildir),
+    /// Apple'ın kendi programlarının takımı yoktur: ikisinde de ad gösterilmez; bu yoldan hiçbir zaman "Apple" adı
+    /// çıkmaz. Ad dışarıdan gelen metindir: tek satıra indirilir ve `maxDeveloperNameLength` karakterde kesilir.
+    static func developerName(
+        organization: String?, organizationalUnit: String?, team: String?, valid: Bool, appleAnchored: Bool, isApplePlatform: Bool = false
+    ) -> String? {
+        guard valid, appleAnchored, !isApplePlatform, let team, !team.isEmpty, organizationalUnit == team, let organization else { return nil }
+        let name = sanitizedText(organization, limit: maxDeveloperNameLength)
+        guard !name.isEmpty, !isAppleName(name) else { return nil }
+        return name
+    }
+
+    /// "Apple" ya da "Apple Inc." (büyük/küçük harf ve aksan gözetilmeden).
+    private static func isAppleName(_ name: String) -> Bool {
+        let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        return folded == "apple" || folded == "apple inc." || folded == "apple inc"
+    }
+
+    /// Sertifikanın konusundaki kuruluş (`O`) ve kuruluş birimi (`OU`); alan yoksa ya da birden çok kez geçiyorsa nil.
+    /// Herkese açık Security arayüzüyle okunur (`SecCertificateCopyValues`); özet metni ya da DER elle ayrıştırılmaz.
+    static func subjectNames(of certificate: SecCertificate) -> (organization: String?, unit: String?) {
+        let keys = [kSecOIDX509V1SubjectName] as CFArray
+        guard let values = SecCertificateCopyValues(certificate, keys, nil) as? [String: Any],
+              let subject = values[kSecOIDX509V1SubjectName as String] as? [String: Any],
+              let fields = subject[kSecPropertyKeyValue as String] as? [[String: Any]] else { return (nil, nil) }
+        func single(_ oid: CFString) -> String? {
+            let matching = fields.filter { $0[kSecPropertyKeyLabel as String] as? String == oid as String }
+            guard matching.count == 1 else { return nil }
+            return matching[0][kSecPropertyKeyValue as String] as? String
+        }
+        return (single(kSecOIDOrganizationName), single(kSecOIDOrganizationalUnitName))
     }
 
     /// `errSecCSNoSuchCode`: incelenen süreç artık yok (bitti ya da pid başka bir sürece geçti).

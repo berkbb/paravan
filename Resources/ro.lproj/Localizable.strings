@@ -177,6 +177,10 @@
 "inspectorBundleID" = "ID pachet";
 "inspectorCodeID" = "ID cod";
 "inspectorTeam" = "Echipă";
+"inspectorDeveloper" = "Dezvoltator";
+"inspectorSystemExtension" = "Extensie de sistem";
+"systemExtensionAppUnknown" = "Aplicația căreia îi aparține este necunoscută";
+"systemExtensionOfApp" = "Extensie a aplicației %@";
 "inspectorPathOnlyWarning" = "Acest proces nu are o semnătură de cod validă, așa că regula se potrivește doar după cale. Un program modificat aflat la aceeași cale s-ar potrivi și el.";
 "inspectorNotes" = "Note";
 "inspectorHostname" = "Nume de gazdă";
@@ -1101,6 +1105,9 @@
 "settingsFlowPort" = "Portul colectorului de fluxuri (UDP)";
 "packetRate" = "%.0f pachete/s";
 "inspectorPackets" = "Pachete";
+"inspectorTCPState" = "Stare TCP";
+"inspectorLocalAddress" = "Adresă locală";
+"searchScopeLocal" = "Adresă sau port local";
 "packetsSentReceived" = "↑ %1$@ · ↓ %2$@";
 "ringAccessibility" = "Ponderea trimisă %1$@: %2$@ trimis, %3$@ primit";
 "widgetRatio" = "Trimis / Primit / 24 h";
@@ -1471,6 +1478,13 @@
 "launchJobUserAgent" = "%@ — agent de lansare al acestui utilizator";
 "launchJobGlobalAgent" = "%@ — agent de lansare pentru toți utilizatorii";
 "launchJobDaemon" = "%@ — daemon de lansare al sistemului";
+"launchJobDetailFormat" = "%1$@ · %2$@";
+"launchTriggerKeepAlive" = "rulează permanent";
+"launchTriggerAtLogin" = "pornește la autentificare";
+"launchTriggerAtBoot" = "pornește la pornirea sistemului";
+"launchTriggerScheduled" = "rulează programat";
+"launchTriggerOnDemand" = "pornește la cerere";
+"launchJobDisabled" = "dezactivat";
 "warningNetworkTool" = "%@ este un instrument de uz general livrat cu macOS: se conectează în numele celui care l-a pornit, nu pentru sine. Verificați procesul părinte și argumentele înainte de a permite.";
 "securityAskNetworkTools" = "Exclude instrumentele macOS de uz general din regulile generale de permitere";
 "securityAskNetworkToolsNote" = "Regulile de permitere pentru „Orice proces” și „Orice proces macOS” nu se aplică pentru curl, ssh, shell-uri și interpretoare de scripturi livrate cu macOS, deoarece orice program le poate rula. Conexiunile lor sunt tratate ca fără regulă; regulile create pentru instrumentul însuși și regulile din fabrică rămân valabile.";

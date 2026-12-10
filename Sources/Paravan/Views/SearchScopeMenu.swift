@@ -27,7 +27,7 @@ struct SearchScopeMenu: View {
     }
 
     static let ruleScopes = ["app", "host", "ip", "port", "path", "bundle", "notes", "via", "user"]
-    static let monitorScopes = ["app", "host", "ip", "port", "country", "proto", "category", "service", "org", "iface", "via", "user"]
+    static let monitorScopes = ["app", "host", "ip", "port", "local", "country", "proto", "state", "category", "service", "org", "iface", "via", "user", "pid"]
 
     static func titleKey(_ scope: String) -> LKey {
         switch scope {
@@ -45,6 +45,9 @@ struct SearchScopeMenu: View {
         case "category": .searchScopeCategory
         case "service": .searchScopeService
         case "org": .searchScopeOrg
+        case "state": .inspectorTCPState
+        case "pid": .inspectorPID
+        case "local": .searchScopeLocal
         default: .searchScopeIface
         }
     }
