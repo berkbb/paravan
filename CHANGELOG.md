@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
 ### Added
 
 - **JSON export of connections.** The monitor's "export connections" save panel offers CSV (the default) or JSON through the system file-format picker. The JSON is an array with one object per connection and the same 15 fields and key names as the CSV (`started`, `ended`, `process`, `path`, `pid`, `direction`, `protocol`, `host`, `address`, `port`, `country`, `sent_bytes`, `received_bytes`, `outcome`, `tcp_state`); numbers are numbers, missing values are `null`, dates are ISO 8601. Text is written as it is: the CSV's spreadsheet-formula neutralisation is not applied, because the format is meant for tools. The panel and the format picker were compiled and unit-tested, not exercised by hand.
