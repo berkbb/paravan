@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Shortcuts actions (read-only).** Two App Intents run the command-line tool's own read-only commands on the same rule file (`~/Library/Application Support/Paravan/rules.paravanrules`) without opening a window: **Check Connection** (app path, host or address, optional port, protocol and direction; `paravan-cli check`) returns the verdict as Allowed, Denied or No Rule with the tool's text, and **List Rules** (`paravan-cli rules`) returns the rule lines, at most 200 with a note when capped. No action changes a rule, mode, setting or the filter, installs the extension or asks for a permission. `Scripts/build_app.sh` now writes `Contents/Resources/Metadata.appintents`. Compiled and unit-tested; not tried in the Shortcuts app.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
