@@ -93,7 +93,13 @@ cp "$ROOT/Resources/ServiceCategories.tsv" "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/GeoIP"
 cp "$ROOT/Resources/GeoIP/"*.csv "$ROOT/Resources/GeoIP/SOURCE.txt" "$APP/Contents/Resources/GeoIP/"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
-cp -R "$INTENTS_DIR/Metadata.appintents" "$APP/Contents/Resources/Metadata.appintents"
+# Kestirmeler eylemleri yalnızca Takım Kimliği taşıyan bir imzayla pakete girer: macOS, ad-hoc imzalı uygulamanın eylem
+# bağlantısını reddeder (eylem Kestirmeler'de görünür ama çalışmaz). Ad-hoc derlemede meta veri üretilir, pakete konmaz.
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  cp -R "$INTENTS_DIR/Metadata.appintents" "$APP/Contents/Resources/Metadata.appintents"
+else
+  echo "▸ Kestirmeler eylemleri pakete konmadı: ad-hoc imza (SIGN_IDENTITY ile imzalanınca eklenir)."
+fi
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/Paravan-License.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"
 
