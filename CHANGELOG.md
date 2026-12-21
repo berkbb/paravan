@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Shortcuts actions (read-only).** Two App Intents run the command-line tool's own read-only commands on the same rule file (`~/Library/Application Support/Paravan/rules.paravanrules`) without opening a window: **Check Connection** (app path, host or address, optional port, protocol and direction; `paravan-cli check`) returns the verdict as Allowed, Denied or No Rule with the tool's text, and **List Rules** (`paravan-cli rules`) returns the rule lines, at most 200 with a note when capped. No action changes a rule, mode, setting or the filter, installs the extension or asks for a permission. `Scripts/build_app.sh` now writes `Contents/Resources/Metadata.appintents`. Compiled and unit-tested; not tried in the Shortcuts app.
 
+### Changed
+
+- **Shortcuts actions are left out of ad-hoc signed builds (2026-12-21, the owner's decision):** macOS 27 refuses the action connection of an app whose signature has no Team ID, so the actions were listed in the Shortcuts app and never finished. `Scripts/build_app.sh` now puts the Shortcuts metadata (`Metadata.appintents`) into the bundle only when `SIGN_IDENTITY` names a signing identity, and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. The action code and its tests stay. Not verified: that a build signed with a Team ID runs the actions.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
