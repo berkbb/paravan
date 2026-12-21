@@ -305,6 +305,9 @@ public enum LKey: String, CaseIterable, Sendable {
     case securityLockProtected, securityLockUnprotected, securityLockProtect, securityLockFailed, securityLockWaitsForRuleFile
     case problemUnsigned, problemInvalid, problemLibraryInvalidated, problemRevoked, problemDeveloperBuild, problemUnreadable, identityLevelTitle, identityLevelSignature, identityLevelCodeIdentifier, identityLevelPath, identityLevelNote, identityWeakenTitle, identityWeakenMessage, identityWeakenConfirm
     case cliUsage, cliUnknownCommand, cliNoDocument, cliDisabled, cliVerdictAllow, cliVerdictDeny, cliVerdictNoRule, cliBackupWritten, cliExported
+    case intentCheckTitle, intentCheckDescription, intentAppParameter, intentHostParameter, intentDirectionParameter
+    case intentVerdictType, intentVerdictAllow, intentVerdictDeny, intentVerdictNoRule
+    case intentRulesTitle, intentRulesDescription, intentRulesSummary, intentRulesCapped
     case inspectorVia, inspectorUser, editorViaAny, editorViaClear, editorUserPrompt, editorViaNote, ruleVia, ruleUser, monitorRuleForHelper
     case backupsShow
     case navNetworks, networksDescription, networksCurrent, networksLastSeen, networksEmpty, profileOperationMode, profileModeUnchanged
