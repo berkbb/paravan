@@ -35,6 +35,37 @@ swift build "${BUILD_ARGS[@]}" --product ParavanExtension
 swift build "${BUILD_ARGS[@]}" --product ParavanCLI
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
+# Kestirmeler (App Intents) meta verisi. Derleyici sabit değerleri (*.swiftconstvalues) üretir; Xcode'un derleme sırasında
+# yaptığı gibi bunlardan Metadata.appintents paketini appintentsmetadataprocessor oluşturur. Meta veri mimariden
+# bağımsızdır; derlenen ilk mimarinin dosyaları kullanılır.
+echo "▸ Kestirmeler meta verisi üretiliyor…"
+CONFIG_DIR="$(printf '%s' "${CONFIG:0:1}" | tr '[:lower:]' '[:upper:]')${CONFIG:1}"
+if [ "$ARCHS" = "native" ]; then META_ARCH="$(uname -m)"; else META_ARCH="${ARCHS%% *}"; fi
+OBJ_DIR="$ROOT/.build/out/Intermediates.noindex/Paravan.build/$CONFIG_DIR/Paravan-p.build/Objects-normal/$META_ARCH"
+INTENTS_DIR="$ROOT/.build/appintents"
+rm -rf "$INTENTS_DIR"
+mkdir -p "$INTENTS_DIR"
+find "$OBJ_DIR" -maxdepth 1 -name "*.swiftconstvalues" > "$INTENTS_DIR/constvalues.txt" 2>/dev/null || true
+if [ ! -s "$INTENTS_DIR/constvalues.txt" ] || [ ! -f "$OBJ_DIR/Paravan.SwiftFileList" ]; then
+  echo "⚠ Sabit değer dosyaları bulunamadı ($OBJ_DIR); Kestirmeler meta verisi üretilemedi." >&2
+  exit 1
+fi
+TOOLCHAIN_DIR="$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")"
+MIN_MACOS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$ROOT/Support/Info.plist")"
+xcrun appintentsmetadataprocessor \
+  --output "$INTENTS_DIR" \
+  --toolchain-dir "$TOOLCHAIN_DIR" \
+  --module-name Paravan \
+  --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+  --xcode-version "$(xcodebuild -version | awk '/Build version/ { print $3 }')" \
+  --platform-family macOS \
+  --deployment-target "$MIN_MACOS" \
+  --target-triple "$META_ARCH-apple-macos$MIN_MACOS" \
+  --source-file-list "$OBJ_DIR/Paravan.SwiftFileList" \
+  --swift-const-vals-list "$INTENTS_DIR/constvalues.txt" \
+  --force >/dev/null 2>"$INTENTS_DIR/processor.log" || { cat "$INTENTS_DIR/processor.log" >&2; exit 1; }
+[ -d "$INTENTS_DIR/Metadata.appintents" ] || { echo "⚠ Metadata.appintents üretilmedi." >&2; cat "$INTENTS_DIR/processor.log" >&2; exit 1; }
+
 if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
   echo "▸ Uygulama simgesi çiziliyor…"
   swift "$ROOT/Scripts/make_icon.swift" "$ROOT/Resources/AppIcon.icns"
@@ -62,6 +93,7 @@ cp "$ROOT/Resources/ServiceCategories.tsv" "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/GeoIP"
 cp "$ROOT/Resources/GeoIP/"*.csv "$ROOT/Resources/GeoIP/SOURCE.txt" "$APP/Contents/Resources/GeoIP/"
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"
+cp -R "$INTENTS_DIR/Metadata.appintents" "$APP/Contents/Resources/Metadata.appintents"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/Paravan-License.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Third-Party-Notices.txt"
 
