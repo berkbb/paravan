@@ -50,6 +50,7 @@
 4. **Rule Verification:** Check `rules/about_rules.md` (index), `rules/ui_rules.md` (localization, accessibility, Liquid Glass), `rules/math_rules.md` (rule precedence, IP math, traffic aggregation) and the relevant core standards before implementing.
 5. **Skill Execution:** Use `skills/sentinel_test_skill.md` for test and bundle verification, `skills/extension_maintenance_skill.md` for anything touching the system extension, entitlements or signing, `skills/snapshot_audit_skill.md` for rule document schema changes, and `skills/upstream_sync_skill.md` only when the owner asks to check the tracked upstream (`docs/upstream-references.md`).
 6. **Roadmap & Rejected Specs:** Read `context/roadmap.md` and `context/user_rejected_spec.md` before proposing features; remove finished items from the roadmap only.
+7. **Shortcuts Actions Only in a Team-Signed Build (owner's decision, 2026-12-21):** macOS 27 refuses the App Intents connection of an app whose signature has no Team ID (the action is listed in the Shortcuts app and never finishes). `Scripts/build_app.sh` therefore leaves `Metadata.appintents` out of an ad-hoc bundle and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. Do not put the metadata back into ad-hoc builds, and never report a Shortcuts action as working from unit tests or metadata alone: only a run through the Shortcuts app on a Team-signed build shows it (not done yet).
 
 ---
 
